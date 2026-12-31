@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, HDR, WORLD } from './constants';
+import { clamp, damp, HDR, WORLD, type PlayerMode } from './constants';
 import { hdrColor, type MaterialLibrary } from '../graphics/materials';
 import { createPlayerModel, type PlayerModel } from '../graphics/models';
 import type { ProjectileSystem } from './ProjectileSystem';
@@ -114,6 +114,10 @@ export class Player {
   private nanoEmergencyCd = 0;
   private nanoAdrenalineTimer = 0;
   private nanoPhoenixCd = 0;
+  mode: PlayerMode = 'flight';
+  modeCooldown = 0;
+  private morphTimer = 0;
+  private flightParts: THREE.Object3D[] = [];
   private shieldRechargeTimer = 0;
   private bank = 0;
   private pitch = 0;
@@ -137,6 +141,10 @@ export class Player {
   ) {
     this.model = createPlayerModel(lib);
     scene.add(this.model.group);
+    this.flightParts = this.model.group.children.filter(
+      (child) => child !== this.model.groundGroup && child !== this.model.shield && child !== this.model.engineLight,
+    );
+    this.applyModeVisual();
 
     this.droneRoot.name = 'EscortDrones';
     this.droneRoot.visible = false;
@@ -282,6 +290,10 @@ export class Player {
     this.nanoEmergencyCd = 0;
     this.nanoAdrenalineTimer = 0;
     this.nanoPhoenixCd = 0;
+    this.mode = 'flight';
+    this.modeCooldown = 0;
+    this.morphTimer = 0;
+    this.applyModeVisual();
     this.syncDrones();
   }
 
@@ -296,6 +308,35 @@ export class Player {
     this.model.engineLight.color.setHex(skin.light);
     this.droneCoreMaterial.color.setRGB(skin.glowSolid[0], skin.glowSolid[1], skin.glowSolid[2]);
     this.droneRingMaterial.color.setRGB(skin.glow[0], skin.glow[1], skin.glow[2]);
+  }
+
+  private applyModeVisual(): void {
+    for (const part of this.flightParts) part.visible = this.mode === 'flight';
+    this.model.groundGroup.visible = this.mode === 'ground';
+  }
+
+  /** Transformiert zwischen Flug- und Bodenmodus (Cooldown 1,2 s, kurze Unverwundbarkeit 0,5 s). */
+  toggleMode(): boolean {
+    if (!this.alive || this.modeCooldown > 0) return false;
+    this.mode = this.mode === 'flight' ? 'ground' : 'flight';
+    this.modeCooldown = 1.2;
+    this.morphTimer = 0.45;
+    this.invulnerable = Math.max(this.invulnerable, 0.5);
+    this.fireTimer = Math.min(this.fireTimer, 0.03);
+    this.applyModeVisual();
+    this.effects.shockwaves.spawn(this.x, 0.2, this.z, 0.55, 5.4, 0.32, this.mode === 'ground' ? HDR.amber : HDR.cyan, 1.4);
+    this.effects.hitSpark(this.x, this.y - (this.mode === 'ground' ? 0.7 : 0), this.z, this.mode === 'ground' ? HDR.amber : HDR.cyan, 1.3);
+    this.audio.shieldRestore();
+    return true;
+  }
+
+  /** Debug/Test: Modus sofort ohne Cooldown setzen. */
+  forceMode(mode: PlayerMode): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.modeCooldown = 0;
+    this.morphTimer = 0;
+    this.applyModeVisual();
   }
 
   /** Kleines Leben-Pickup: +1 Leben bis max. 5. */
@@ -369,6 +410,10 @@ export class Player {
     this.weaponLevels[this.activeWeapon] = Math.max(1, this.weaponLevels[this.activeWeapon] - 1);
     this.alive = true;
     this.invulnerable = 3.0;
+    this.mode = 'flight';
+    this.modeCooldown = 0;
+    this.morphTimer = 0;
+    this.applyModeVisual();
     this.fireTimer = 0;
     this.missileTimer = Math.min(this.missileTimer, 0.45);
     this.droneTimer = Math.min(this.droneTimer, 0.25);
@@ -551,6 +596,8 @@ export class Player {
 
   update(dt: number, time: number, control: PlayerControl): void {
     if (this.invulnerable > 0) this.invulnerable = Math.max(0, this.invulnerable - dt);
+    if (this.modeCooldown > 0) this.modeCooldown = Math.max(0, this.modeCooldown - dt);
+    if (this.morphTimer > 0) this.morphTimer = Math.max(0, this.morphTimer - dt);
     if (this.alive) {
       this.updateShield(dt);
       this.updateNano(dt);
@@ -575,8 +622,10 @@ export class Player {
           mx /= len;
           mz /= len;
         }
-        vx = mx * 19.5 * focusMul;
-        vz = mz * 16.5 * focusMul;
+        const speedX = this.mode === 'ground' ? 14.5 : 19.5;
+        const speedZ = this.mode === 'ground' ? 12.0 : 16.5;
+        vx = mx * speedX * focusMul;
+        vz = mz * speedZ * focusMul;
       }
 
       this.x = clamp(this.x + vx * dt, -this.halfWidth, this.halfWidth);
@@ -655,8 +704,14 @@ export class Player {
 
   private applyPose(time: number): void {
     const bob = Math.sin(time * 2.2) * 0.07;
-    this.model.group.position.set(this.x, this.y + bob, this.z);
-    this.model.group.rotation.set(this.pitch + Math.sin(time * 1.3) * 0.018, this.yaw, this.bank);
+    const ground = this.mode === 'ground';
+    const y = ground ? this.y - 0.18 + Math.sin(time * 2.2) * 0.025 : this.y + bob;
+    this.model.group.position.set(this.x, y, this.z);
+    if (ground) {
+      this.model.group.rotation.set(Math.sin(time * 1.8) * 0.012, this.yaw * 0.4, this.bank * 0.28);
+    } else {
+      this.model.group.rotation.set(this.pitch + Math.sin(time * 1.3) * 0.018, this.yaw, this.bank);
+    }
   }
 
   private syncTransform(time: number): void {
@@ -684,6 +739,7 @@ export class Player {
     m.haloMaterial.opacity = 0.32 + 0.1 * Math.sin(time * 2.8);
 
     const shieldOn = this.alive && this.invulnerable > 0;
+    m.shield.position.y = this.mode === 'ground' ? -0.55 : 0.05;
     m.shield.visible = shieldOn;
     if (shieldOn) {
       m.shieldMaterial.uniforms.uTime.value = time;
@@ -697,6 +753,15 @@ export class Player {
   private emitTrail(dt: number, focus: boolean): void {
     this.trailAccumulator += dt * (focus ? 0.72 : 1.25);
     const step = 0.021;
+    if (this.mode === 'ground') {
+      while (this.trailAccumulator > step * 2.2) {
+        this.trailAccumulator -= step * 2.2;
+        const side = this.trailIndex % 2 === 0 ? -0.48 : 0.48;
+        this.trailIndex++;
+        this.effects.engineTrail(this.x + side, 3.68, this.z + 1.22, HDR.amber, 0.7, 0.24);
+      }
+      return;
+    }
     while (this.trailAccumulator > step) {
       this.trailAccumulator -= step;
       const anchor = this.model.engineAnchors[this.trailIndex % this.model.engineAnchors.length];
@@ -730,6 +795,7 @@ export class Player {
           chain: spec.chain,
           chainRange: spec.chainRange,
           perks: spec.perks,
+          sourceMode: this.mode,
         },
       );
     }
@@ -789,6 +855,7 @@ export class Player {
         multiTarget: spec.multiTarget === true,
         mark: spec.mark ?? 0,
         salvoIndex: this.missileSalvoIndex,
+        sourceMode: this.mode,
       });
       this.effects.engineTrail(sx, sy, sz, MISSILE_COLOR, 1.5, 0.46);
     }
@@ -845,6 +912,7 @@ export class Player {
               chain: spec.chain,
               chainRange: spec.chainRange,
               perks: spec.chain > 0 ? { chainFalloff: spec.chainFalloff, mark: 1.4 } : {},
+              sourceMode: this.mode,
             },
           );
         }

@@ -227,7 +227,7 @@ export class WaveDirector {
     this.events.onAnnounce(
       `WARNUNG // WELT ${pad(world.index + 1)} // ${world.name}`,
       name,
-      mini ? 'Mini-Boss – 2 Phasen' : 'Endgegner der Welt – 3 Phasen',
+      mini ? 'Mini-Boss · Phase I: BODENMODUS' : 'Endboss · Phase I: BODEN, Phase II: FLUG',
       'danger',
     );
     this.enemies.spawn({
@@ -315,6 +315,42 @@ export class WaveDirector {
     });
   }
 
+  private addTurret(at: number, x: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
+    this.schedule(at, () => {
+      this.enemies.spawn({
+        kind: 'turret',
+        x,
+        z: WORLD.spawnZ - Math.random() * 1.8,
+        hoverZ: -8.5 + Math.random() * 4.5,
+        hoverTime: 4.6 + Math.random() * 1.6,
+        hpMul: diff.hpMul * 0.82,
+        bulletSpeedMul: diff.fireMul,
+        scoreMul: diff.scoreMul,
+        cycle: world.index,
+        domain: 'surface',
+        ...extra,
+      });
+    });
+  }
+
+  private addTank(at: number, x: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
+    this.schedule(at, () => {
+      this.enemies.spawn({
+        kind: 'tank',
+        x,
+        z: WORLD.spawnZ - 0.4,
+        strafeAmp: 2.0 + Math.random() * 1.6,
+        strafeFreq: 0.72 + Math.random() * 0.26,
+        hpMul: diff.hpMul * 0.88,
+        bulletSpeedMul: diff.fireMul,
+        scoreMul: diff.scoreMul,
+        cycle: world.index,
+        domain: 'surface',
+        ...extra,
+      });
+    });
+  }
+
   private addAsteroids(at: number, count: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
     for (let i = 0; i < count; i++) {
       const x = (Math.random() * 2 - 1) * 7.8;
@@ -345,7 +381,9 @@ export class WaveDirector {
    */
   private scheduleLevel(world: WorldDef, levelIndex: number, _kind: StageKind, duration: number, diff: ReturnType<WaveDirector['diffFor']>): void {
     const roster = world.roster;
-    const totalWeight = roster.dart + roster.lancer + roster.manta + roster.saucer + roster.asteroid;
+    // Oberflächenziele (Panzer/Türme) kommen in jedem Level vor und erzwingen den Bodenmodus.
+    const surfaceWeight = 2.2 + world.index * 0.12;
+    const totalWeight = roster.dart + roster.lancer + roster.manta + roster.saucer + roster.asteroid + surfaceWeight;
     const bossLead = true;
     let t = bossLead ? 1.4 : 1.2;
     let beat = 0;
@@ -357,7 +395,8 @@ export class WaveDirector {
       if ((r -= roster.lancer) < 0) return 'lancer';
       if ((r -= roster.manta) < 0) return 'manta';
       if ((r -= roster.saucer) < 0) return 'saucer';
-      return 'asteroid';
+      if ((r -= roster.asteroid) < 0) return 'asteroid';
+      return 'surface';
     };
 
     while (t < endTime) {
@@ -368,6 +407,8 @@ export class WaveDirector {
       // Frühe Beats etwas sanfter beginnen, späte Beats dichter mischen
       if (beat === 0 && world.index === 0) pattern = 'darts';
       if (beat === 1 && world.index === 0) pattern = 'lancer';
+      // Jedes Level hat mindestens einen garantierten Oberflächen-Beat (Bodenmodus-Tutorial/Taktik).
+      if (beat === 2) pattern = 'surface';
 
       if (pattern === 'darts') {
         const count = (bossLead ? 3 : 3) + Math.floor(Math.random() * 3) + (late ? 1 : 0);
@@ -401,9 +442,21 @@ export class WaveDirector {
       } else if (pattern === 'saucer') {
         const count = 1 + (Math.random() < (late ? 0.25 : 0.08) ? 1 : 0);
         for (let i = 0; i < count; i++) this.addSaucer(t + i * 0.55, (i === 0 ? -1 : 1) * (3.8 + Math.random() * 2.2), world, diff);
-      } else {
+      } else if (pattern === 'asteroid') {
         const count = 3 + Math.floor(Math.random() * 2) + (late ? 1 : 0);
         this.addAsteroids(t, Math.min(5, count), world, diff);
+      } else {
+        const tankChance = 0.28 + world.index * 0.02;
+        if (Math.random() < tankChance) {
+          const x = (Math.random() * 2 - 1) * Math.min(6.2, this.enemies.fieldHalfWidth - 3.2);
+          this.addTank(t, x, world, diff);
+        } else {
+          const count = 1 + (Math.random() < (late ? 0.45 : 0.2) ? 1 : 0);
+          const center = (Math.random() * 2 - 1) * Math.max(2.5, this.enemies.fieldHalfWidth - 5.2);
+          for (let i = 0; i < count; i++) {
+            this.addTurret(t + i * 0.45, center + (i - (count - 1) / 2) * 4.8, world, diff);
+          }
+        }
       }
 
       // Ab Level 4 gelegentliche Elite-Begleitung: Lancer + Saucer gemischt

@@ -72,3 +72,5 @@ export function easeInOutQuad(t: number): number {
   const x = clamp(t, 0, 1);
   return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
 }
+
+export type PlayerMode = 'flight' | 'ground';

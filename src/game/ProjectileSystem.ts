@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Rgb } from './constants';
+import type { PlayerMode, Rgb } from './constants';
 
 export interface BulletPerks {
   crit?: number;
@@ -44,6 +44,8 @@ export interface PlayerBullet {
   hitUids: number[];
   /** Level-Perks der abfeuernden Waffe. */
   perks: BulletPerks;
+  /** Modus beim Abfeuern (Flug/Boden) für die Ziel-Domänen-Affinität. */
+  sourceMode: PlayerMode;
 }
 
 export interface PlayerBulletOptions {
@@ -53,6 +55,7 @@ export interface PlayerBulletOptions {
   chain?: number;
   chainRange?: number;
   perks?: BulletPerks;
+  sourceMode?: PlayerMode;
 }
 
 export interface EnemyBullet {
@@ -162,6 +165,7 @@ export class ProjectileSystem {
       chainRange: options.chainRange ?? 0,
       hitUids: [],
       perks: options.perks ?? {},
+      sourceMode: options.sourceMode ?? 'flight',
     });
   }
 

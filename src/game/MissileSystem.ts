@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp, HDR } from './constants';
+import { clamp, HDR, type PlayerMode } from './constants';
 import { MISSILE_COLOR } from './weapons';
 import { hdrColor } from '../graphics/materials';
 import type { Enemy } from './EnemySystem';
@@ -26,6 +26,7 @@ export interface Missile {
   multiTarget: boolean;
   mark: number;
   salvoIndex: number;
+  sourceMode: PlayerMode;
 }
 
 export interface MissileLaunchOptions {
@@ -36,6 +37,7 @@ export interface MissileLaunchOptions {
   multiTarget?: boolean;
   mark?: number;
   salvoIndex?: number;
+  sourceMode?: PlayerMode;
 }
 
 const MAX_MISSILES = 64;
@@ -117,10 +119,17 @@ export class MissileSystem {
       multiTarget: options.multiTarget === true,
       mark: options.mark ?? 0,
       salvoIndex: options.salvoIndex ?? 0,
+      sourceMode: options.sourceMode ?? 'flight',
     });
   }
 
-  update(dt: number, _time: number, enemies: readonly Enemy[], effects: Effects): void {
+  update(
+    dt: number,
+    _time: number,
+    enemies: readonly Enemy[],
+    effects: Effects,
+    targetable?: (enemy: Enemy) => boolean,
+  ): void {
     let write = 0;
     for (let i = 0; i < this.missiles.length; i++) {
       const m = this.missiles[i];
@@ -128,7 +137,7 @@ export class MissileSystem {
       m.life -= dt;
 
       const currentTarget = m.target && m.target.state === 'active' && m.target.hittable ? m.target : null;
-      m.target = currentTarget ?? this.pickTarget(m, enemies);
+      m.target = currentTarget ?? this.pickTarget(m, enemies, targetable);
 
       this.dir.set(m.vx, m.vy, m.vz);
       if (this.dir.lengthSq() < 1e-5) this.dir.set(0, 0, -1);
@@ -183,12 +192,13 @@ export class MissileSystem {
     this.mesh.count = 0;
   }
 
-  private pickTarget(m: Missile, enemies: readonly Enemy[]): Enemy | null {
+  private pickTarget(m: Missile, enemies: readonly Enemy[], targetable?: (enemy: Enemy) => boolean): Enemy | null {
     let best: Enemy | null = null;
     let bestScore = Infinity;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.state !== 'active' || !e.hittable) continue;
+      if (targetable && !targetable(e)) continue;
       if (e.z > m.z + 4) continue; // Ziele hinter der Rakete ignorieren
       if (m.multiTarget) {
         let taken = false;

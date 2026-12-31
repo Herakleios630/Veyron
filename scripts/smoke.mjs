@@ -74,9 +74,12 @@ try {
   const isHidden = (selector) => page.evaluate((sel) => { const node = document.querySelector(sel); if (!node) return true; const style = getComputedStyle(node); return node.classList.contains('is-hidden') || style.visibility === 'hidden' || style.display === 'none'; }, selector);
   const resetArena = () => page.evaluate(() => {
     const g = window.__veyron;
-    g.debugGod = true; g.enemies.clear(); g.projectiles.clear(); g.projectiles.clearEnemyBullets(); g.missiles.clear(); g.pickups.clear(); g.flakShells.length = 0;
+    g.debugGod = true; g.enemies.clear(); g.projectiles.clear(); g.projectiles.clearEnemyBullets(); g.missiles.clear(); g.pickups.clear(); g.flakShells.length = 0; g.hazards.clear();
     g.waves.state = 'idle'; g.respawnTimer = 0; g.pendingGameOver = 0; g.player.x = 0; g.player.z = 2; g.player.alive = true; g.player.invulnerable = 0; g.player.hull = g.player.maxHull; g.player.setVisible(true); g.input.clearHeld();
   });
+  const waitStateOn = async (target, predicate, timeout = 5000) => {
+    await target.waitForFunction(predicate, null, { timeout, polling: 60 });
+  };
   const activeDockText = () => page.evaluate(() => document.getElementById('weapon-switch')?.textContent ?? '');
   const readOffers = () => page.evaluate(() => Array.from(document.querySelectorAll('.upgrade-card')).map((c) => ({
     index: Number(c.dataset.index ?? '-1'),
@@ -150,7 +153,7 @@ try {
   await page.waitForTimeout(1100);
   let s = await state();
   check('Titelmodus aktiv', s.mode === 'title', JSON.stringify({ mode: s.mode }));
-  check('Build-Version 1.1.0', s.version === '1.1.0', String(s.version));
+  check('Build-Version 1.2.0', s.version === '1.2.0', String(s.version));
   check('Branding: VEYRON als Titel & Logo', (await page.title()) === 'VEYRON' && (await page.textContent('.title-logo')) === 'VEYRON' && (await page.textContent('.boot-mark')) === 'VEYRON');
   check('Titel-Overlay sichtbar, HUD verborgen', !(await isHidden('#overlay-title')) && (await isHidden('#hud')));
   check('Attract-Modus feuert (Spieler-Bolzen)', s.bullets.player > 0);
@@ -334,6 +337,132 @@ try {
   check('Waffen-Umschalter springt zyklisch zurück auf Slot 1 (PULS)', s.activeSlot === 0 && s.weapon === 'pulse' && (await activeDockText()).includes('PULS'), JSON.stringify({ slot: s.activeSlot, weapon: s.weapon }));
   check('Waffen-Slots behalten ihre Stufen (kein Tausch/Verlust)', s.weaponLevels.pulse === 1 && s.weaponLevels.scatter === 1 && s.weaponLevels.arc === 1, JSON.stringify(s.weaponLevels));
   await page.keyboard.press('Digit1'); await page.waitForTimeout(120);
+
+  console.log('4b) Transformation: Flug <-> Boden, Ziel-Domänen & Boss-Phasen');
+  await resetArena();
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugGod = true;
+    g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']);
+    g.player.x = 0; g.player.z = 2; g.player.forceMode('flight'); g.player.invulnerable = 0; g.player.modeCooldown = 0; g.syncHud();
+  });
+  await page.waitForTimeout(150);
+  const modeStart = await page.evaluate(() => {
+    const g = window.__veyron;
+    return {
+      mode: g.debugState().playerMode,
+      button: Boolean(document.getElementById('mode-switch')),
+      label: document.querySelector('#mode-switch .ms-label')?.textContent ?? '',
+      groundVisible: g.player.model.groundGroup.visible,
+    };
+  });
+  check('Start im Flugmodus mit sichtbarem Modus-Button (FLUG)', modeStart.button && modeStart.mode === 'flight' && modeStart.label === 'FLUG' && !modeStart.groundVisible, JSON.stringify(modeStart));
+
+  await page.evaluate(() => { const g = window.__veyron; g.player.x = 0; g.player.z = 2; g.player.forceMode('flight'); });
+  await page.keyboard.down('KeyD'); await page.waitForTimeout(430); await page.keyboard.up('KeyD');
+  const flightDx = (await state()).playerX;
+  await page.evaluate(() => { const g = window.__veyron; g.player.x = 0; g.player.z = 2; g.player.forceMode('ground'); });
+  await page.keyboard.down('KeyD'); await page.waitForTimeout(430); await page.keyboard.up('KeyD');
+  const groundDx = (await state()).playerX;
+  check('Bodenmodus ist langsamer als Flugmodus', groundDx > 1.5 && groundDx < flightDx * 0.82, `flight=${flightDx.toFixed(2)} ground=${groundDx.toFixed(2)}`);
+
+  await page.evaluate(() => { const g = window.__veyron; g.player.x = 0; g.player.z = 2; g.player.forceMode('flight'); g.player.modeCooldown = 0; g.player.invulnerable = 0; g.syncHud(); });
+  await page.keyboard.press('KeyF'); await page.waitForTimeout(140);
+  s = await state();
+  const groundUi = await page.evaluate(() => { const g = window.__veyron; return { label: document.querySelector('#mode-switch .ms-label')?.textContent ?? '', cls: document.getElementById('mode-switch')?.className ?? '', groundVisible: g.player.model.groundGroup.visible, flightVisible: g.player.model.thrusters.some((t) => t.visible) }; });
+  check('F transformiert in den Bodenmodus (Modell, HUD, Unverwundbarkeit, Cooldown)', s.playerMode === 'ground' && s.modeCooldown > 0 && s.invulnerable > 0 && groundUi.label === 'BODEN' && groundUi.cls.includes('is-ground') && groundUi.groundVisible && !groundUi.flightVisible, JSON.stringify({ mode: s.playerMode, cd: s.modeCooldown, inv: s.invulnerable, ui: groundUi }));
+  await page.keyboard.press('KeyF'); await page.waitForTimeout(140);
+  s = await state();
+  check('Transformations-Cooldown blockiert sofortiges Zurückwechseln', s.playerMode === 'ground' && s.modeCooldown > 0, JSON.stringify({ mode: s.playerMode, cd: s.modeCooldown }));
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('KeyF'); await page.waitForTimeout(160);
+  s = await state();
+  check('Nach Cooldown transformiert F zurück in den Flugmodus', s.playerMode === 'flight' && (await page.textContent('#mode-switch .ms-label')) === 'FLUG' && !(await page.evaluate(() => window.__veyron.player.model.groundGroup.visible)), JSON.stringify({ mode: s.playerMode }));
+
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugGod = true; g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clear(); g.pickups.clear();
+    g.player.x = 0; g.player.z = 2; g.player.forceMode('ground'); g.player.invulnerable = 0; g.syncHud();
+    g.enemies.spawn({ kind: 'turret', x: -2.8, z: -7, hoverZ: -7, hoverTime: 20, hpMul: 3.2, cycle: 0 });
+    g.enemies.spawn({ kind: 'tank', x: 2.8, z: -8.5, strafeAmp: 0, strafeFreq: 0.75, hpMul: 3.2, cycle: 0 });
+    g.debugSpawnHazard('barricade', 0.4, -8.2);
+    g.debugSpawnHazard('arc', -4.8, -9.0);
+  });
+  await page.waitForTimeout(380);
+  await page.screenshot({ path: `${outDir}/04b-ground-mode.png` });
+  const domainTest = await page.evaluate(() => {
+    const g = window.__veyron;
+    g.waves.state = 'idle'; g.enemies.clear(); g.hazards.clear();
+    const t = g.enemies.spawn({ kind: 'turret', x: -3, z: -4, hpMul: 2, cycle: 0 });
+    const w = g.enemies.spawn({ kind: 'wasp', x: 3, z: -4, hpMul: 2, cycle: 0 });
+    const t0 = t.hp; const w0 = w.hp;
+    const r1 = g.enemies.hitEnemy(t, 10, 1, 5, -4, 'flight'); const t1 = t.hp;
+    const r2 = g.enemies.hitEnemy(t, 10, 1, 5, -4, 'ground'); const t2 = t.hp;
+    const r3 = g.enemies.hitEnemy(w, 10, 1, 5, -4, 'ground'); const w1 = w.hp;
+    const r4 = g.enemies.hitEnemy(w, 10, 1, 5, -4, 'flight'); const w2 = w.hp;
+    return { r1, t0, t1, r2, t2, r3, w0, w1, r4, w2, surfaceDomain: t.domain, airDomain: w.domain };
+  });
+  check('Oberflächenziele sind nur im Bodenmodus verwundbar (Flug = immun)', domainTest.surfaceDomain === 'surface' && domainTest.r1 === 'immune' && domainTest.t1 === domainTest.t0 && domainTest.r2 === 'hit' && Math.abs(domainTest.t0 - domainTest.t2 - 10) < 0.01, JSON.stringify(domainTest));
+  check('Luftziele im Bodenmodus nur 35 % Schaden, im Flugmodus voll', domainTest.airDomain === 'air' && domainTest.r3 === 'hit' && Math.abs(domainTest.w0 - domainTest.w1 - 3.5) < 0.01 && domainTest.r4 === 'hit' && Math.abs(domainTest.w1 - domainTest.w2 - 10) < 0.01, JSON.stringify(domainTest));
+
+  const bossDomain = await page.evaluate(() => {
+    const g = window.__veyron;
+    g.enemies.clear(); g.player.forceMode('flight');
+    const b = g.enemies.spawn({ kind: 'boss', x: 0, z: -8, hpMul: 1, mini: true, bossName: 'TESTBOSS' });
+    b.hittable = true; b.boss.entering = false; b.state = 'active'; b.z = -8;
+    const res = {};
+    res.weak = [...b.boss.weakDomains];
+    res.p1 = g.enemies.requiredMode(b);
+    res.flight1 = g.enemies.hitEnemy(b, 10, 0, 7, -8, 'flight'); res.hp1 = b.hp;
+    res.ground1 = g.enemies.hitEnemy(b, 10, 0, 7, -8, 'ground'); res.hp2 = b.hp;
+    b.boss.phase = 2;
+    res.p2 = g.enemies.requiredMode(b);
+    res.ground2 = g.enemies.hitEnemy(b, 10, 0, 7, -8, 'ground'); res.hp3 = b.hp;
+    res.flight2 = g.enemies.hitEnemy(b, 10, 0, 7, -8, 'flight'); res.hp4 = b.hp;
+    return res;
+  });
+  check('Boss-Phasen fordern Moduswechsel (Phase I Boden, Phase II Flug)', bossDomain.weak.join(',') === 'surface,air' && bossDomain.p1 === 'ground' && bossDomain.flight1 === 'immune' && bossDomain.hp1 === 12000 && bossDomain.ground1 === 'hit' && bossDomain.hp2 === 11990 && bossDomain.p2 === 'flight' && bossDomain.ground2 === 'immune' && bossDomain.hp3 === 11990 && bossDomain.flight2 === 'hit' && bossDomain.hp4 === 11980, JSON.stringify(bossDomain));
+
+  await resetArena();
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugGod = false; g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.pickups.clear(); g.hazards.clear();
+    g.debugSetLoadout(['pulse'], ['missile']);
+    g.player.forceMode('flight'); g.player.x = 0; g.player.z = 2; g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.player.alive = true; g.syncHud();
+    g.debugSpawnHazard('barricade', g.player.x, g.player.z);
+  });
+  await page.waitForTimeout(240);
+  s = await state();
+  check('Bodenhindernis trifft im Flugmodus nicht (Flug überfliegt es)', s.hull === s.hullMax, JSON.stringify({ hull: s.hull, max: s.hullMax }));
+  await page.evaluate(() => { const g = window.__veyron; g.hazards.clear(); g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.player.forceMode('ground'); g.player.x = 0; g.player.z = 2; g.debugSpawnHazard('barricade', g.player.x, g.player.z); });
+  await page.waitForTimeout(240);
+  s = await state();
+  check('Bodenhindernis trifft im Bodenmodus (12 Schaden)', Math.abs(s.hullMax - s.hull - 12) < 0.01, JSON.stringify({ hull: s.hull, max: s.hullMax }));
+  await page.evaluate(() => { const g = window.__veyron; g.hazards.clear(); g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.player.forceMode('ground'); g.player.x = 0; g.player.z = 2; g.debugSpawnHazard('arc', g.player.x, g.player.z); });
+  await page.waitForTimeout(240);
+  s = await state();
+  check('Luftsperre trifft im Bodenmodus nicht (Boden fährt darunter)', s.hull === s.hullMax, JSON.stringify({ hull: s.hull, max: s.hullMax }));
+  await page.evaluate(() => { const g = window.__veyron; g.hazards.clear(); g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.player.forceMode('flight'); g.player.x = 0; g.player.z = 2; g.debugSpawnHazard('arc', g.player.x, g.player.z); });
+  await page.waitForTimeout(240);
+  s = await state();
+  check('Luftsperre trifft im Flugmodus (12 Schaden)', Math.abs(s.hullMax - s.hull - 12) < 0.01, JSON.stringify({ hull: s.hull, max: s.hullMax }));
+  await page.evaluate(() => { const g = window.__veyron; g.hazards.clear(); g.debugGod = true; g.player.forceMode('flight'); g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.syncHud(); });
+
+  await resetArena();
+  await page.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.debugJumpToStage(0, 1); });
+  await page.waitForFunction(() => window.__veyron.enemies.enemies.some((e) => e.state === 'active' && (e.kind === 'turret' || e.kind === 'tank')), null, { timeout: 11000, polling: 100 });
+  await page.waitForTimeout(140);
+  const surfaceWave = await page.evaluate(() => {
+    const g = window.__veyron;
+    const enemies = g.enemies.enemies.filter((e) => e.state === 'active' && (e.kind === 'turret' || e.kind === 'tank'));
+    return {
+      count: enemies.length,
+      domains: enemies.map((e) => e.domain),
+      recommended: document.getElementById('mode-switch')?.classList.contains('is-required') ?? false,
+      mode: g.debugState().playerMode,
+    };
+  });
+  check('Oberflächen-Gegner erscheinen natürlich im Level & HUD empfiehlt Bodenmodus', surfaceWave.count >= 1 && surfaceWave.domains.every((d) => d === 'surface') && surfaceWave.recommended && surfaceWave.mode === 'flight', JSON.stringify(surfaceWave));
 
   console.log('5) Upgrade-Karten: Ausbau, neue Waffen & Waffentausch bei 3/3');
   await resetArena();
@@ -679,7 +808,7 @@ try {
   await page.click('#btn-pause');
   await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('Grafik-Button zeigt NIEDRIG', (await page.textContent('#btn-pause-quality')) === 'GRAFIK: NIEDRIG');
-  check('Pause zeigt Build-Version 1.1.0', (await page.textContent('#build-version')) === 'VERSION 1.1.0', String(await page.textContent('#build-version')));
+  check('Pause zeigt Build-Version 1.2.0', (await page.textContent('#build-version')) === 'VERSION 1.2.0', String(await page.textContent('#build-version')));
   await page.click('#btn-pause-quality');
   await page.waitForTimeout(150);
   check('Grafik-Button wechselt auf AUTO', (await state()).qualityPreference === 'auto');
@@ -728,12 +857,14 @@ try {
   await page.waitForFunction(() => Boolean(window.__veyron.enemies.boss && window.__veyron.enemies.boss.hittable), null, { timeout: 9000, polling: 80 });
   s = await state();
   check('Zwischenboss IRON CRUSHER erscheint (Mini, Phase I)', s.bossName === 'IRON CRUSHER' && s.bossMini === true && s.bossPhase === 1 && (await page.textContent('#boss-name')) === 'IRON CRUSHER', JSON.stringify({ name: s.bossName, mini: s.bossMini }));
+  check('Boss-Leiste fordert in Phase I den Bodenmodus', (await page.textContent('#boss-phase')) === 'PHASE I · BODEN', String(await page.textContent('#boss-phase')));
   const bossLayout = await page.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; }; return { bar: rect('#boss-bar'), dock: rect('#weapon-switch'), score: rect('.hud-score'), wave: rect('.hud-wave'), status: rect('.hud-status'), vh: innerHeight }; });
   check('Boss-Leiste sichtbar & kompakt unter dem oberen HUD', !(await isHidden('#boss-bar')) && bossLayout.bar.height <= 36 && bossLayout.bar.top >= Math.max(bossLayout.wave.bottom, bossLayout.status.bottom) - 1 && bossLayout.bar.bottom < bossLayout.vh * 0.2 && bossLayout.bar.bottom < bossLayout.dock.top, JSON.stringify(bossLayout));
   await page.evaluate(() => window.__veyron.debugSetBossHpFraction(0.4));
   await page.waitForTimeout(350);
   s = await state();
   check('Zwischenboss wechselt in Phase II', s.bossPhase === 2, JSON.stringify({ phase: s.bossPhase }));
+  check('Boss-Leiste fordert in Phase II den Flugmodus', (await page.textContent('#boss-phase')) === 'PHASE II · FLUG', String(await page.textContent('#boss-phase')));
   await page.screenshot({ path: `${outDir}/05-miniboss.png` });
   await page.evaluate(() => window.__veyron.debugSetBossHpFraction(0));
   await waitState(() => window.__veyron.debugState().mode === 'upgrade' || window.__veyron.debugState().levelIndex === 6, 10000);
@@ -890,11 +1021,13 @@ try {
   const stickRestBox = await mobilePage.locator('#touch-stick').boundingBox();
   const fireRestBox = await mobilePage.locator('#touch-fire').boundingBox();
   const dockBox = await mobilePage.locator('#weapon-switch').boundingBox();
+  const modeBoxLand = await mobilePage.locator('#mode-switch').boundingBox();
   check('HUD-Pause-Button ist touch-tauglich (48 px)', Boolean(pauseBox) && pauseBox.width >= 48 && pauseBox.height >= 48, JSON.stringify(pauseBox));
   check('Touch-Steuerung & Waffen-Umschalter sichtbar', (await mobileStyle('.touch-controls')) === 'block' && (await mobileStyle('.hud-hint')) === 'none' && Boolean(stickRestBox) && Boolean(fireRestBox) && Boolean(dockBox) && dockBox.height >= 30, JSON.stringify({ switch: dockBox }));
-  const mobileHudLayout = await mobilePage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; }; return { top: rect('.hud-top'), dock: rect('#weapon-switch'), pause: rect('#btn-pause'), stick: rect('#touch-stick'), fire: rect('#touch-fire'), vw: innerWidth, vh: innerHeight }; });
+  const mobileHudLayout = await mobilePage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; }; return { top: rect('.hud-top'), dock: rect('#weapon-switch'), mode: rect('#mode-switch'), pause: rect('#btn-pause'), stick: rect('#touch-stick'), fire: rect('#touch-fire'), vw: innerWidth, vh: innerHeight }; });
   check('Landscape: HUD oben kompakt & Waffen-Umschalter am unteren Rand', mobileHudLayout.top.bottom <= mobileHudLayout.vh * 0.18 && mobileHudLayout.dock.top >= mobileHudLayout.vh * 0.75 && mobileHudLayout.dock.bottom >= mobileHudLayout.vh - 10, JSON.stringify(mobileHudLayout));
   check('Landscape: Waffen-Umschalter überdeckt weder Pause noch Joystick/Feuer', mobileHudLayout.dock.right <= mobileHudLayout.pause.left + 1 && mobileHudLayout.dock.left > mobileHudLayout.stick.right && mobileHudLayout.dock.right < mobileHudLayout.fire.left, JSON.stringify({ dock: mobileHudLayout.dock, pause: mobileHudLayout.pause, stick: mobileHudLayout.stick, fire: mobileHudLayout.fire }));
+  check('Landscape: Modus-Button rechts neben Pause, frei von Joystick/Feuer', Boolean(modeBoxLand) && mobileHudLayout.mode.left >= mobileHudLayout.pause.right - 1 && mobileHudLayout.mode.right < mobileHudLayout.fire.left && mobileHudLayout.mode.top >= mobileHudLayout.vh * 0.75 && mobileHudLayout.mode.bottom >= mobileHudLayout.vh - 10, JSON.stringify({ mode: mobileHudLayout.mode, pause: mobileHudLayout.pause, fire: mobileHudLayout.fire }));
   const cdp = await mobilePage.context().newCDPSession(mobilePage);
   const canvasBox = await mobilePage.locator('#game-canvas').boundingBox();
   const stickStartX = canvasBox.x + canvasBox.width * 0.26;
@@ -923,6 +1056,10 @@ try {
   await mobilePage.waitForTimeout(180);
   const afterRelease = await mobilePage.evaluate(() => ({ firing: window.__veyron.input.firing, stickActive: window.__veyron.input.stickActive, fireUi: document.getElementById('touch-fire').classList.contains('is-firing'), stickUi: document.getElementById('touch-stick').classList.contains('is-active') }));
   check('Loslassen beendet Joystick und Feuer', afterRelease.firing === false && afterRelease.stickActive === false && !afterRelease.fireUi && !afterRelease.stickUi, JSON.stringify(afterRelease));
+  await mobilePage.tap('#mode-switch');
+  await waitStateOn(mobilePage, () => window.__veyron.debugState().playerMode === 'ground', 2000);
+  const mobileModeState = await mobilePage.evaluate(() => ({ mode: window.__veyron.debugState().playerMode, label: document.querySelector('#mode-switch .ms-label')?.textContent ?? '', groundVisible: window.__veyron.player.model.groundGroup.visible }));
+  check('Touch-Moduswechsel: Tippen auf Modus-Button aktiviert Bodenmodus', mobileModeState.mode === 'ground' && mobileModeState.label === 'BODEN' && mobileModeState.groundVisible, JSON.stringify(mobileModeState));
   await mobilePage.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.pickups.clear(); g.debugJumpToStage(0, 10); });
   await mobilePage.waitForTimeout(250);
   await mobilePage.evaluate(() => window.__veyron.debugSkipToBoss());
@@ -963,10 +1100,10 @@ try {
   await portraitPage.waitForTimeout(220);
   const portraitState = await portraitPage.evaluate(() => window.__veyron.debugState());
   check('Portrait-Kamera & schmaleres Spielfeld aktiv', portraitState.portrait === true && portraitState.fieldHalfWidth < 10.5, JSON.stringify({ portrait: portraitState.portrait, half: portraitState.fieldHalfWidth }));
-  check('Level/Zone & Waffen-Umschalter im Portrait sichtbar', (await portraitStyle('.hud-wave')) !== 'none' && (await portraitStyle('.weapon-switch')) !== 'none' && (await portraitPage.evaluate(() => document.querySelector('.hud-wave').getBoundingClientRect().height > 10)));
+  check('Level/Zone & Waffen-Umschalter im Portrait sichtbar', (await portraitStyle('.hud-wave')) !== 'none' && (await portraitStyle('.weapon-switch')) !== 'none' && (await portraitStyle('.mode-switch')) !== 'none' && (await portraitPage.evaluate(() => document.querySelector('.hud-wave').getBoundingClientRect().height > 10)));
   check('Touch-Steuerung im Portrait sichtbar', (await portraitStyle('.touch-controls')) === 'block');
-  const portraitBoxes = await portraitPage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; }; return { stick: rect('#touch-stick'), fire: rect('#touch-fire'), pause: rect('#btn-pause'), dock: rect('#weapon-switch'), top: rect('.hud-top'), vw: innerWidth, vh: innerHeight }; });
-  check('Portrait: Joystick, Pause, Feuer & Dock überlappen nicht', portraitBoxes.stick.right < portraitBoxes.pause.left && portraitBoxes.pause.right < portraitBoxes.fire.left && portraitBoxes.dock.bottom <= Math.min(portraitBoxes.stick.top, portraitBoxes.fire.top) - 1 && portraitBoxes.fire.right <= portraitBoxes.vw + 1 && portraitBoxes.pause.bottom <= portraitBoxes.vh + 1, JSON.stringify(portraitBoxes));
+  const portraitBoxes = await portraitPage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; }; return { stick: rect('#touch-stick'), fire: rect('#touch-fire'), pause: rect('#btn-pause'), dock: rect('#weapon-switch'), mode: rect('#mode-switch'), top: rect('.hud-top'), vw: innerWidth, vh: innerHeight }; });
+  check('Portrait: Joystick, Pause, Feuer & Buttons überlappen nicht', portraitBoxes.stick.right < portraitBoxes.pause.left && portraitBoxes.pause.right < portraitBoxes.fire.left && portraitBoxes.dock.bottom <= Math.min(portraitBoxes.stick.top, portraitBoxes.fire.top) - 1 && portraitBoxes.mode.bottom <= Math.min(portraitBoxes.stick.top, portraitBoxes.fire.top) - 1 && portraitBoxes.mode.right < portraitBoxes.dock.left && portraitBoxes.fire.right <= portraitBoxes.vw + 1 && portraitBoxes.pause.bottom <= portraitBoxes.vh + 1, JSON.stringify(portraitBoxes));
   check('Portrait: oberes HUD kompakt (< 14 % Höhe), Waffen-Umschalter unten rechts', portraitBoxes.top.bottom <= portraitBoxes.vh * 0.14 && portraitBoxes.dock.top >= portraitBoxes.vh * 0.70 && portraitBoxes.dock.right <= portraitBoxes.vw + 1, JSON.stringify({ top: portraitBoxes.top, dock: portraitBoxes.dock, vh: portraitBoxes.vh }));
   const cdpP = await portraitPage.context().newCDPSession(portraitPage);
   const pCanvas = await portraitPage.locator('#game-canvas').boundingBox();
@@ -985,6 +1122,9 @@ try {
   await portraitPage.screenshot({ path: `${outDir}/10-portrait-action.png` });
   await cdpP.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await portraitPage.waitForTimeout(150);
+  await portraitPage.tap('#mode-switch');
+  await waitStateOn(portraitPage, () => window.__veyron.debugState().playerMode === 'ground', 2000);
+  check('Portrait: Modus-Button schaltet per Tap in den Bodenmodus', await portraitPage.evaluate(() => window.__veyron.debugState().playerMode === 'ground' && document.querySelector('#mode-switch .ms-label')?.textContent === 'BODEN'));
   await portraitPage.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.pickups.clear(); g.debugJumpToStage(0, 10); });
   await portraitPage.waitForTimeout(250);
   await portraitPage.evaluate(() => window.__veyron.debugSkipToBoss());

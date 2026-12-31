@@ -7,12 +7,14 @@ import {
   damp,
   easeInOutQuad,
   type GameMode,
+  type PlayerMode,
 } from './constants';
 import { Input } from './Input';
 import { AudioSystem } from './AudioSystem';
 import { Effects } from './Effects';
 import { ProjectileSystem, type PlayerBullet } from './ProjectileSystem';
 import { PickupSystem, type Pickup, type PickupKind } from './PickupSystem';
+import { HazardSystem, type HazardKind } from './HazardSystem';
 import { Player, type PlayerControl } from './Player';
 import { EnemySystem, type Enemy, type EnemyKind } from './EnemySystem';
 import { WaveDirector } from './WaveDirector';
@@ -82,6 +84,7 @@ interface FlakShell {
   mark: number;
   fuse: boolean;
   kind: 'main' | 'ciws';
+  sourceMode: PlayerMode;
 }
 
 interface FlakThreat {
@@ -103,6 +106,7 @@ interface PendingEmpPulse {
   mark: number;
   slow: number;
   slowFrac: number;
+  sourceMode: PlayerMode;
 }
 
 export class Game {
@@ -175,6 +179,9 @@ export class Game {
   private flakIntercepted = 0;
   private readonly flakShells: FlakShell[] = [];
   private readonly pendingEmpPulses: PendingEmpPulse[] = [];
+  private readonly hazards: HazardSystem;
+  private hazardTimer = 3.2;
+  private hazardIndex = 0;
   private endingTimer = 0;
   private hemiLight!: THREE.HemisphereLight;
   private keyLight!: THREE.DirectionalLight;
@@ -215,6 +222,7 @@ export class Game {
   private slowmoDuration = 1;
   private slowmoMin = 0.34;
   private damageFlash = 0;
+  private immuneHintTimer = 0;
 
   private running = false;
   private frameHandle = 0;
@@ -261,6 +269,7 @@ export class Game {
     this.projectiles = new ProjectileSystem(this.scene);
     this.missiles = new MissileSystem(this.scene);
     this.pickups = new PickupSystem(this.scene);
+    this.hazards = new HazardSystem(this.scene, this.lib);
     this.scenery = new ScenerySystem(this.scene, this.lib, 881988);
 
     this.enemies = new EnemySystem(this.scene, this.lib, this.projectiles, this.effects, this.audio, {
@@ -295,6 +304,7 @@ export class Game {
       onChooseSwapTarget: (slot) => this.chooseSwapTarget(slot),
       onCancelSwap: () => this.cancelSwapTarget(),
       onCyclePrimary: () => this.cyclePrimarySlot(1),
+      onToggleMode: () => this.togglePlayerMode(),
       onSelectWorldLevel: (worldIndex, levelIndex) => this.selectWorldLevel(worldIndex, levelIndex),
       onOpenShop: () => this.openShop(),
       onShopBuy: (id) => this.buySkin(id),
@@ -694,6 +704,7 @@ export class Game {
     this.flakShells.length = 0;
     this.upgradeChoices = [];
     this.swapTargetChoice = null;
+    this.hazards.clear();
     this.player.setLoadout();
     this.player.reset();
     this.player.switchPrimary(0);
@@ -824,6 +835,9 @@ export class Game {
     this.levelUpgradeTarget = Math.random() < 0.5 ? 2 : 3;
     this.levelUpgradeDrops = 0;
     this.levelKills = 0;
+    this.hazards.clear();
+    this.hazardTimer = 3.2;
+    this.hazardIndex = 0;
     if (levelIndex > 1 && this.player.alive) this.player.heal(8);
     this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(world, levelIndex);
@@ -892,6 +906,13 @@ export class Game {
     this.audio.click();
     this.updateDockUi();
     this.syncHud();
+  }
+
+  private togglePlayerMode(): void {
+    if (this.state !== 'playing') return;
+    if (this.player.toggleMode()) {
+      this.syncHud();
+    }
   }
 
   private selectWorldLevel(worldIndex: number, levelIndex: number): void {
@@ -988,6 +1009,7 @@ export class Game {
         else if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) this.selectPrimarySlot(2);
         else if (this.input.wasPressed('KeyQ')) this.cyclePrimarySlot(-1);
         else if (this.input.wasPressed('KeyE')) this.cyclePrimarySlot(1);
+        else if (this.input.wasPressed('KeyF')) this.togglePlayerMode();
         break;
       case 'paused':
         if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape') || this.input.confirm) this.resume();
@@ -1085,6 +1107,22 @@ export class Game {
     control.fire = canControl && this.input.firing;
     control.focus = this.input.focusing;
     this.player.update(dt, this.visualTime, control);
+    if (this.waves.state === 'spawning') {
+      this.hazardTimer -= dt;
+      if (this.hazardTimer <= 0) {
+        this.hazardTimer = 4.3;
+        const kind: HazardKind = this.hazardIndex % 2 === 0 ? 'barricade' : 'arc';
+        this.hazardIndex++;
+        const x = (Math.random() * 2 - 1) * Math.max(1.2, this.fieldHalfWidth - 2.7);
+        this.hazards.spawn(kind, x, -27);
+      }
+    }
+    this.hazards.update(dt, this.visualTime, scrollDelta, this.player, (kind, hx, hz) => {
+      if (!this.player.alive) return;
+      this.effects.hitSpark(hx, kind === 'barricade' ? 3.9 : 5.9, hz, kind === 'barricade' ? HDR.amber : HDR.magenta, 1.6);
+      this.effects.shockwaves.spawn(hx, 0.18, hz, 0.45, 4.2, 0.3, kind === 'barricade' ? HDR.amber : HDR.magenta, 1.2);
+      this.damagePlayer(12);
+    });
     this.audio.setEngine(this.player.velX, this.player.velZ, control.focus, canControl);
     this.audio.setVitals(this.player.hull / Math.max(1, this.player.maxHull));
 
@@ -1097,7 +1135,7 @@ export class Game {
     );
     this.enemies.update(dt, this.visualTime, scrollDelta, this.player);
     if (this.player.alive) this.updateSecondaries(dt);
-    this.missiles.update(dt, this.visualTime, this.enemies.enemies, this.effects);
+    this.missiles.update(dt, this.visualTime, this.enemies.enemies, this.effects, (enemy) => this.enemies.canDamage(enemy, this.player.mode));
     this.projectiles.update(dt, this.visualTime);
     this.handleMissileHits();
 
@@ -1131,6 +1169,7 @@ export class Game {
 
     this.effects.update(dt);
     this.damageFlash = Math.max(0, this.damageFlash - rawDt * 2.2);
+    if (this.immuneHintTimer > 0) this.immuneHintTimer = Math.max(0, this.immuneHintTimer - rawDt);
 
     if (this.pendingGameOver > 0) {
       this.pendingGameOver -= rawDt;
@@ -1193,6 +1232,7 @@ export class Game {
     mark: number,
     fuse: boolean,
     kind: 'main' | 'ciws',
+    sourceMode: PlayerMode,
   ): void {
     const player = this.player;
     const sx = clamp(player.x + offsetX, -this.fieldHalfWidth - 0.5, this.fieldHalfWidth + 0.5);
@@ -1214,10 +1254,11 @@ export class Game {
       mark,
       fuse,
       kind,
+      sourceMode,
     });
   }
 
-  private applyEmpPulse(cx: number, cz: number, radius: number, damage: number, mark: number, slow: number, slowFrac: number): void {
+  private applyEmpPulse(cx: number, cz: number, radius: number, damage: number, mark: number, slow: number, slowFrac: number, sourceMode: PlayerMode): void {
     const list = this.enemies.enemies;
     for (let k = list.length - 1; k >= 0; k--) {
       const e = list[k];
@@ -1226,8 +1267,8 @@ export class Game {
       const dz = e.z - cz;
       const rr = radius + e.radius;
       if (dx * dx + dz * dz <= rr * rr) {
-        this.enemies.hitEnemy(e, damage, e.x, e.y, e.z);
-        if (e.state === 'active') this.applyStatus(e, mark, slow, slowFrac);
+        const result = this.enemies.hitEnemy(e, damage, e.x, e.y, e.z, sourceMode);
+        if (e.state === 'active' && result !== 'immune' && result !== 'ignored') this.applyStatus(e, mark, slow, slowFrac);
       }
     }
     this.projectiles.clearEnemyBulletsInRadius(cx, cz, radius);
@@ -1241,7 +1282,7 @@ export class Game {
       const pulse = this.pendingEmpPulses[i];
       pulse.timer -= dt;
       if (pulse.timer <= 0) {
-        this.applyEmpPulse(pulse.x, pulse.z, pulse.radius, pulse.damage, pulse.mark, pulse.slow, pulse.slowFrac);
+        this.applyEmpPulse(pulse.x, pulse.z, pulse.radius, pulse.damage, pulse.mark, pulse.slow, pulse.slowFrac, pulse.sourceMode);
         this.effects.shockwaves.spawn(pulse.x, 0.16, pulse.z, 1.1, pulse.radius * 2.1, 0.45, HDR.cyan, 1.3);
         this.effects.hitSpark(pulse.x, 5.2, pulse.z, HDR.cyan, 1.2);
         this.pendingEmpPulses.splice(i, 1);
@@ -1278,6 +1319,7 @@ export class Game {
               spec.mark,
               spec.fuse,
               'main',
+              player.mode,
             );
           }
           this.audio.flak();
@@ -1288,6 +1330,7 @@ export class Game {
           for (let i = 0; i < list.length; i++) {
             const e = list[i];
             if (e.state !== 'active' || !e.hittable) continue;
+            if (!this.enemies.canDamage(e, player.mode)) continue;
             const dx = e.x - player.x;
             const dz = e.z - player.z;
             const d = dx * dx + dz * dz;
@@ -1313,6 +1356,7 @@ export class Game {
                 spec.mark,
                 spec.fuse,
                 'main',
+                player.mode,
               );
             }
             this.audio.flak();
@@ -1345,6 +1389,7 @@ export class Game {
                 spec.mark,
                 true,
                 'ciws',
+                player.mode,
               );
             }
             this.audio.flak();
@@ -1406,8 +1451,8 @@ export class Game {
           const dz = e.z - shell.z;
           const rr = shell.radius + e.radius;
           if (dx * dx + dz * dz <= rr * rr) {
-            this.enemies.hitEnemy(e, e === nearest ? shell.damage : shell.damage * 0.5, e.x, e.y, e.z);
-            if (shell.mark > 0 && e.state === 'active') this.applyStatus(e, shell.mark, 0);
+            const result = this.enemies.hitEnemy(e, e === nearest ? shell.damage : shell.damage * 0.5, e.x, e.y, e.z, shell.sourceMode);
+            if (shell.mark > 0 && e.state === 'active' && result !== 'immune' && result !== 'ignored') this.applyStatus(e, shell.mark, 0);
           }
         }
         this.effects.explosion(shell.x, 5.4, shell.z, {
@@ -1432,7 +1477,7 @@ export class Game {
         const cx = player.x;
         const cz = player.z;
         const dmg = spec.damage * (1 + player.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
-        this.applyEmpPulse(cx, cz, spec.radius, dmg, spec.mark, spec.slow, spec.slowFrac);
+        this.applyEmpPulse(cx, cz, spec.radius, dmg, spec.mark, spec.slow, spec.slowFrac, player.mode);
         if (spec.pulses > 1) {
           this.pendingEmpPulses.push({
             x: cx,
@@ -1443,6 +1488,7 @@ export class Game {
             mark: spec.mark,
             slow: spec.slow,
             slowFrac: spec.slowFrac,
+            sourceMode: player.mode,
           });
         }
         if (spec.shieldRestore > 0) player.grantShieldCharge();
@@ -1548,11 +1594,13 @@ export class Game {
     const eliteMul =
       enemy.kind === 'manta' || enemy.kind === 'saucer'
         ? 2.4
-        : enemy.kind === 'lancer'
-          ? 1.6
-          : enemy.kind === 'asteroid'
-            ? 0.8
-            : 0.75;
+        : enemy.kind === 'tank'
+          ? 2.2
+          : enemy.kind === 'lancer' || enemy.kind === 'turret'
+            ? 1.6
+            : enemy.kind === 'asteroid'
+              ? 0.8
+              : 0.75;
     let drop: PickupKind | null = enemy.drop;
     if (!drop) {
       // Waffen-Upgrade: leicht erhöhte Chance, aber pro Level auf Ziel-1 gedeckelt
@@ -1630,9 +1678,23 @@ export class Game {
           life: 0.4,
           splash: b.perks.fragSplash ?? 0,
           perks: b.perks.slow ? { slow: b.perks.slow * 0.5 } : {},
+          sourceMode: b.sourceMode,
         },
       );
     }
+  }
+
+  private showImmuneHint(enemy: Enemy, x: number, y: number, z: number): void {
+    if (this.immuneHintTimer > 0) return;
+    this.immuneHintTimer = 1.0;
+    const required = this.enemies.requiredMode(enemy);
+    const label = required === 'ground' ? 'NUR BODENMODUS' : required === 'flight' ? 'NUR FLUGMODUS' : 'IMMUN';
+    const points = this.tmpVec.set(x, y, z).project(this.camera);
+    const sx = (points.x * 0.5 + 0.5) * this.viewWidth;
+    const sy = (-points.y * 0.5 + 0.5) * this.viewHeight;
+    this.hud.popup(label, sx, sy - 40, 'repair');
+    this.hud.pulseModeSwitch();
+    this.audio.click();
   }
 
   private handlePlayerBulletHits(): void {
@@ -1660,7 +1722,12 @@ export class Game {
         const hitX = b.x;
         const hitY = b.y;
         const hitZ = b.z;
-        const result = this.enemies.hitEnemy(e, damage, hitX, hitY, hitZ);
+        const result = this.enemies.hitEnemy(e, damage, hitX, hitY, hitZ, b.sourceMode);
+        if (result === 'immune') {
+          b.life = 0;
+          this.showImmuneHint(e, hitX, hitY, hitZ);
+          break;
+        }
         if (result === 'killed' && b.perks.killRush) this.player.triggerKillRush(b.perks.killRush);
         this.audio.hit(e.x / 14);
         this.applyStatus(e, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
@@ -1693,9 +1760,9 @@ export class Game {
             if (b.perks.killRush) jumpDamage *= 1;
             this.effects.hitSpark((srcX + next.x) * 0.5, next.y, (srcZ + next.z) * 0.5, HDR.cyan, 0.85);
             this.effects.hitSpark(next.x, next.y, next.z, HDR.cyan, 0.8);
-            const chainResult = this.enemies.hitEnemy(next, jumpDamage, next.x, next.y, next.z);
+            const chainResult = this.enemies.hitEnemy(next, jumpDamage, next.x, next.y, next.z, b.sourceMode);
             if (chainResult === 'killed' && b.perks.killRush) this.player.triggerKillRush(b.perks.killRush);
-            this.applyStatus(next, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
+            if (chainResult !== 'immune' && chainResult !== 'ignored') this.applyStatus(next, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
             srcX = next.x;
             srcZ = next.z;
             jumpDamage *= falloff;
@@ -1725,8 +1792,8 @@ export class Game {
             const sdz = hitZ - other.z;
             const srr = b.splash + other.radius * 0.8;
             if (sdx * sdx + sdz * sdz <= srr * srr) {
-              this.enemies.hitEnemy(other, b.damage * 0.5, other.x, other.y, other.z + 0.5);
-              this.applyStatus(other, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
+              const splashResult = this.enemies.hitEnemy(other, b.damage * 0.5, other.x, other.y, other.z + 0.5, b.sourceMode);
+              if (splashResult !== 'immune' && splashResult !== 'ignored') this.applyStatus(other, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
             }
           }
           break;
@@ -1767,8 +1834,8 @@ export class Game {
           flashIntensity: 48,
         });
         this.audio.explosion(0.55);
-        this.enemies.hitEnemy(e, m.damage, m.x, m.y, m.z);
-        if (m.mark > 0) this.applyStatus(e, m.mark, 0);
+        const missileResult = this.enemies.hitEnemy(e, m.damage, m.x, m.y, m.z, m.sourceMode);
+        if (m.mark > 0 && missileResult !== 'immune' && missileResult !== 'ignored') this.applyStatus(e, m.mark, 0);
 
         // Raketen-Flächenschaden auf umliegende Gegner
         for (let k = 0; k < list.length; k++) {
@@ -1778,8 +1845,8 @@ export class Game {
           const sdz = m.z - other.z;
           const srr = m.splash + other.radius * 0.8;
           if (sdx * sdx + sdz * sdz <= srr * srr) {
-            this.enemies.hitEnemy(other, m.damage * 0.5, other.x, other.y, other.z + 0.5);
-            if (m.mark > 0) this.applyStatus(other, m.mark, 0);
+            const splashResult = this.enemies.hitEnemy(other, m.damage * 0.5, other.x, other.y, other.z + 0.5, m.sourceMode);
+            if (m.mark > 0 && splashResult !== 'immune' && splashResult !== 'ignored') this.applyStatus(other, m.mark, 0);
           }
         }
         break;
@@ -1823,7 +1890,7 @@ export class Game {
         if (!destroyed && !isBoss && e.state === 'active') {
           const absorbedByShield = shieldBefore > 0 && invulnerableBefore <= 0;
           // Schildabsorb: Gegner nimmt nur begrenzten Schaden (kein kostenloser Instant-Kill)
-          this.enemies.hitEnemy(e, absorbedByShield ? 32 : 9999, e.x, e.y, e.z + 1.2);
+          this.enemies.hitEnemy(e, absorbedByShield ? 32 : 9999, e.x, e.y, e.z + 1.2, this.player.mode);
         }
         break;
       }
@@ -2044,10 +2111,11 @@ export class Game {
   }
 
   private handleBossPhase(enemy: Enemy, phase: number): void {
+    const required = enemy.boss?.weakDomains?.[Math.min((enemy.boss?.weakDomains.length ?? 1) - 1, phase - 1)] ?? 'any';
+    const modeHint = required === 'surface' ? 'NUR BODENMODUS' : required === 'air' ? 'NUR FLUGMODUS' : 'ALLE MODI WIRKSAM';
     const title = phase === 2 ? 'ZORN ERWACHT' : 'LETZTE RESONANZ';
-    const sub = phase === 2 ? 'Der Boss beschleunigt seine Angriffe' : 'Alle Waffen entfesselt – weiche den Spiralen aus';
+    const sub = `${modeHint} · Der Boss beschleunigt seine Angriffe`;
     this.hud.announce(`PHASE ${phase === 2 ? 'II' : 'III'}`, title, sub, 'danger', 1.85);
-    void enemy;
   }
 
   private handleBossDying(enemy: Enemy): void {
@@ -2152,16 +2220,28 @@ export class Game {
     this.hud.setCombo(this.combo, this.comboMultiplier(), this.comboTimer / COMBO_WINDOW, false);
 
     const boss = this.enemies.boss;
+    let recommended: 'flight' | 'ground' | 'any' = 'any';
     if (boss && boss.boss) {
+      recommended = this.enemies.requiredMode(boss);
       this.hud.setBoss({
         hpFrac: boss.hp / boss.maxHp,
         phase: boss.boss.phase,
         cycle: this.waves.cycle,
         name: boss.boss.name,
+        requiredMode: recommended,
       });
     } else {
       this.hud.setBoss(null);
+      const list = this.enemies.enemies;
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e.state === 'active' && e.hittable && this.enemies.requiredMode(e) === 'ground') {
+          recommended = 'ground';
+          break;
+        }
+      }
     }
+    this.hud.setModeState(this.player.mode, this.player.modeCooldown, recommended);
   }
 
   private popupWorld(
@@ -2198,6 +2278,8 @@ export class Game {
       credits: this.credits,
       equippedSkin: this.equippedSkin,
       ownedSkins: [...this.ownedSkins],
+      playerMode: this.player.mode,
+      modeCooldown: this.player.modeCooldown,
       levelUpgradeTarget: this.levelUpgradeTarget,
       levelUpgradeDrops: this.levelUpgradeDrops,
       levelKills: this.levelKills,
@@ -2244,6 +2326,7 @@ export class Game {
       flakShells: this.flakShells.length,
       flakIntercepted: this.flakIntercepted,
       empPulses: this.pendingEmpPulses.length,
+      hazards: this.hazards.hazards.length,
       alive: this.player.alive,
       invulnerable: Number(this.player.invulnerable.toFixed(2)),
       playerX: Number(this.player.x.toFixed(2)),
@@ -2414,6 +2497,15 @@ export class Game {
   debugBossPosition(): { x: number; y: number; z: number } | null {
     const boss = this.enemies.boss;
     return boss ? { x: boss.x, y: boss.y, z: boss.z } : null;
+  }
+
+  debugSpawnHazard(kind: HazardKind, x = 0, z = -6): void {
+    this.hazards.spawn(kind, x, z);
+  }
+
+  debugSetPlayerMode(mode: PlayerMode): void {
+    this.player.forceMode(mode);
+    this.syncHud();
   }
 
   debugAddCredits(amount: number): void {

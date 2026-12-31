@@ -127,6 +127,7 @@ export interface PlayerModel {
   wingMaterial: THREE.MeshStandardMaterial;
   glowMaterial: THREE.MeshBasicMaterial;
   glowSolidMaterial: THREE.MeshBasicMaterial;
+  groundGroup: THREE.Group;
   flameMaterial: THREE.MeshBasicMaterial;
   shield: THREE.Mesh;
   shieldMaterial: THREE.ShaderMaterial;
@@ -297,9 +298,45 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
   haloGroup.position.y = -0.03;
   group.add(haloGroup);
 
+  // Bodenmodus: kompakter Hover-Panzer (nur sichtbar, wenn der Spieler in den Bodenmodus wechselt).
+  const groundGroup = new THREE.Group();
+  groundGroup.name = 'GroundHoverTank';
+  groundGroup.visible = false;
+  groundGroup.position.y = -0.9;
+  const chassis = makeMesh(new THREE.BoxGeometry(1.5, 0.42, 2.35), hullMaterial, 'GroundChassis');
+  chassis.position.y = 0.02;
+  const glacis = makeMesh(new THREE.BoxGeometry(1.22, 0.26, 0.78), hullMaterial, 'GroundGlacis');
+  glacis.position.set(0, 0.16, -1.25);
+  groundGroup.add(chassis, glacis);
+  for (const side of [-1, 1]) {
+    const skirt = makeMesh(new THREE.BoxGeometry(0.32, 0.34, 2.5), wingMaterial, 'GroundSkirt');
+    skirt.position.set(side * 0.94, 0.02, 0.02);
+    const tread = makeMesh(new THREE.BoxGeometry(0.26, 0.32, 2.72), lib.darkMetal, 'GroundTread');
+    tread.position.set(side * 1.17, -0.24, 0.02);
+    const rearGlow = makeMesh(new THREE.BoxGeometry(0.3, 0.12, 0.1), glowMaterial, 'GroundRearGlow');
+    rearGlow.position.set(side * 0.46, 0.06, 1.22);
+    groundGroup.add(skirt, tread, rearGlow);
+  }
+  const turret = makeMesh(new THREE.CylinderGeometry(0.5, 0.68, 0.34, 8), wingMaterial, 'GroundTurret');
+  turret.rotation.y = Math.PI / 8;
+  turret.position.set(0, 0.38, 0.08);
+  const barrel = makeMesh(new THREE.CylinderGeometry(0.085, 0.12, 1.75, 8), hullMaterial, 'GroundBarrel');
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.39, -1.16);
+  const muzzle = makeMesh(new THREE.BoxGeometry(0.28, 0.16, 0.18), glowSolidMaterial, 'GroundMuzzle');
+  muzzle.position.set(0, 0.39, -2.02);
+  for (const [px, pz] of [[-0.78, -1.02], [0.78, -1.02], [-0.78, 0.94], [0.78, 0.94]] as [number, number][]) {
+    const pad = makeMesh(new THREE.CylinderGeometry(0.22, 0.26, 0.1, 10), glowSolidMaterial, 'GroundHoverPad');
+    pad.position.set(px, -0.27, pz);
+    groundGroup.add(pad);
+  }
+  groundGroup.add(turret, barrel, muzzle);
+  group.add(groundGroup);
+
   group.scale.setScalar(0.95);
   return {
     group,
+    groundGroup,
     thrusters,
     hullMaterial,
     wingMaterial,
@@ -834,4 +871,59 @@ export function createBossModel(lib: MaterialLibrary, light: THREE.PointLight): 
   // damit beim Boss-Spawn keine Lichtanzahl-Änderung (Shader-Recompile) entsteht.
   group.scale.setScalar(1.08);
   return { group, refs: { ringA, ringB, eye, light } };
+}
+
+
+// ---------------------------------------------------------------------------
+// Oberflächenziele (nur im Bodenmodus wirksam)
+// ---------------------------------------------------------------------------
+
+/** Gepanzerter Bodenturm: achteckiger Sockel, Drehkopf und Amber-Ziellinse. */
+export function createTurretModel(lib: MaterialLibrary): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'SurfaceTurret';
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.3, 0.5, 8), lib.classicSteel);
+  base.position.y = 0.25;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.86, 0.3, 8), lib.darkMetal);
+  collar.position.y = 0.6;
+  const head = new THREE.Group();
+  head.name = 'TurretHead';
+  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.72, 0.5, 8), lib.enemyAccent);
+  dome.position.y = 0.92;
+  const barrelA = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 1.5), lib.gunMetal);
+  barrelA.position.set(-0.24, 0.92, 0.95);
+  const barrelB = barrelA.clone();
+  barrelB.position.x = 0.24;
+  const eye = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.16), lib.glowAmberSolid);
+  eye.position.set(0, 1.02, 0.58);
+  head.add(dome, barrelA, barrelB, eye);
+  group.add(base, collar, head);
+  group.userData.refs = { head };
+  return group;
+}
+
+/** Schwerer Oberflächenpanzer: flache Wanne, Ketten, Geschützturm und Amber-Streifen. */
+export function createTankModel(lib: MaterialLibrary): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'SurfaceTank';
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 2.9), lib.classicSteel);
+  hull.position.y = 0.42;
+  const glacis = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.35, 0.8), lib.enemyAccent);
+  glacis.position.set(0, 0.38, -1.72);
+  const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.42, 8), lib.darkMetal);
+  turret.position.set(0, 0.86, 0.08);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 1.9, 8), lib.gunMetal);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.88, -1.42);
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 1.1), lib.glowAmberSolid);
+  strip.position.set(0, 0.72, 0.85);
+  group.add(hull, glacis, turret, barrel, strip);
+  for (const side of [-1, 1]) {
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 3.1), lib.darkMetal);
+    tread.position.set(side * 1.08, 0.24, 0);
+    const treadGlow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.34), lib.glowAmberSolid);
+    treadGlow.position.set(side * 1.12, 0.5, -0.95);
+    group.add(tread, treadGlow);
+  }
+  return group;
 }

@@ -75,6 +75,11 @@
           <span class="ws-level">I</span>
           <span class="ws-cycle" aria-hidden="true">⇄</span>
         </button>
+        <button id="mode-switch" class="mode-switch" type="button" aria-label="Modus wechseln (F)">
+          <span class="ms-icon" aria-hidden="true">▲</span>
+          <span class="ms-label">FLUG</span>
+          <span class="ms-key" aria-hidden="true">F</span>
+        </button>
 
         <div id="announce" class="announce" aria-live="polite">
           <span id="announce-kicker" class="announce-kicker"></span>
@@ -84,8 +89,8 @@
 
         <footer class="hud-bottom">
           <span class="hud-hint">
-            <span class="hud-hint-desktop">WASD / PFEILE bewegen · LEERTASTE / KLICK feuern · SHIFT Präzision</span>
-            <span class="hud-hint-touch">LINKS: JOYSTICK · RECHTS: FEUER · II: PAUSE</span>
+            <span class="hud-hint-desktop">WASD / PFEILE bewegen · LEERTASTE / KLICK feuern · F MODUS · SHIFT Präzision</span>
+            <span class="hud-hint-touch">LINKS: JOYSTICK · RECHTS: FEUER · MODUS-TASTE · II: PAUSE</span>
           </span>
           <div class="hud-controls">
             <span class="hud-toggles"><b id="mute-indicator">TON AN</b><b>M TON · P PAUSE</b></span>
@@ -117,7 +122,7 @@
             Zehn Welten, hundert Level: Die Xenon-Stadt ist nur der Anfang. Kämpfe dich durch Wüsten,
             Neonmetropolen, Giftwelten, Eis, Ozeane und die Void Armada bis zu Omega Prime. Jeder Run
             beginnt mit einer zufälligen Primär- und Sekundärwaffe; die übrigen Slots bis 3+3 füllst du
-            über Upgrade-Kapseln – per Ausbau, neuer Waffe oder Waffentausch. Jedes Level endet mit einem Boss.
+            über Upgrade-Kapseln – per Ausbau, neuer Waffe oder Waffentausch. Jedes Level endet mit einem Boss; mit <b>F</b> (oder dem Modus-Button) wechselst du zwischen Flug- und Bodenmodus.
           </p>
 
           <ul class="feature-chips" aria-label="Grafiktechniken">
@@ -235,7 +240,7 @@
           <p class="title-kicker">SYSTEM ANGEHALTEN</p>
           <h2>PAUSE</h2>
           <p class="mini-copy">Der Sektor wartet nicht ewig.</p>
-          <p id="build-version" class="build-version" data-build-version>VERSION 1.1.0</p>
+          <p id="build-version" class="build-version" data-build-version>VERSION 1.2.0</p>
           <div class="mini-actions">
             <button id="btn-resume" class="btn btn-primary" type="button"><span>FORTSETZEN</span><kbd>P</kbd></button>
             <button id="btn-pause-restart" class="btn btn-ghost" type="button">NEUSTART</button>

@@ -1,5 +1,5 @@
 ﻿import * as THREE from 'three';
-import { clamp, damp, easeOutCubic, HDR, WORLD, type Rgb } from './constants';
+import { clamp, damp, easeOutCubic, HDR, WORLD, type PlayerMode, type Rgb } from './constants';
 import type { MaterialLibrary } from '../graphics/materials';
 import {
   createAsteroidModel,
@@ -7,6 +7,8 @@ import {
   createLancerModel,
   createMantaModel,
   createSaucerModel,
+  createTankModel,
+  createTurretModel,
   createWaspModel,
   type BossRefs,
 } from '../graphics/models';
@@ -16,7 +18,8 @@ import type { AudioSystem } from './AudioSystem';
 import type { PickupKind } from './PickupSystem';
 import type { Player } from './Player';
 
-export type EnemyKind = 'wasp' | 'lancer' | 'manta' | 'saucer' | 'asteroid' | 'boss';
+export type EnemyKind = 'wasp' | 'lancer' | 'manta' | 'saucer' | 'asteroid' | 'turret' | 'tank' | 'boss';
+export type EnemyDomain = 'air' | 'surface' | 'any';
 type SubState = 'enter' | 'hover' | 'dive';
 
 export interface SpawnOptions {
@@ -40,6 +43,7 @@ export interface SpawnOptions {
   /** Boss-Variante: Mini-Boss (2 Phasen, kleiner) oder Welt-Endboss (3 Phasen). */
   mini?: boolean;
   bossName?: string;
+  domain?: EnemyDomain;
 }
 
 interface BossRuntime {
@@ -61,6 +65,7 @@ interface BossRuntime {
   maxPhases: number;
   name: string;
   mini: boolean;
+  weakDomains: EnemyDomain[];
 }
 
 export interface Enemy {
@@ -98,6 +103,7 @@ export interface Enemy {
   bulletSpeedMul: number;
   baseScale: number;
   cycle: number;
+  domain: EnemyDomain;
   markTimer: number;
   slowTimer: number;
   slowFactor: number;
@@ -123,6 +129,8 @@ const DEFAULTS: Record<EnemyKind, { hp: number; y: number; radius: number; score
   manta: { hp: 92, y: 7.0, radius: 1.7, score: 520, vz: 2.2, scale: 1.0 },
   saucer: { hp: 74, y: 6.4, radius: 1.3, score: 390, vz: 10.0, scale: 1.0 },
   asteroid: { hp: 46, y: 5.6, radius: 1.2, score: 95, vz: 1.9, scale: 1.0 },
+  turret: { hp: 70, y: 3.5, radius: 1.35, score: 300, vz: 6.0, scale: 1.0 },
+  tank: { hp: 120, y: 3.7, radius: 1.7, score: 480, vz: 1.3, scale: 1.0 },
   boss: { hp: 12000, y: 7.2, radius: 4.25, score: 12000, vz: 0, scale: 1.08 },
 };
 
@@ -132,6 +140,8 @@ const DEATH_SCALE: Record<EnemyKind, number> = {
   manta: 1.55,
   saucer: 1.3,
   asteroid: 1.05,
+  turret: 1.25,
+  tank: 1.6,
   boss: 2.0,
 };
 
@@ -148,6 +158,8 @@ export class EnemySystem {
     manta: [],
     saucer: [],
     asteroid: [],
+    turret: [],
+    tank: [],
     boss: [],
   };
   private activeBoss: Enemy | null = null;
@@ -176,7 +188,7 @@ export class EnemySystem {
   /** Erzeugt alle Gegnermodelle (inkl. Boss) im Voraus, damit im Kampf keine
    *  Geometrie-/Material-Erzeugung und kein Shader-Upload mehr stattfindet. */
   private prewarm(): void {
-    const counts: Record<EnemyKind, number> = { wasp: 18, lancer: 5, manta: 4, saucer: 4, asteroid: 10, boss: 1 };
+    const counts: Record<EnemyKind, number> = { wasp: 18, lancer: 5, manta: 4, saucer: 4, asteroid: 10, turret: 4, tank: 3, boss: 1 };
     for (const kind of Object.keys(counts) as EnemyKind[]) {
       for (let i = 0; i < counts[kind]; i++) {
         const group = this.acquire(kind);
@@ -267,6 +279,7 @@ export class EnemySystem {
       bulletSpeedMul: options.bulletSpeedMul ?? 1,
       baseScale,
       cycle,
+      domain: options.domain ?? (kind === 'turret' || kind === 'tank' ? 'surface' : 'air'),
       markTimer: 0,
       slowTimer: 0,
       slowFactor: 1,
@@ -302,6 +315,8 @@ export class EnemySystem {
         maxPhases: miniBoss ? 2 : 3,
         name: options.bossName ?? 'VEYRON-KERN',
         mini: miniBoss,
+        // Phasen-Domänen: Phase I nur Bodenmodus, Phase II nur Flugmodus, Phase III (Weltboss) beide.
+        weakDomains: miniBoss ? ['surface', 'air'] : ['surface', 'air', 'any'],
       };
       enemy.x = 0;
       enemy.z = -46;
@@ -312,8 +327,47 @@ export class EnemySystem {
     return enemy;
   }
 
-  hitEnemy(enemy: Enemy, damage: number, hitX: number, hitY: number, hitZ: number): 'ignored' | 'hit' | 'killed' {
+  effectiveDomain(enemy: Enemy): EnemyDomain {
+    if (enemy.kind === 'boss' && enemy.boss) {
+      return enemy.boss.weakDomains[Math.max(0, Math.min(enemy.boss.weakDomains.length - 1, enemy.boss.phase - 1))] ?? 'any';
+    }
+    return enemy.domain;
+  }
+
+  requiredMode(enemy: Enemy): 'flight' | 'ground' | 'any' {
+    const domain = this.effectiveDomain(enemy);
+    return domain === 'air' ? 'flight' : domain === 'surface' ? 'ground' : 'any';
+  }
+
+  /** Schadensmultiplikator je Modus/Domäne: passend 1, Luftziele im Boden 0,35, Oberfläche/Boss falsch = immun. */
+  modeDamageMultiplier(enemy: Enemy, mode: PlayerMode): number {
+    const required = this.requiredMode(enemy);
+    if (required === 'any' || required === mode) return 1;
+    if (enemy.kind === 'boss' || this.effectiveDomain(enemy) === 'surface') return 0;
+    return 0.35;
+  }
+
+  canDamage(enemy: Enemy, mode: PlayerMode): boolean {
+    return this.modeDamageMultiplier(enemy, mode) > 0;
+  }
+
+  hitEnemy(
+    enemy: Enemy,
+    damage: number,
+    hitX: number,
+    hitY: number,
+    hitZ: number,
+    mode?: PlayerMode,
+  ): 'ignored' | 'hit' | 'killed' | 'immune' {
     if (enemy.state !== 'active' || !enemy.hittable) return 'ignored';
+    if (mode) {
+      const modeMul = this.modeDamageMultiplier(enemy, mode);
+      if (modeMul <= 0) {
+        this.effects.hitSpark(hitX, hitY, hitZ, [1.9, 1.35, 0.45], 0.55);
+        return 'immune';
+      }
+      damage *= modeMul;
+    }
     // Markierung: +20 % Schaden aus allen Quellen, solange der Timer läuft.
     const finalDamage = enemy.markTimer > 0 ? damage * 1.2 : damage;
     enemy.hp -= finalDamage;
@@ -368,6 +422,8 @@ export class EnemySystem {
         else if (e.kind === 'lancer') this.updateLancer(e, edt, time, escroll, player);
         else if (e.kind === 'manta') this.updateManta(e, edt, time, escroll, player);
         else if (e.kind === 'saucer') this.updateSaucer(e, edt, time, escroll, player);
+        else if (e.kind === 'turret') this.updateTurret(e, edt, time, escroll, player);
+        else if (e.kind === 'tank') this.updateTank(e, edt, time, escroll, player);
         else this.updateAsteroid(e, edt, time, escroll);
 
         const flash = 1 + e.hitFlash * 0.22;
@@ -587,6 +643,78 @@ export class EnemySystem {
       if (Math.sin(time * 27 + e.phase * 7) > 0.8) {
         this.effects.engineTrail(e.x, e.y - 0.1, e.z - 1.2, HDR.amber, 0.65, 0.26);
       }
+    }
+    e.group.position.set(e.x, e.y, e.z);
+  }
+
+  private updateTurret(e: Enemy, dt: number, time: number, scrollDelta: number, player: Player): void {
+    const head = (e.group.userData.refs as { head?: THREE.Group } | undefined)?.head;
+    e.y = e.baseY + Math.sin(time * 1.4 + e.phase) * 0.05;
+    if (e.substate === 'enter') {
+      e.z += scrollDelta + e.ownVz * dt;
+      if (e.z >= e.hoverZ) {
+        e.substate = 'hover';
+        e.stateTimer = 0;
+        e.fireTimer = 0.8;
+      }
+      e.group.rotation.set(0, 0, 0);
+    } else if (e.substate === 'hover') {
+      e.stateTimer += dt;
+      e.z = damp(e.z, e.hoverZ, 3.2, dt);
+      const angle = Math.atan2(player.x - e.x, player.z - e.z);
+      if (head) head.rotation.y = damp(head.rotation.y, angle, 5, dt);
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0) {
+        e.fireTimer = 1.75 + Math.random() * 0.45;
+        const ox = e.x;
+        const oz = e.z + 0.8;
+        const speed = 17.5 * e.bulletSpeedMul;
+        this.fireAimedFrom(ox, e.y + 0.55, oz, player, speed, 0.04, BULLET_AMBER, 0.34);
+        this.audio.enemyShoot(clamp(e.x / 12, -1, 1));
+      }
+      if (e.stateTimer >= e.hoverTime) {
+        e.substate = 'dive';
+        e.ownVz = 7.0;
+      }
+    } else {
+      e.z += scrollDelta + e.ownVz * dt;
+    }
+    e.group.position.set(e.x, e.y, e.z);
+  }
+
+  private updateTank(e: Enemy, dt: number, time: number, scrollDelta: number, player: Player): void {
+    e.z += scrollDelta + e.ownVz * dt;
+    const bound = this.fieldHalfWidth + 0.8;
+    e.x = clamp(e.baseX + Math.sin(e.age * e.strafeFreq * 0.55 + e.phase) * e.strafeAmp, -bound, bound);
+    e.y = e.baseY + Math.sin(e.age * 2.1 + e.phase) * 0.04;
+    // Panzerwanne schwenkt leicht in Fahrtrichtung, Turm zielt auf den Spieler
+    e.group.rotation.set(0, 0, Math.cos(e.age * e.strafeFreq * 0.55 + e.phase) * 0.08);
+    e.fireTimer -= dt;
+    if (e.z > -13 && e.z < 2.5 && e.fireTimer <= 0) {
+      e.fireTimer = 2.15 + Math.random() * 0.4;
+      const ox = e.x;
+      const oz = e.z + 0.9;
+      const dx = player.x - ox;
+      const dz = Math.max(3.0, player.z - oz);
+      const base = Math.atan2(dx, dz);
+      const speed = 16.5 * e.bulletSpeedMul;
+      for (let i = -1; i <= 1; i++) {
+        const angle = base + i * 0.2;
+        this.projectiles.spawnEnemy(
+          ox + Math.sin(angle) * 0.8,
+          e.y + 0.65,
+          oz,
+          Math.sin(angle) * speed,
+          0,
+          Math.cos(angle) * speed,
+          0.36,
+          i === 0 ? BULLET_ROSE : BULLET_AMBER,
+        );
+      }
+      this.audio.enemyShoot(clamp(e.x / 12, -1, 1));
+    }
+    if (Math.sin(time * 22 + e.phase * 5) > 0.96) {
+      this.effects.engineTrail(e.x + Math.sin(time * 3 + e.phase) * 0.9, 3.6, e.z + 1.4, HDR.amber, 0.55, 0.22);
     }
     e.group.position.set(e.x, e.y, e.z);
   }
@@ -916,6 +1044,8 @@ export class EnemySystem {
     else if (kind === 'manta') group = createMantaModel(this.lib);
     else if (kind === 'saucer') group = createSaucerModel(this.lib);
     else if (kind === 'asteroid') group = createAsteroidModel(this.lib);
+    else if (kind === 'turret') group = createTurretModel(this.lib);
+    else if (kind === 'tank') group = createTankModel(this.lib);
     else {
       const boss = createBossModel(this.lib, this.bossLight);
       group = boss.group;

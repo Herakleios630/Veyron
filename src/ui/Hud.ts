@@ -29,6 +29,7 @@ export interface HudCallbacks {
   onChooseSwapTarget: (slot: number) => void;
   onCancelSwap: () => void;
   onCyclePrimary: () => void;
+  onToggleMode: () => void;
   onSelectWorldLevel: (worldIndex: number, levelIndex: number) => void;
   onOpenShop: () => void;
   onShopBuy: (id: string) => void;
@@ -96,6 +97,7 @@ export class Hud {
   private readonly shopCredits = el('shop-credits');
   private readonly shopList = el('shop-list');
   private readonly weaponSwitch = el<HTMLButtonElement>('weapon-switch');
+  private readonly modeSwitch = el<HTMLButtonElement>('mode-switch');
   private readonly secondaryDock = el('secondary-dock');
   private readonly pauseOverlay = el('overlay-pause');
   private readonly gameoverOverlay = el('overlay-gameover');
@@ -127,6 +129,7 @@ export class Hud {
   private lastShield = '';
   private lastCombo = -1;
   private lastCredits = -1;
+  private lastModeKey = '';
   private lastStageKey = '';
   private lastDockKey = '';
   private lastProgressKey = '';
@@ -171,6 +174,10 @@ export class Hud {
     this.weaponSwitch.addEventListener('click', () => {
       this.weaponSwitch.blur();
       this.callbacks.onCyclePrimary();
+    });
+    this.modeSwitch.addEventListener('click', () => {
+      this.modeSwitch.blur();
+      this.callbacks.onToggleMode();
     });
     this.buildDock();
 
@@ -566,7 +573,37 @@ export class Hud {
     this.comboFill.style.transform = `scaleX(${Math.max(0, Math.min(1, timeFrac)).toFixed(3)})`;
   }
 
-  setBoss(boss: { hpFrac: number; phase: number; cycle: number; name?: string } | null): void {
+  setModeState(mode: 'flight' | 'ground', cooldown: number, recommended: 'flight' | 'ground' | 'any' = 'any'): void {
+    const cooling = cooldown > 0;
+    const needed = recommended !== 'any' && recommended !== mode;
+    const key = `${mode}:${recommended}:${cooling ? '1' : '0'}`;
+    if (key === this.lastModeKey) return;
+    this.lastModeKey = key;
+    this.modeSwitch.classList.toggle('is-ground', mode === 'ground');
+    this.modeSwitch.classList.toggle('is-cooling', cooling);
+    this.modeSwitch.classList.toggle('is-required', needed);
+    this.modeSwitch.querySelector<HTMLElement>('.ms-icon')!.textContent = mode === 'ground' ? '▼' : '▲';
+    this.modeSwitch.querySelector<HTMLElement>('.ms-label')!.textContent = mode === 'ground' ? 'BODEN' : 'FLUG';
+    const modeText = mode === 'ground' ? 'Bodenmodus' : 'Flugmodus';
+    const hint = needed ? ` – Empfehlung: ${recommended === 'ground' ? 'Bodenmodus' : 'Flugmodus'}` : '';
+    this.modeSwitch.setAttribute('aria-label', `Modus wechseln (F): aktuell ${modeText}${hint}`);
+    this.modeSwitch.title = `Modus wechseln (F): ${modeText}${hint}`;
+  }
+
+  pulseModeSwitch(): void {
+    if (typeof this.modeSwitch.animate === 'function') {
+      this.modeSwitch.animate(
+        [
+          { filter: 'brightness(1.35)', boxShadow: '0 0 0 0 rgba(255,196,92,0.85)' },
+          { filter: 'brightness(1.15)', boxShadow: '0 0 0 8px rgba(255,196,92,0)' },
+          { filter: 'brightness(1)', boxShadow: '0 0 0 0 rgba(255,196,92,0)' },
+        ],
+        { duration: 460, easing: 'ease-out' },
+      );
+    }
+  }
+
+  setBoss(boss: { hpFrac: number; phase: number; cycle: number; name?: string; requiredMode?: 'flight' | 'ground' | 'any' } | null): void {
     if (!boss) {
       if (!this.bossBar.classList.contains('is-hidden')) this.bossBar.classList.add('is-hidden');
       this.lastBossKey = '';
@@ -574,11 +611,14 @@ export class Hud {
       return;
     }
     this.bossBar.classList.remove('is-hidden');
-    const key = `${boss.name ?? 'VEYRON-KERN'}:${boss.phase}:${boss.cycle}`;
+    const required = boss.requiredMode ?? 'any';
+    const key = `${boss.name ?? 'VEYRON-KERN'}:${boss.phase}:${boss.cycle}:${required}`;
     if (key !== this.lastBossKey) {
       this.lastBossKey = key;
       this.bossName.textContent = boss.name ?? `VEYRON-KERN // ZYKLUS ${boss.cycle + 1}`;
-      this.bossPhase.textContent = boss.phase <= 1 ? 'PHASE I' : boss.phase === 2 ? 'PHASE II' : 'PHASE III';
+      const phaseLabel = boss.phase <= 1 ? 'PHASE I' : boss.phase === 2 ? 'PHASE II' : 'PHASE III';
+      const modeLabel = required === 'ground' ? 'BODEN' : required === 'flight' ? 'FLUG' : 'OFFEN';
+      this.bossPhase.textContent = `${phaseLabel} · ${modeLabel}`;
     }
     const width = Math.round(Math.max(0, Math.min(1, boss.hpFrac)) * 1000) / 10;
     if (width !== this.lastBossWidth) {

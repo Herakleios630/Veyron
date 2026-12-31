@@ -4481,3 +4481,116 @@ html[data-input='touch'] .shop-action {
     min-height: 36px;
   }
 }
+
+
+/* ==========================================================================
+   1.2.0 — Transformations-Button (Flug <-> Boden)
+   ========================================================================== */
+.mode-switch {
+  position: absolute;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  transform: translateX(66px);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 9px;
+  background: linear-gradient(180deg, rgba(12, 26, 42, 0.82), rgba(5, 11, 24, 0.66));
+  border: 1px solid rgba(170, 200, 230, 0.28);
+  border-top: 2px solid var(--mode-accent, #52f1ff);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.24);
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%, 0 6px);
+  backdrop-filter: blur(6px) saturate(1.08);
+  color: #dce9f8;
+  font-family: var(--font-display);
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.9;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-switch.is-ground {
+  --mode-accent: #ffb347;
+  background: linear-gradient(180deg, rgba(42, 28, 12, 0.86), rgba(18, 11, 5, 0.72));
+}
+
+.mode-switch:hover,
+.mode-switch:focus-visible {
+  opacity: 1;
+  border-color: var(--mode-accent, #52f1ff);
+  outline: none;
+}
+
+.mode-switch.is-cooling {
+  opacity: 0.5;
+}
+
+.mode-switch.is-required {
+  border-color: #ffcf81;
+  box-shadow: 0 0 0 2px rgba(255, 207, 129, 0.3), 0 0 16px rgba(255, 180, 70, 0.45);
+  animation: mode-switch-hint 1.05s ease-in-out infinite;
+}
+
+@keyframes mode-switch-hint {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(255, 207, 129, 0.24), 0 0 10px rgba(255, 180, 70, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(255, 207, 129, 0.36), 0 0 20px rgba(255, 180, 70, 0.62);
+  }
+}
+
+.ms-icon {
+  color: var(--mode-accent, #52f1ff);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ms-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.ms-key {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--mode-accent, #52f1ff);
+  color: #07101f;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+html[data-input='touch'] .mode-switch {
+  left: calc(50% + 28px);
+  right: auto;
+  transform: none;
+  bottom: max(4px, env(safe-area-inset-bottom));
+  height: 44px;
+  padding: 0 10px;
+  opacity: 0.86;
+}
+
+@media (orientation: portrait) {
+  html[data-input='touch'] .mode-switch {
+    left: max(10px, env(safe-area-inset-left));
+    right: auto;
+    transform: none;
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+    height: 40px;
+  }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  html[data-input='touch'] .mode-switch {
+    height: 38px;
+  }
+}
