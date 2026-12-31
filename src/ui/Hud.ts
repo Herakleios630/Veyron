@@ -171,14 +171,21 @@ export class Hud {
       if (btn.dataset.skinAction === 'buy') this.callbacks.onShopBuy(id);
       else if (btn.dataset.skinAction === 'equip') this.callbacks.onShopEquip(id);
     });
-    this.weaponSwitch.addEventListener('click', () => {
-      this.weaponSwitch.blur();
-      this.callbacks.onCyclePrimary();
-    });
-    this.modeSwitch.addEventListener('click', () => {
-      this.modeSwitch.blur();
-      this.callbacks.onToggleMode();
-    });
+    // Sofort beim Pointerdown auslösen (Multitouch: funktioniert gleichzeitig mit Joystick/Feuer).
+    const bindPress = (button: HTMLButtonElement, action: () => void): void => {
+      button.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        action();
+      });
+      button.addEventListener('click', (event) => {
+        // Tastatur-Aktivierung (Enter/Space) erzeugt einen Click mit detail 0.
+        if (event.detail === 0) action();
+      });
+    };
+    bindPress(this.weaponSwitch, () => this.callbacks.onCyclePrimary());
+    bindPress(this.modeSwitch, () => this.callbacks.onToggleMode());
     this.buildDock();
 
     this.upgradeCards.addEventListener('click', (event) => {

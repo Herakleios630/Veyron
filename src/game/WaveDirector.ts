@@ -1,4 +1,5 @@
 import { WORLD } from './constants';
+import type { BossVariant } from '../graphics/models';
 import type { EnemySystem, SpawnOptions } from './EnemySystem';
 import {
   LEVELS_PER_WORLD,
@@ -27,6 +28,9 @@ interface ScheduledSpawn {
   at: number;
   run: () => void;
 }
+
+const MINI_BOSS_VARIANTS: BossVariant[] = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'raptor', 'hive', 'bastion', 'raptor', 'bastion'];
+const WORLD_BOSS_VARIANTS: BossVariant[] = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'leviathan', 'hive', 'bastion', 'leviathan', 'bastion'];
 
 function pad(v: number): string {
   return v.toString().padStart(2, '0');
@@ -224,10 +228,12 @@ export class WaveDirector {
       ? 0.48 + world.index * 0.06 + (this.levelIndex - 1) * 0.032
       : 0.9 + world.index * 0.16;
     const scoreMul = mini ? 0.4 + world.index * 0.12 + (this.levelIndex - 1) * 0.02 : 1 + world.index * 0.4;
+    const variant = mini ? MINI_BOSS_VARIANTS[world.index] : WORLD_BOSS_VARIANTS[world.index];
+    const variantLabel = variant === 'raptor' ? 'RAPTOR' : variant === 'hive' ? 'HIVE' : variant === 'leviathan' ? 'LEVIATHAN' : 'BASTION';
     this.events.onAnnounce(
       `WARNUNG // WELT ${pad(world.index + 1)} // ${world.name}`,
       name,
-      mini ? 'Mini-Boss · Phase I: BODENMODUS' : 'Endboss · Phase I: BODEN, Phase II: FLUG',
+      mini ? `Mini-Boss (${variantLabel}) · Phase I: BODENMODUS` : `Endboss (${variantLabel}) · Phase I: BODEN, Phase II: FLUG`,
       'danger',
     );
     this.enemies.spawn({
@@ -239,6 +245,7 @@ export class WaveDirector {
       cycle: world.index,
       mini,
       bossName: name,
+      bossVariant: variant,
     });
   }
 

@@ -1,6 +1,7 @@
 ﻿import * as THREE from 'three';
 import { clamp, damp, easeOutCubic, HDR, WORLD, type PlayerMode, type Rgb } from './constants';
-import type { MaterialLibrary } from '../graphics/materials';
+import { hdrColor, type MaterialLibrary } from '../graphics/materials';
+import { getWorld, type WorldDef } from './campaign';
 import {
   createAsteroidModel,
   createBossModel,
@@ -11,6 +12,7 @@ import {
   createTurretModel,
   createWaspModel,
   type BossRefs,
+  type BossVariant,
 } from '../graphics/models';
 import type { ProjectileSystem } from './ProjectileSystem';
 import type { Effects } from './Effects';
@@ -44,6 +46,7 @@ export interface SpawnOptions {
   mini?: boolean;
   bossName?: string;
   domain?: EnemyDomain;
+  bossVariant?: BossVariant;
 }
 
 interface BossRuntime {
@@ -66,6 +69,11 @@ interface BossRuntime {
   name: string;
   mini: boolean;
   weakDomains: EnemyDomain[];
+  variant: BossVariant;
+  phaseGrace: number;
+  wallTimer: number;
+  sporeTimer: number;
+  wallIndex: number;
 }
 
 export interface Enemy {
@@ -107,6 +115,7 @@ export interface Enemy {
   markTimer: number;
   slowTimer: number;
   slowFactor: number;
+  aimTelegraph: boolean;
   boss: BossRuntime | null;
 }
 
@@ -121,7 +130,17 @@ const BULLET_ROSE: Rgb = [2.75, 1.15, 0.3];
 const BULLET_AMBER: Rgb = [2.55, 0.95, 0.2];
 const BULLET_PINK: Rgb = [2.9, 0.62, 0.16];
 const BULLET_CRIMSON: Rgb = [2.85, 0.34, 0.2];
-const BOSS_FAN_COLORS: Rgb[] = [BULLET_PINK, BULLET_ROSE, BULLET_AMBER];
+const WORLD_BOSS_CADENCE = [1.08, 1.0, 0.9, 0.96, 1.05, 0.97, 0.93, 1.0, 0.9, 0.86];
+const WORLD_BOSS_FAN_BONUS = [0, 0, 1, 0, 0, 0, 1, 1, 1, 1];
+const WORLD_BOSS_WALL_FACTOR = [1.1, 0.88, 0.96, 1, 1, 0.92, 0.95, 0.95, 0.9, 0.85];
+const WORLD_BOSS_SPORE_FACTOR = [1, 1, 1, 0.78, 1, 1, 0.85, 1, 1, 1];
+
+function normalizeRgb(c: Rgb | undefined): [number, number, number] {
+  const src = c ?? [1, 0.7, 0.3];
+  const max = Math.max(src[0], src[1], src[2], 1);
+  const lift = (v: number): number => Math.min(1, Math.max(0.08, v / max));
+  return [lift(src[0]), lift(src[1]), lift(src[2])];
+}
 
 const DEFAULTS: Record<EnemyKind, { hp: number; y: number; radius: number; score: number; vz: number; scale: number }> = {
   wasp: { hp: 22, y: 5.3, radius: 0.85, score: 120, vz: 2.6, scale: 1.02 },
@@ -162,9 +181,16 @@ export class EnemySystem {
     tank: [],
     boss: [],
   };
+  private readonly bossPools: Record<BossVariant, THREE.Group[]> = {
+    bastion: [],
+    raptor: [],
+    hive: [],
+    leviathan: [],
+  };
   private activeBoss: Enemy | null = null;
   private nextUid = 1;
   private readonly bossLight: THREE.PointLight;
+  private readonly baseColors: Record<string, THREE.Color>;
 
   constructor(
     scene: THREE.Scene,
@@ -182,21 +208,80 @@ export class EnemySystem {
     this.bossLight = new THREE.PointLight(0xff6ab4, 0, 34, 2);
     this.bossLight.position.set(0, 8, -8);
     scene.add(this.bossLight);
+    this.baseColors = {
+      gold: this.lib.classicGold.color.clone(),
+      orange: this.lib.classicOrange.color.clone(),
+      steel: this.lib.classicSteel.color.clone(),
+      accent: this.lib.enemyAccent.color.clone(),
+      xeno: this.lib.enemyXeno.color.clone(),
+      hull: this.lib.enemyHull.color.clone(),
+      bossHull: this.lib.bossHull.color.clone(),
+      bossCore: this.lib.bossCore.color.clone(),
+      ring: this.lib.ringMetal.color.clone(),
+    };
     this.prewarm();
+  }
+
+  /** FÃ¤rbt Gegner- und Boss-Grundmaterialien pro Welt (World-Familien-Palette). */
+  applyWorldTheme(world: WorldDef): void {
+    const base = this.baseColors;
+    if (world.index === 0) {
+      this.lib.classicGold.color.copy(base.gold);
+      this.lib.classicOrange.color.copy(base.orange);
+      this.lib.classicSteel.color.copy(base.steel);
+      this.lib.enemyAccent.color.copy(base.accent);
+      this.lib.enemyXeno.color.copy(base.xeno);
+      this.lib.enemyHull.color.copy(base.hull);
+      this.lib.bossHull.color.copy(base.bossHull);
+      this.lib.bossCore.color.copy(base.bossCore);
+      this.lib.ringMetal.color.copy(base.ring);
+      return;
+    }
+    const p = normalizeRgb(world.neonPalette[0]);
+    const s = normalizeRgb(world.neonPalette[1]);
+    const tint = (baseColor: THREE.Color, target: [number, number, number], amount: number): THREE.Color =>
+      baseColor.clone().lerp(new THREE.Color(target[0], target[1], target[2]), amount);
+    this.lib.classicGold.color.copy(tint(base.gold, p, 0.58));
+    this.lib.classicOrange.color.copy(tint(base.orange, s, 0.58));
+    this.lib.classicSteel.color.copy(tint(base.steel, p, 0.24));
+    this.lib.enemyAccent.color.copy(tint(base.accent, s, 0.58));
+    this.lib.enemyXeno.color.copy(tint(base.xeno, p, 0.48));
+    this.lib.enemyHull.color.copy(tint(base.hull, p, 0.38));
+    this.lib.bossHull.color.copy(tint(base.bossHull, p, 0.36));
+    this.lib.bossCore.color.copy(tint(base.bossCore, p, 0.42));
+    this.lib.ringMetal.color.copy(tint(base.ring, s, 0.36));
+  }
+
+  private applyBossPalette(refs: BossRefs, cycle: number): void {
+    const world = getWorld(cycle);
+    const p = world.neonPalette[0] ?? [1.2, 0.3, 0.8];
+    const s = world.neonPalette[1] ?? [0.2, 1.0, 1.4];
+    const eye = world.searchlightColors[0] ?? p;
+    const tintables = refs.tintables;
+    if (!tintables) return;
+    tintables.glowA.color.copy(hdrColor([p[0] * 0.8, p[1] * 0.8, p[2] * 0.8]));
+    tintables.glowB.color.copy(hdrColor([s[0] * 0.85, s[1] * 0.85, s[2] * 0.85]));
+    tintables.eye.color.copy(hdrColor([eye[0] * 0.95, eye[1] * 0.95, eye[2] * 0.95]));
+    tintables.extra?.forEach((m) => m.color.copy(hdrColor([s[0] * 0.9, s[1] * 0.9, s[2] * 0.9])));
   }
 
   /** Erzeugt alle Gegnermodelle (inkl. Boss) im Voraus, damit im Kampf keine
    *  Geometrie-/Material-Erzeugung und kein Shader-Upload mehr stattfindet. */
   private prewarm(): void {
-    const counts: Record<EnemyKind, number> = { wasp: 18, lancer: 5, manta: 4, saucer: 4, asteroid: 10, turret: 4, tank: 3, boss: 1 };
+    const counts: Record<EnemyKind, number> = { wasp: 18, lancer: 5, manta: 4, saucer: 4, asteroid: 10, turret: 4, tank: 3, boss: 0 };
     for (const kind of Object.keys(counts) as EnemyKind[]) {
       for (let i = 0; i < counts[kind]; i++) {
         const group = this.acquire(kind);
         group.visible = false;
         // Im Szenengraphen belassen (unsichtbar), damit renderer.compile()
-        // die Shader aller Gegnermaterialien bereits beim Boot vorwärmt.
+        // die Shader aller Gegnermaterialien bereits beim Boot vorwaermt.
         this.pools[kind].push(group);
       }
+    }
+    for (const variant of Object.keys(this.bossPools) as BossVariant[]) {
+      const group = this.acquire('boss', variant);
+      group.visible = false;
+      this.bossPools[variant].push(group);
     }
   }
 
@@ -225,7 +310,8 @@ export class EnemySystem {
     if (kind === 'boss' && this.activeBoss) return null;
 
     const def = DEFAULTS[kind];
-    const group = this.acquire(kind);
+    const bossVariant: BossVariant = kind === 'boss' ? options.bossVariant ?? 'bastion' : 'bastion';
+    const group = this.acquire(kind, bossVariant);
     const hpMul = options.hpMul ?? 1;
     const scoreMul = options.scoreMul ?? 1;
     const cycle = options.cycle ?? 0;
@@ -283,6 +369,7 @@ export class EnemySystem {
       markTimer: 0,
       slowTimer: 0,
       slowFactor: 1,
+      aimTelegraph: false,
       boss: null,
     };
 
@@ -301,10 +388,10 @@ export class EnemySystem {
         time: 0,
         phase: 1,
         entering: true,
-        fanTimer: 0.8,
-        aimedTimer: 1.7,
-        spiralTimer: 0.5,
-        escortTimer: 2.5,
+        fanTimer: 1.3,
+        aimedTimer: 1.6,
+        spiralTimer: 1.8,
+        escortTimer: 3.2,
         spiralAngle: Math.random() * Math.PI * 2,
         fanIndex: 0,
         dying: false,
@@ -315,9 +402,15 @@ export class EnemySystem {
         maxPhases: miniBoss ? 2 : 3,
         name: options.bossName ?? 'VEYRON-KERN',
         mini: miniBoss,
+        variant: bossVariant,
+        phaseGrace: 1.1,
+        wallTimer: 2.6,
+        sporeTimer: 2.8,
+        wallIndex: 0,
         // Phasen-Domänen: Phase I nur Bodenmodus, Phase II nur Flugmodus, Phase III (Weltboss) beide.
         weakDomains: miniBoss ? ['surface', 'air'] : ['surface', 'air', 'any'],
       };
+      this.applyBossPalette(refs, cycle);
       enemy.x = 0;
       enemy.z = -46;
       this.activeBoss = enemy;
@@ -496,15 +589,15 @@ export class EnemySystem {
           e.burstIndex++;
           const ox = e.x + side * 0.94;
           const oz = e.z + 2.1;
-          this.fireAimedFrom(ox, e.y, oz, player, 22 * e.bulletSpeedMul, 0.045, BULLET_ROSE, 0.34);
+          this.fireAimedFrom(ox, e.y, oz, player, 17.0 * e.bulletSpeedMul, 0.05, BULLET_ROSE, 0.32);
           e.burstLeft--;
-          e.burstTimer += 0.11;
+          e.burstTimer += 0.14;
         }
         if (e.burstLeft === 0) e.fireTimer = 1.75 + Math.random() * 0.5;
       } else {
         e.fireTimer -= dt;
         if (e.fireTimer <= 0) {
-          e.burstLeft = 3;
+          e.burstLeft = e.cycle >= 3 ? 3 : 2;
           e.burstTimer = 0;
         }
       }
@@ -538,7 +631,7 @@ export class EnemySystem {
       Math.cos(e.age * e.freq + e.phase) * 0.36,
     );
 
-    if (e.z < 9.5) {
+    if (e.z < 8.0) {
       e.fireTimer -= dt;
       if (e.fireTimer <= 0) {
         e.fireTimer = 1.95 - Math.min(0.45, (e.bulletSpeedMul - 1) * 1.5);
@@ -547,10 +640,10 @@ export class EnemySystem {
         const dx = player.x - ox;
         const dz = Math.max(3.5, player.z - oz);
         const base = Math.atan2(dx, dz);
-        const speed = 18.5 * e.bulletSpeedMul;
+        const speed = 15.8 * e.bulletSpeedMul;
         const count = 5;
         for (let i = 0; i < count; i++) {
-          const angle = base + (i - (count - 1) / 2) * 0.145;
+          const angle = base + (i - (count - 1) / 2) * 0.17;
           this.projectiles.spawnEnemy(
             ox + Math.sin(angle) * 1.1,
             e.y - 0.35,
@@ -596,15 +689,15 @@ export class EnemySystem {
 
       e.fireTimer -= dt;
       if (e.fireTimer <= 0) {
-        e.fireTimer = Math.max(1.15, 1.95 - Math.min(0.55, (e.bulletSpeedMul - 1) * 1.6));
+        e.fireTimer = Math.max(1.5, 2.1 - Math.min(0.45, (e.bulletSpeedMul - 1) * 1.4));
         const ox = e.x;
         const oy = e.y - 0.15;
         const oz = e.z + 1.0;
         const base = Math.atan2(player.x - ox, Math.max(3.5, player.z - oz));
-        const speed = 17.5 * e.bulletSpeedMul;
-        const count = 7;
+        const speed = 14.8 * e.bulletSpeedMul;
+        const count = 5;
         for (let i = 0; i < count; i++) {
-          const angle = base + (i - (count - 1) / 2) * 0.2;
+          const angle = base + (i - (count - 1) / 2) * 0.21;
           this.projectiles.spawnEnemy(
             ox + Math.sin(angle) * 0.5,
             oy,
@@ -612,19 +705,19 @@ export class EnemySystem {
             Math.sin(angle) * speed,
             0,
             Math.cos(angle) * speed,
-            0.34,
+            0.33,
             i % 2 === 0 ? BULLET_ROSE : BULLET_AMBER,
           );
         }
-        for (let i = 0; i < 3; i++) {
-          const angle = base + 0.1 + (i - 1) * 0.36;
+        for (let i = 0; i < 2; i++) {
+          const angle = base + 0.1 + (i - 0.5) * 0.42;
           this.projectiles.spawnEnemy(
             ox + Math.sin(angle) * 0.4,
             oy + 0.1,
             oz,
-            Math.sin(angle) * speed * 0.86,
+            Math.sin(angle) * speed * 0.84,
             0,
-            Math.cos(angle) * speed * 0.86,
+            Math.cos(angle) * speed * 0.84,
             0.3,
             BULLET_PINK,
           );
@@ -664,12 +757,17 @@ export class EnemySystem {
       const angle = Math.atan2(player.x - e.x, player.z - e.z);
       if (head) head.rotation.y = damp(head.rotation.y, angle, 5, dt);
       e.fireTimer -= dt;
+      if (!e.aimTelegraph && e.fireTimer <= 0.38) {
+        e.aimTelegraph = true;
+        this.effects.hitSpark(e.x, e.y + 0.9, e.z + 0.65, HDR.amber, 1.15);
+      }
       if (e.fireTimer <= 0) {
-        e.fireTimer = 1.75 + Math.random() * 0.45;
+        e.fireTimer = 1.9 + Math.random() * 0.45;
+        e.aimTelegraph = false;
         const ox = e.x;
         const oz = e.z + 0.8;
-        const speed = 17.5 * e.bulletSpeedMul;
-        this.fireAimedFrom(ox, e.y + 0.55, oz, player, speed, 0.04, BULLET_AMBER, 0.34);
+        const speed = 11.5 * e.bulletSpeedMul;
+        this.fireAimedFrom(ox, e.y + 0.3, oz, player, speed, 0.03, BULLET_AMBER, 0.34, true);
         this.audio.enemyShoot(clamp(e.x / 12, -1, 1));
       }
       if (e.stateTimer >= e.hoverTime) {
@@ -690,25 +788,33 @@ export class EnemySystem {
     // Panzerwanne schwenkt leicht in Fahrtrichtung, Turm zielt auf den Spieler
     e.group.rotation.set(0, 0, Math.cos(e.age * e.strafeFreq * 0.55 + e.phase) * 0.08);
     e.fireTimer -= dt;
+    if (e.z > -13 && e.z < 2.5 && !e.aimTelegraph && e.fireTimer <= 0.42) {
+      e.aimTelegraph = true;
+      this.effects.hitSpark(e.x, e.y + 0.9, e.z + 0.7, HDR.amber, 1.2);
+    }
     if (e.z > -13 && e.z < 2.5 && e.fireTimer <= 0) {
-      e.fireTimer = 2.15 + Math.random() * 0.4;
+      e.fireTimer = 2.5 + Math.random() * 0.45;
+      e.aimTelegraph = false;
       const ox = e.x;
       const oz = e.z + 0.9;
       const dx = player.x - ox;
       const dz = Math.max(3.0, player.z - oz);
       const base = Math.atan2(dx, dz);
-      const speed = 16.5 * e.bulletSpeedMul;
-      for (let i = -1; i <= 1; i++) {
-        const angle = base + i * 0.2;
+      const speed = 11.0 * e.bulletSpeedMul;
+      const shells = e.cycle >= 6 ? 5 : 3;
+      for (let i = 0; i < shells; i++) {
+        const angle = base + (i - (shells - 1) / 2) * 0.22;
         this.projectiles.spawnEnemy(
           ox + Math.sin(angle) * 0.8,
-          e.y + 0.65,
+          e.y + 0.3,
           oz,
           Math.sin(angle) * speed,
           0,
           Math.cos(angle) * speed,
-          0.36,
-          i === 0 ? BULLET_ROSE : BULLET_AMBER,
+          0.34,
+          i === Math.floor(shells / 2) ? BULLET_ROSE : BULLET_AMBER,
+          1,
+          true,
         );
       }
       this.audio.enemyShoot(clamp(e.x / 12, -1, 1));
@@ -740,6 +846,7 @@ export class EnemySystem {
     spread: number,
     color: Rgb,
     radius: number,
+    surface = false,
   ): void {
     const dx = player.x - ox;
     const dz = Math.max(2.5, player.z - oz);
@@ -753,6 +860,8 @@ export class EnemySystem {
       Math.cos(angle) * speed,
       radius,
       color,
+      1,
+      surface,
     );
   }
 
@@ -791,124 +900,263 @@ export class EnemySystem {
 
     boss.time += dt;
     const t = boss.time;
-
+    const variant = boss.variant;
     const bossSway = Math.max(2.8, Math.min(6.3, this.fieldHalfWidth - 3.0));
-    e.x = Math.sin(t * 0.58) * bossSway;
-    e.z = boss.targetZ + Math.sin(t * 0.8) * 1.45;
-    e.y = e.baseY + Math.sin(t * 1.15) * 0.35;
+    const swayFreq = variant === 'raptor' ? 0.92 : variant === 'hive' ? 0.44 : variant === 'leviathan' ? 0.48 : 0.52;
+    const swayAmp = variant === 'hive' ? bossSway * 0.74 : variant === 'leviathan' ? bossSway * 1.04 : bossSway;
+    const zAmp = variant === 'raptor' ? 1.7 : variant === 'hive' ? 1.0 : 1.25;
+    e.x = Math.sin(t * swayFreq) * swayAmp;
+    e.z = boss.targetZ + Math.sin(t * 0.8) * zAmp;
+    e.y = e.baseY + Math.sin(t * 1.15) * (variant === 'leviathan' ? 0.2 : 0.35);
 
     const jitter = e.hitFlash > 0 ? 0.04 : 0;
     e.group.position.set(e.x + Math.sin(time * 61) * jitter, e.y, e.z);
-    e.group.rotation.set(Math.sin(t * 0.9) * 0.025, Math.sin(t * 0.5) * 0.05, Math.sin(t * 0.7) * 0.035);
+    e.group.rotation.set(
+      Math.sin(t * 0.9) * 0.025,
+      variant === 'raptor' ? Math.sin(t * 0.9) * 0.12 : Math.sin(t * 0.5) * 0.05,
+      variant === 'raptor' ? Math.sin(t * 1.1) * 0.2 : Math.sin(t * 0.7) * 0.035,
+    );
 
-    refs.ringA.rotation.y += dt * (0.62 + boss.phase * 0.24);
+    refs.ringA.rotation.y += dt * (variant === 'raptor' ? 2.1 : 0.62 + boss.phase * 0.24);
     refs.ringA.rotation.x = Math.sin(t * 0.8) * 0.1;
     refs.ringA.rotation.z = Math.sin(t * 0.65 + 1.0) * 0.09;
-    refs.ringB.rotation.y += dt * (1.15 + boss.phase * 0.34);
+    refs.ringB.rotation.y += dt * (variant === 'raptor' ? -2.4 : 1.15 + boss.phase * 0.34);
     refs.ringB.rotation.z = 0.34 + Math.sin(t * 0.7) * 0.22;
 
     const pulse = 1 + 0.045 * Math.sin(t * 5.5) + boss.phase * 0.012;
     refs.eye.scale.set(pulse, 0.68 * pulse, 0.56 * pulse);
-    refs.light.intensity = 48 + 16 * Math.sin(t * 5.0) + boss.phase * 14;
+    refs.light.intensity = 44 + 14 * Math.sin(t * 5.0) + boss.phase * 12;
     refs.light.position.set(e.x, e.y + 0.9, e.z + 2.6);
-    this.lib.bossCore.emissiveIntensity = 1.9 + 0.6 * Math.sin(t * 4.2) + boss.phase * 0.18;
+    if (variant === 'bastion') this.lib.bossCore.emissiveIntensity = 1.9 + 0.6 * Math.sin(t * 4.2) + boss.phase * 0.18;
+
+    if (refs.pods) {
+      const shrink = 1 - (boss.phase - 1) * 0.11;
+      for (let i = 0; i < refs.pods.length; i++) {
+        const pod = refs.pods[i];
+        const base = (pod.userData.baseScale as number | undefined) ?? 1;
+        pod.scale.setScalar(base * shrink * (1 + 0.08 * Math.sin(t * 3.4 + i * 1.2)));
+      }
+    }
+    if (refs.tail) {
+      for (let i = 0; i < refs.tail.length; i++) {
+        const seg = refs.tail[i];
+        const baseX = (seg.userData.baseX as number | undefined) ?? 0;
+        const idx = (seg.userData.index as number | undefined) ?? i;
+        const wave = Math.sin(t * 2.3 - idx * 0.55 + boss.phase * 0.7) * (0.5 + idx * 0.34);
+        seg.position.x = baseX + wave;
+        seg.position.y = 0.55 + Math.sin(t * 1.9 - idx * 0.5) * 0.12;
+      }
+    }
+
+    if (boss.phaseGrace > 0) {
+      boss.phaseGrace = Math.max(0, boss.phaseGrace - dt);
+      return;
+    }
 
     this.updateBossAttacks(e, boss, dt, player);
   }
 
+  private spawnBossFan(e: Enemy, centerAngle: number, count: number, step: number, speed: number, radius: number, color: Rgb, y = 6.45): void {
+    for (let i = 0; i < count; i++) {
+      const angle = centerAngle + (i - (count - 1) / 2) * step;
+      this.projectiles.spawnEnemy(
+        e.x + Math.sin(angle) * 2.1,
+        y,
+        e.z + 1.6 + Math.cos(angle) * 1.1,
+        Math.sin(angle) * speed,
+        0,
+        Math.cos(angle) * speed,
+        radius,
+        color,
+      );
+    }
+  }
+
+  private spawnBossAimed(e: Enemy, centerAngle: number, count: number, step: number, speed: number, radius: number, color: Rgb, y = 6.2): void {
+    for (let i = 0; i < count; i++) {
+      const angle = centerAngle + (i - (count - 1) / 2) * step;
+      this.projectiles.spawnEnemy(
+        e.x + Math.sin(angle) * 1.9,
+        y,
+        e.z + 1.9,
+        Math.sin(angle) * speed,
+        0,
+        Math.cos(angle) * speed,
+        radius,
+        color,
+      );
+    }
+  }
+
+  /** Lückenwand: Kugelreihe über die Feldbreite mit sicherer Lücke um gapCenterX. */
+  private spawnBossGapWall(e: Enemy, gapCenterX: number, slots: number, gapSlots: number, speed: number, color: Rgb): void {
+    const span = Math.min(this.fieldHalfWidth * 1.86, 23.5);
+    const left = -span / 2;
+    const spacing = span / Math.max(1, slots - 1);
+    const gx = clamp(gapCenterX, -this.fieldHalfWidth + 2.4, this.fieldHalfWidth - 2.4);
+    const halfGap = (gapSlots / 2) * spacing + 0.25;
+    for (let i = 0; i < slots; i++) {
+      const x = left + i * spacing;
+      if (Math.abs(x - gx) <= halfGap) continue;
+      this.projectiles.spawnEnemy(x, 6.25, e.z + 1.2, 0, 0, speed, 0.32, color);
+    }
+    this.effects.shockwaves.spawn(gx, 0.35, e.z + 3.2, 0.45, spacing * gapSlots * 0.85, 0.4, HDR.amber, 1.0);
+  }
+
   private updateBossAttacks(e: Enemy, boss: BossRuntime, dt: number, player: Player): void {
     const playerAngle = Math.atan2(player.x - e.x, Math.max(3.0, player.z - e.z));
-    const speedMul = e.bulletSpeedMul;
+    const speedMul = Math.min(1.15, e.bulletSpeedMul);
     const phase = boss.phase;
+    const mini = boss.mini;
+    const variant = boss.variant;
+    const miniFactor = mini ? 0.9 : 1;
+    const capSpeed = (base: number, cap: number): number => Math.min(cap, base * speedMul * miniFactor);
+    const wi = Math.max(0, Math.min(9, e.cycle));
+    const cadence = WORLD_BOSS_CADENCE[wi];
+    const fanBonus = WORLD_BOSS_FAN_BONUS[wi];
+    const wallFactor = WORLD_BOSS_WALL_FACTOR[wi];
+    const sporeFactor = WORLD_BOSS_SPORE_FACTOR[wi];
+    const wWorld = getWorld(wi);
+    const wA: Rgb = wWorld.neonPalette[0] ?? BULLET_PINK;
+    const wB: Rgb = wWorld.neonPalette[1] ?? BULLET_AMBER;
+    const wC: Rgb = wWorld.searchlightColors[0] ?? BULLET_CRIMSON;
 
-    // Fächer
     boss.fanTimer -= dt;
-    if (boss.fanTimer <= 0) {
-      boss.fanTimer = (phase === 1 ? 1.6 : phase === 2 ? 1.5 : 1.42) * (boss.mini ? 1.22 : 1);
-      const baseCount = phase === 1 ? 5 : 7;
-      const count = boss.mini ? Math.max(3, baseCount - 2) : baseCount;
-      const stepAngle = phase === 1 ? 0.165 : 0.15;
-      const speed = (phase === 3 ? 21 : 19.5) * speedMul * (boss.mini ? 0.88 : 1);
-      const color = BOSS_FAN_COLORS[boss.fanIndex % BOSS_FAN_COLORS.length];
-      boss.fanIndex++;
-      for (let i = 0; i < count; i++) {
-        const angle = playerAngle + (i - (count - 1) / 2) * stepAngle;
-        this.projectiles.spawnEnemy(
-          e.x + Math.sin(angle) * 2.3,
-          6.55,
-          e.z + 1.7 + Math.cos(angle) * 1.2,
-          Math.sin(angle) * speed,
-          0,
-          Math.cos(angle) * speed,
-          0.36,
-          color,
-        );
-      }
-      this.audio.bossShoot(e.x / 14);
-    }
-
-    // Zielgerichtete Salven
     boss.aimedTimer -= dt;
-    if (boss.aimedTimer <= 0) {
-      boss.aimedTimer = (phase === 1 ? 2.05 : phase === 2 ? 1.35 : 1.35) * (boss.mini ? 1.2 : 1);
-      const baseAimed = phase === 3 ? 4 : 3;
-      const count = boss.mini ? Math.max(2, baseAimed - 1) : baseAimed;
-      const stepAngle = phase === 1 ? 0.11 : 0.075;
-      const speed = 24 * speedMul * (boss.mini ? 0.88 : 1);
-      for (let i = 0; i < count; i++) {
-        const angle = playerAngle + (i - (count - 1) / 2) * stepAngle;
-        this.projectiles.spawnEnemy(
-          e.x + Math.sin(angle) * 2.0,
-          6.2,
-          e.z + 2.0,
-          Math.sin(angle) * speed,
-          0,
-          Math.cos(angle) * speed,
-          0.32,
-          BULLET_CRIMSON,
-          1.0,
-        );
+    boss.wallTimer -= dt;
+    boss.sporeTimer -= dt;
+    if (phase >= 2) boss.spiralTimer -= dt;
+
+    // --- Fächer / Pod-Salven ---
+    const fanActive = variant === 'bastion' ? true : variant === 'raptor' ? phase >= 2 : variant === 'hive' ? phase === 3 : false;
+    if (fanActive && boss.fanTimer <= 0) {
+      if (variant === 'bastion') {
+        boss.fanTimer = (phase === 1 ? 1.85 : phase === 2 ? 1.7 : 1.55) * (mini ? 1.25 : 1) * cadence;
+        const count = (mini ? (phase === 1 ? 4 : 5) : phase === 1 ? 5 : 6) + (mini ? 0 : fanBonus);
+        const step = phase === 1 ? 0.21 : 0.2;
+        const speed = capSpeed(phase === 3 ? 17.5 : 16.5, 17.5);
+        const color = [wA, wB, wC][boss.fanIndex % 3];
+        boss.fanIndex++;
+        this.spawnBossFan(e, playerAngle, count, step, speed, 0.33, color);
+      } else if (variant === 'raptor') {
+        boss.fanTimer = (phase === 2 ? 1.9 : 1.7) * (mini ? 1.25 : 1) * cadence;
+        const count = (mini ? 3 : 5) + (mini ? 0 : fanBonus);
+        const speed = capSpeed(16.2, 17);
+        this.spawnBossFan(e, playerAngle, count, 0.21, speed, 0.32, boss.fanIndex++ % 2 === 0 ? wA : wB);
+      } else {
+        boss.fanTimer = 1.35 * (mini ? 1.25 : 1) * cadence;
+        const count = (mini ? 4 : 6) + (mini ? 0 : fanBonus);
+        const speed = capSpeed(13.5, 14.5);
+        this.spawnBossFan(e, playerAngle, count, 0.25, speed, 0.34, [wA[0] * 0.7 + 0.1, wA[1] * 0.7 + 0.1, wA[2] * 0.7 + 0.1]);
       }
       this.audio.bossShoot(e.x / 14);
     }
 
-    // Spiralen (ab Phase 2)
-    if (phase >= 2) {
-      boss.spiralTimer -= dt;
+    // --- Zielschüsse / Cluster ---
+    const aimedActive =
+      variant === 'bastion' || variant === 'raptor' || variant === 'leviathan'
+        ? true
+        : phase === 1 || phase === 3;
+    if (aimedActive && boss.aimedTimer <= 0) {
+      if (variant === 'bastion') {
+        boss.aimedTimer = (phase === 1 ? 2.2 : phase === 2 ? 1.8 : 1.6) * (mini ? 1.2 : 1) * cadence;
+        const count = mini ? 2 : phase === 3 ? 3 : 2;
+        const speed = capSpeed(17.5, 19);
+        this.spawnBossAimed(e, playerAngle, count, 0.16, speed, 0.31, wC);
+      } else if (variant === 'raptor') {
+        boss.aimedTimer = (phase === 1 ? 1.55 : phase === 2 ? 2.6 : 1.5) * (mini ? 1.2 : 1) * cadence;
+        const count = mini ? 2 : phase === 3 ? 3 : 2;
+        const speed = capSpeed(phase === 1 ? 17.8 : 17.0, 19);
+        this.spawnBossAimed(e, playerAngle, count, 0.17, speed, 0.3, phase === 1 ? wB : wC);
+      } else if (variant === 'hive') {
+        if (phase === 1) {
+          boss.aimedTimer = 2.15 * (mini ? 1.25 : 1) * cadence;
+          const speed = capSpeed(11.0, 12);
+          this.spawnBossAimed(e, playerAngle, 3, 0.32, speed, 0.36, [wA[0] * 0.7 + 0.1, wA[1] * 0.7 + 0.1, wA[2] * 0.7 + 0.1], 6.3);
+        } else {
+          boss.aimedTimer = 2.25 * (mini ? 1.2 : 1) * cadence;
+          const count = mini ? 2 : 3;
+          const speed = capSpeed(16.5, 18);
+          this.spawnBossAimed(e, playerAngle, count, 0.17, speed, 0.31, wB);
+        }
+      } else {
+        boss.aimedTimer = (phase === 1 ? 2.1 : phase === 2 ? 1.8 : 2.5) * (mini ? 1.2 : 1) * cadence;
+        const count = mini ? 1 : phase === 3 ? 1 : 2;
+        const speed = capSpeed(phase === 2 ? 16.5 : 15.5, 18);
+        this.spawnBossAimed(e, playerAngle, count, 0.22, speed, 0.32, phase === 1 ? wB : wC);
+      }
+      this.audio.bossShoot(e.x / 14);
+    }
+
+    // --- Spiralen (fair: langsam, 1 Arm in Mini, max. 2 Arme) ---
+    const spiralActive = phase >= 2 && !(variant === 'leviathan' && phase === 3) && !(variant === 'hive' && phase === 3) && !(variant === 'raptor' && phase === 3);
+    if (spiralActive) {
       let guard = 0;
-      while (boss.spiralTimer <= 0 && guard < 6) {
+      while (boss.spiralTimer <= 0 && guard < 3) {
         guard++;
-        boss.spiralTimer += (phase === 3 ? 0.16 : 0.15) * (boss.mini ? 1.3 : 1);
-        boss.spiralAngle += boss.mini ? 0.24 : 0.29;
-        const arms = phase === 3 ? 2 : 1;
-        const speed = (phase === 3 ? 15.2 : 13.8) * speedMul * (boss.mini ? 0.86 : 1);
+        const tick = (variant === 'hive' ? 0.24 : variant === 'raptor' ? 0.22 : 0.21) * (mini ? 1.35 : 1) * (phase === 3 ? 1.12 : 1) * Math.max(0.9, cadence);
+        boss.spiralTimer += tick;
+        boss.spiralAngle += mini ? 0.22 : 0.24;
+        let arms = 1;
+        if (!mini && ((variant === 'hive' && phase === 2) || (variant === 'leviathan' && phase === 2))) arms = 2;
+        const speed = capSpeed(variant === 'hive' ? 9.6 : 10.8, 11.8);
         for (let arm = 0; arm < arms; arm++) {
           const angle = boss.spiralAngle + arm * Math.PI;
-          const color = arm === 0 ? BULLET_PINK : BULLET_AMBER;
           this.projectiles.spawnEnemy(
-            e.x + Math.cos(angle) * 2.4,
-            6.9,
-            e.z + 1.3 + Math.sin(angle) * 0.8,
+            e.x + Math.cos(angle) * 2.2,
+            6.8,
+            e.z + 1.2 + Math.sin(angle) * 0.8,
             Math.sin(angle) * speed,
             0,
             Math.cos(angle) * speed,
-            0.34,
-            color,
+            0.33,
+            arm === 0 ? wA : wB,
           );
         }
         this.audio.bossShoot(e.x / 14);
       }
     }
 
-    // Eskorten (Phase 1 und 2)
+    // --- Lückenwände (Leviathan P1/P3, Bastion P3, Raptor P3) ---
+    const wallActive = (variant === 'leviathan' && phase !== 2) || (variant === 'bastion' && phase === 3) || (variant === 'raptor' && phase === 3);
+    if (wallActive && boss.wallTimer <= 0) {
+      if (variant === 'leviathan') {
+        boss.wallTimer = (phase === 1 ? 3.0 : 2.15) * (mini ? 1.25 : 1) * cadence * wallFactor;
+        const gx = player.x + Math.sin(boss.wallIndex * 1.3) * (phase === 1 ? 1.1 : 2.3);
+        const speed = capSpeed(10.5, 11.5);
+        this.spawnBossGapWall(e, gx, phase === 1 ? 9 : 11, 3, speed, phase === 1 ? wB : wC);
+      } else if (variant === 'bastion') {
+        boss.wallTimer = 3.1 * (mini ? 1.25 : 1) * cadence * wallFactor;
+        this.spawnBossGapWall(e, player.x, 11, 3, capSpeed(10.2, 11.2), wB);
+      } else {
+        boss.wallTimer = 2.75 * (mini ? 1.25 : 1) * cadence * wallFactor;
+        this.spawnBossGapWall(e, player.x + Math.sin(boss.wallIndex * 1.7) * 1.5, 11, 3, capSpeed(10.8, 11.6), wA);
+      }
+      boss.wallIndex++;
+      this.audio.bossShoot(e.x / 14);
+    }
+
+    // --- HIVE-Sporen (Phase 2): langsame stationäre Hindernisse mit Warnring ---
+    if (variant === 'hive' && phase === 2 && boss.sporeTimer <= 0) {
+      boss.sporeTimer = 4.0 * (mini ? 1.25 : 1) * cadence * sporeFactor;
+      for (const side of [-1, 1]) {
+        const sx = clamp(player.x + side * (2.0 + Math.random() * 1.2), -this.fieldHalfWidth + 2.0, this.fieldHalfWidth - 2.0);
+        const sz = -5.4 + Math.random() * 2.6;
+        this.effects.shockwaves.spawn(sx, 0.3, sz, 0.35, 2.2, 0.5, HDR.green, 1.0);
+        this.projectiles.spawnEnemy(sx, 6.1, sz, 0, 0, 0, 0.46, [wA[0] * 0.6 + 0.12, wA[1] * 0.6 + 0.12, wA[2] * 0.6 + 0.12]);
+      }
+      this.audio.bossShoot(e.x / 14);
+    }
+
+    // --- Eskorten (Phase 1 und 2, max. 2) ---
     if (phase <= 2) {
       boss.escortTimer -= dt;
       if (boss.escortTimer <= 0) {
-        boss.escortTimer = phase === 1 ? 5.6 : 7.2;
+        boss.escortTimer = phase === 1 ? 5.8 : 7.4;
         let wasps = 0;
         for (const other of this.enemies) if (other.kind === 'wasp' && other.state === 'active') wasps++;
         if (wasps <= 2) {
-          const sides = boss.mini ? [Math.random() < 0.5 ? -1 : 1] : [-1, 1];
+          const sides = mini ? [Math.random() < 0.5 ? -1 : 1] : [-1, 1];
           for (const side of sides) {
             this.spawn({
               kind: 'wasp',
@@ -935,10 +1183,14 @@ export class EnemySystem {
     this.effects.shockwaves.spawn(e.x, e.y - 0.4, e.z + 1.0, 2.2, 19, 0.9, HDR.magenta, 1.5);
     this.effects.kick(0.95);
     this.audio.bossPhase();
-    boss.fanTimer = 1.2;
-    boss.aimedTimer = 1.4;
-    boss.spiralTimer = 0.65;
-    boss.escortTimer = 3.0;
+    // Faires Atemfenster: kein Feuer während phaseGrace, danach erst nach kurzem Timing.
+    boss.phaseGrace = boss.mini ? 1.1 : 1.3;
+    boss.fanTimer = 0.9;
+    boss.aimedTimer = 1.1;
+    boss.spiralTimer = 1.5;
+    boss.wallTimer = 1.8;
+    boss.sporeTimer = 2.0;
+    boss.escortTimer = 3.4;
     this.events.onBossPhase(e, boss.phase);
   }
 
@@ -1031,7 +1283,20 @@ export class EnemySystem {
     this.events.onEnemyKilled(evt);
   }
 
-  private acquire(kind: EnemyKind): THREE.Group {
+  private acquire(kind: EnemyKind, bossVariant: BossVariant = 'bastion'): THREE.Group {
+    if (kind === 'boss') {
+      const bossPool = this.bossPools[bossVariant];
+      const pooledBoss = bossPool.pop();
+      if (pooledBoss) {
+        this.root.add(pooledBoss);
+        return pooledBoss;
+      }
+      const boss = createBossModel(this.lib, this.bossLight, bossVariant);
+      boss.group.userData.refs = boss.refs;
+      boss.group.userData.bossVariant = bossVariant;
+      this.root.add(boss.group);
+      return boss.group;
+    }
     const pool = this.pools[kind];
     const pooled = pool.pop();
     if (pooled) {
@@ -1045,12 +1310,7 @@ export class EnemySystem {
     else if (kind === 'saucer') group = createSaucerModel(this.lib);
     else if (kind === 'asteroid') group = createAsteroidModel(this.lib);
     else if (kind === 'turret') group = createTurretModel(this.lib);
-    else if (kind === 'tank') group = createTankModel(this.lib);
-    else {
-      const boss = createBossModel(this.lib, this.bossLight);
-      group = boss.group;
-      group.userData.refs = boss.refs;
-    }
+    else group = createTankModel(this.lib);
     this.root.add(group);
     return group;
   }
@@ -1059,10 +1319,13 @@ export class EnemySystem {
     e.group.visible = false;
     if (e.group.parent !== this.root && e.group.parent) e.group.parent.remove(e.group);
     if (!e.group.parent) this.root.add(e.group);
-    this.pools[e.kind].push(e.group);
     if (e.kind === 'boss') {
+      const variant = (e.boss?.variant ?? e.group.userData.bossVariant ?? 'bastion') as BossVariant;
+      this.bossPools[variant].push(e.group);
       this.bossLight.intensity = 0;
       if (this.activeBoss === e) this.activeBoss = null;
+    } else {
+      this.pools[e.kind].push(e.group);
     }
   }
 }

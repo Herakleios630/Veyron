@@ -4152,6 +4152,13 @@ html[data-input='touch'] .primary-slot {
 /* ==========================================================================
    1.1.0 — Kompakter Primärwaffen-Umschalter statt Dock im Spielfeld
    ========================================================================== */
+.weapon-switch,
+.mode-switch {
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
 .weapon-switch {
   position: absolute;
   left: 50%;
@@ -4592,5 +4599,42 @@ html[data-input='touch'] .mode-switch {
 @media (max-height: 560px) and (orientation: landscape) {
   html[data-input='touch'] .mode-switch {
     height: 38px;
+  }
+}
+
+
+/* ==========================================================================
+   Mobile: Modus- & Waffen-Buttons direkt rechts neben dem Joystick
+   (Waffen oben, Landen/Flug unten)
+   ========================================================================== */
+html[data-input='touch'] .weapon-switch,
+html[data-input='touch'] .mode-switch {
+  left: calc(20px + 104px + 10px);
+  right: auto;
+  transform: none;
+  height: 42px;
+  opacity: 0.86;
+}
+
+html[data-input='touch'] .mode-switch {
+  bottom: 20px;
+}
+
+html[data-input='touch'] .weapon-switch {
+  bottom: 66px;
+}
+
+@media (orientation: portrait) {
+  html[data-input='touch'] .weapon-switch,
+  html[data-input='touch'] .mode-switch {
+    left: calc(22px + 104px + 10px);
+  }
+
+  html[data-input='touch'] .mode-switch {
+    bottom: 64px;
+  }
+
+  html[data-input='touch'] .weapon-switch {
+    bottom: 110px;
   }
 }

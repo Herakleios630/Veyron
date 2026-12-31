@@ -532,6 +532,7 @@ export class Game {
     this.scatterSources[0].color.setRGB(world.orbitalColor[0], world.orbitalColor[1], world.orbitalColor[2]);
     this.scenery.setZone(world);
     this.scenery.setEffectsQuality(this.qualityProfile.chunkBeams, this.qualityProfile.searchlights);
+    this.enemies.applyWorldTheme(world);
   }
 
   private applyQuality(level: QualityLevel): void {
@@ -2113,8 +2114,10 @@ export class Game {
   private handleBossPhase(enemy: Enemy, phase: number): void {
     const required = enemy.boss?.weakDomains?.[Math.min((enemy.boss?.weakDomains.length ?? 1) - 1, phase - 1)] ?? 'any';
     const modeHint = required === 'surface' ? 'NUR BODENMODUS' : required === 'air' ? 'NUR FLUGMODUS' : 'ALLE MODI WIRKSAM';
+    const variant = enemy.boss?.variant ?? 'bastion';
+    const variantLabel = variant === 'raptor' ? 'RAPTOR' : variant === 'hive' ? 'HIVE' : variant === 'leviathan' ? 'LEVIATHAN' : 'BASTION';
     const title = phase === 2 ? 'ZORN ERWACHT' : 'LETZTE RESONANZ';
-    const sub = `${modeHint} · Der Boss beschleunigt seine Angriffe`;
+    const sub = `${variantLabel} · ${modeHint} · neue Angriffsmuster`;
     this.hud.announce(`PHASE ${phase === 2 ? 'II' : 'III'}`, title, sub, 'danger', 1.85);
   }
 
@@ -2336,6 +2339,7 @@ export class Game {
       bossPhase: boss?.boss?.phase ?? null,
       bossDying: boss?.boss?.dying ?? false,
       bossName: boss?.boss?.name ?? null,
+      bossVariant: boss?.boss?.variant ?? '',
       bossMini: boss?.boss?.mini ?? false,
       bullets: this.projectiles.debugCounts,
       kills: this.kills,
