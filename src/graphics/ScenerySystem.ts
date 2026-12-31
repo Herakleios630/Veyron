@@ -1,4 +1,5 @@
 ﻿import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { LAYERS, type Rgb } from '../game/constants';
 import type { MaterialLibrary } from '../graphics/materials';
 import { hdrColor } from '../graphics/materials';
@@ -17,6 +18,14 @@ const PYLON_CAP = 14;
 const NEON_CAP = 46;
 const ROCK_CAP = 14;
 const CRYSTAL_CAP = 12;
+const PLATE_CAP = 28;
+const DOME_CAP = 10;
+const HATCH_CAP = 12;
+const CORE_CAP = 12;
+const CITY_TRIM_CAP = 30;
+const CITY_BEACON_CAP = 30;
+
+const CITY_TILE = 2.35;
 
 interface DeckInfo {
   side: number;
@@ -54,6 +63,12 @@ interface SceneryChunk {
   neonMesh: THREE.InstancedMesh;
   rockMesh: THREE.InstancedMesh;
   crystalMesh: THREE.InstancedMesh;
+  plateMesh: THREE.InstancedMesh;
+  domeMesh: THREE.InstancedMesh;
+  hatchMesh: THREE.InstancedMesh;
+  coreMesh: THREE.InstancedMesh;
+  trimMesh: THREE.InstancedMesh;
+  beaconMesh: THREE.InstancedMesh;
   beams: ChunkBeam[];
 }
 
@@ -133,6 +148,151 @@ function createPlanetTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+/**
+ * Erzeugt ein PBR-Set für die grauen, genieteten Metallplattformen der
+ * Xenon-Stadt: Albedo mit Plattenfugen & Nieten, Normal Map aus einem
+ * Höhenfeld sowie ORM-Map (AO / Roughness / Metalness).
+ */
+function createCityMetalSet(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTexture; ormMap: THREE.CanvasTexture } {
+  const S = 256;
+  const albedo = document.createElement('canvas');
+  albedo.width = S;
+  albedo.height = S;
+  const actx = albedo.getContext('2d');
+  const normal = document.createElement('canvas');
+  normal.width = S;
+  normal.height = S;
+  const nctx = normal.getContext('2d');
+  const orm = document.createElement('canvas');
+  orm.width = S;
+  orm.height = S;
+  const octx = orm.getContext('2d');
+  if (!actx || !nctx || !octx) {
+    const empty = new THREE.CanvasTexture(albedo);
+    return { map: empty, normalMap: empty, ormMap: empty };
+  }
+
+  actx.fillStyle = '#b9c0cd';
+  actx.fillRect(0, 0, S, S);
+  // Metallische Färbung / Gebrauchsspuren
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    const w = 3 + Math.random() * 18;
+    const h = 1 + Math.random() * 5;
+    const light = Math.random() > 0.5;
+    actx.fillStyle = light ? `rgba(255,255,255,${0.02 + Math.random() * 0.05})` : `rgba(22,28,44,${0.03 + Math.random() * 0.07})`;
+    actx.fillRect(x, y, w, h);
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    actx.strokeStyle = `rgba(20,26,40,${0.08 + Math.random() * 0.12})`;
+    actx.lineWidth = 0.7;
+    actx.beginPath();
+    actx.moveTo(x, y);
+    actx.lineTo(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 18);
+    actx.stroke();
+  }
+
+  const seam = (x: number, y: number): number => {
+    const dx = Math.min(x % 128, 128 - (x % 128));
+    const dy = Math.min(y % 128, 128 - (y % 128));
+    return Math.min(dx, dy);
+  };
+  const rivetPoints: Array<[number, number]> = [];
+  for (const along of [0, 128]) {
+    for (let p = 20; p < 256; p += 56) {
+      rivetPoints.push([p, along + 10], [p, (along + 128 - 10) % 256]);
+      rivetPoints.push([along + 10, p], [(along + 128 - 10) % 256, p]);
+    }
+  }
+
+  // Fugen & Nieten in Albedo
+  for (const pos of [0, 128]) {
+    actx.fillStyle = 'rgba(12,16,28,0.8)';
+    actx.fillRect(pos - 1, 0, 3, S);
+    actx.fillRect(0, pos - 1, S, 3);
+    actx.fillStyle = 'rgba(245,250,255,0.5)';
+    actx.fillRect(pos + 2, 0, 1, S);
+    actx.fillRect(0, pos + 2, S, 1);
+  }
+  for (const [rx, ry] of rivetPoints) {
+    actx.fillStyle = 'rgba(18,22,34,0.85)';
+    actx.beginPath();
+    actx.arc(rx, ry, 2.7, 0, Math.PI * 2);
+    actx.fill();
+    actx.fillStyle = 'rgba(240,246,255,0.75)';
+    actx.beginPath();
+    actx.arc(rx - 0.8, ry - 0.9, 1.1, 0, Math.PI * 2);
+    actx.fill();
+  }
+
+  // Höhenfeld für die Normal Map
+  const height = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let h = 0.55 + 0.05 * Math.sin(x * 0.12 + y * 0.07) + 0.04 * Math.sin(y * 0.2 - x * 0.05);
+      const sd = seam(x, y);
+      if (sd < 2.4) h -= 0.34 * (1 - sd / 2.4);
+      for (const [rx, ry] of rivetPoints) {
+        const dx = Math.min(Math.abs(x - rx), S - Math.abs(x - rx));
+        const dy = Math.min(Math.abs(y - ry), S - Math.abs(y - ry));
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 20) h += 0.26 * Math.exp(-d2 / 7);
+      }
+      height[y * S + x] = h;
+    }
+  }
+  const nImg = nctx.createImageData(S, S);
+  const ormImg = octx.createImageData(S, S);
+  const at = (x: number, y: number): number => height[((y + S) % S) * S + ((x + S) % S)];
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const idx = (y * S + x) * 4;
+      const dx = (at(x - 1, y) - at(x + 1, y)) * 3.2;
+      const dy = (at(x, y - 1) - at(x, y + 1)) * 3.2;
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+      nImg.data[idx] = clamp255((dx * inv * 0.5 + 0.5) * 255);
+      nImg.data[idx + 1] = clamp255((dy * inv * 0.5 + 0.5) * 255);
+      nImg.data[idx + 2] = clamp255((inv * 0.5 + 0.5) * 255);
+      nImg.data[idx + 3] = 255;
+
+      const sd = seam(x, y);
+      const grime = 0.5 + 0.5 * Math.sin(x * 0.19 + y * 0.31) * Math.sin(y * 0.13 - x * 0.07);
+      const groove = sd < 2.4 ? 1 - sd / 2.4 : 0;
+      let rough = 0.36 + grime * 0.16 + groove * 0.3;
+      let metal = 0.92 - groove * 0.38;
+      let ao = 1 - groove * 0.35;
+      for (const [rx, ry] of rivetPoints) {
+        const ddx = Math.min(Math.abs(x - rx), S - Math.abs(x - rx));
+        const ddy = Math.min(Math.abs(y - ry), S - Math.abs(y - ry));
+        const d2 = ddx * ddx + ddy * ddy;
+        if (d2 < 14) {
+          const bump = Math.exp(-d2 / 6);
+          rough += bump * 0.12;
+          ao -= bump * 0.18;
+        }
+      }
+      ormImg.data[idx] = clamp255(ao * 255);
+      ormImg.data[idx + 1] = clamp255(rough * 255);
+      ormImg.data[idx + 2] = clamp255(metal * 255);
+      ormImg.data[idx + 3] = 255;
+    }
+  }
+  nctx.putImageData(nImg, 0, 0);
+  octx.putImageData(ormImg, 0, 0);
+
+  const make = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+  return { map: make(albedo, true), normalMap: make(normal, false), ormMap: make(orm, false) };
+}
+
 function createMoonTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -178,7 +338,8 @@ function createMoonTexture(): THREE.CanvasTexture {
 
 /**
  * Prozedurales, instanziertes Scenery-System mit drei Zonen:
- *  - IONENMEER: neonblaue Decks, Blöcke, Pylone und Suchscheinwerfer
+ *  - XENON-STADT: graue PBR-Metallstraßen, Octagon-Pads, Kuppeln, Schächte,
+ *    Warnstreifen und Amber-Beacons auf dem blauen Plattenmeer (CitySurface)
  *  - ASTEROIDENGÜRTEL: gedimmte Industrieplattformen, treibende Felsbrocken, Mond
  *  - XEN-7: Alien-Kristalle, teal-violette Strukturen, großer Ringplanet
  *
@@ -205,6 +366,50 @@ export class ScenerySystem {
     color: 0xffffff,
     toneMapped: true,
   });
+  private readonly cityMetal = createCityMetalSet();
+  private readonly cityPlateMaterial = new THREE.MeshStandardMaterial({
+    map: this.cityMetal.map,
+    normalMap: this.cityMetal.normalMap,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    roughnessMap: this.cityMetal.ormMap,
+    metalnessMap: this.cityMetal.ormMap,
+    roughness: 1,
+    metalness: 1,
+    color: 0xffffff,
+    envMapIntensity: 1.3,
+  });
+  private readonly cityDomeMaterial = new THREE.MeshStandardMaterial({
+    color: 0x4d586d,
+    metalness: 0.92,
+    roughness: 0.28,
+    envMapIntensity: 1.45,
+  });
+  private readonly cityDarkMaterial = new THREE.MeshStandardMaterial({
+    color: 0x090d16,
+    metalness: 0.55,
+    roughness: 0.52,
+    envMapIntensity: 0.75,
+  });
+  private readonly cityTrimMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    metalness: 0.45,
+    roughness: 0.45,
+    envMapIntensity: 1.1,
+  });
+  private readonly cityBeaconMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    toneMapped: true,
+  });
+  private readonly cityPadMaterial = (() => {
+    const material = this.cityPlateMaterial.clone();
+    material.flatShading = true;
+    material.needsUpdate = true;
+    return material;
+  })();
+  private readonly plateGeometry = new RoundedBoxGeometry(1, 1, 1, 2, 0.09);
+  private readonly domeGeometry = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  private readonly hatchGeometry = new THREE.CylinderGeometry(1, 1.05, 1, 8);
+  private readonly coreGeometry = new THREE.CylinderGeometry(1, 1, 1, 16);
   private readonly planetGroup = new THREE.Group();
   private readonly moonGroup = new THREE.Group();
   private readonly planetMesh: THREE.Mesh;
@@ -419,6 +624,27 @@ export class ScenerySystem {
     crystalMesh.count = 0;
     group.add(crystalMesh);
 
+    const makeCity = (
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      capacity: number,
+      name: string,
+    ): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+      mesh.name = name;
+      mesh.frustumCulled = false;
+      mesh.layers.set(LAYERS.main);
+      mesh.count = 0;
+      group.add(mesh);
+      return mesh;
+    };
+    const plateMesh = makeCity(this.plateGeometry, this.cityPlateMaterial, PLATE_CAP, 'CityPlates');
+    const domeMesh = makeCity(this.domeGeometry, this.cityDomeMaterial, DOME_CAP, 'CityDomes');
+    const hatchMesh = makeCity(this.hatchGeometry, this.cityPadMaterial, HATCH_CAP, 'CityHatches');
+    const coreMesh = makeCity(this.coreGeometry, this.cityDarkMaterial, CORE_CAP, 'CityHatchCores');
+    const trimMesh = makeCity(this.boxGeometry, this.cityTrimMaterial, CITY_TRIM_CAP, 'CityTrims');
+    const beaconMesh = makeCity(this.boxGeometry, this.cityBeaconMaterial, CITY_BEACON_CAP, 'CityBeacons');
+
     const beams: ChunkBeam[] = [];
     for (let i = 0; i < 2; i++) {
       const mesh = createBeamMesh({ color: this.zone.beamColors[i], intensity: 1, seed: i });
@@ -435,10 +661,260 @@ export class ScenerySystem {
       });
     }
 
-    return { group, deckMesh, blockMesh, pylonMesh, neonMesh, rockMesh, crystalMesh, beams };
+    return {
+      group,
+      deckMesh,
+      blockMesh,
+      pylonMesh,
+      neonMesh,
+      rockMesh,
+      crystalMesh,
+      plateMesh,
+      domeMesh,
+      hatchMesh,
+      coreMesh,
+      trimMesh,
+      beaconMesh,
+      beams,
+    };
+  }
+
+  /**
+   * Xenon-Stadt (Welt 1): blaue Platten werden von der CitySurface geliefert;
+   * hier entstehen die grauen, genieteten Metallstraßen, octagonalen Pads,
+   * Kuppeln, dunklen Schächte, Warnmarkierungen und Beacons im Stil von 1988.
+   */
+  private buildCityChunk(chunk: SceneryChunk, seed: number): void {
+    const rng = mulberry32(seed);
+    chunk.deckMesh.count = 0;
+    chunk.blockMesh.count = 0;
+    chunk.pylonMesh.count = 0;
+    chunk.neonMesh.count = 0;
+    chunk.rockMesh.count = 0;
+    chunk.crystalMesh.count = 0;
+    for (const beam of chunk.beams) {
+      beam.hasAnchor = false;
+      beam.mesh.visible = false;
+    }
+
+    let plateCount = 0;
+    let domeCount = 0;
+    let hatchCount = 0;
+    let coreCount = 0;
+    let trimCount = 0;
+    let beaconCount = 0;
+
+    const plateTints: Rgb[] = [
+      [0.96, 0.99, 1.06],
+      [0.82, 0.87, 0.97],
+      [0.72, 0.76, 0.88],
+      [0.9, 0.86, 0.86],
+      [0.7, 0.74, 0.84],
+      [0.88, 0.9, 0.94],
+    ];
+    const trimAmber: Rgb = [1.0, 0.62, 0.16];
+    const trimGrey: Rgb = [0.26, 0.29, 0.36];
+    const beaconAmber: Rgb = [3.2, 1.25, 0.28];
+    const beaconCyan: Rgb = [0.35, 2.05, 2.85];
+
+    const tintAt = (mesh: THREE.InstancedMesh, index: number, rgb: Rgb, mul = 1): void => {
+      this.tmpColor.setRGB(rgb[0] * mul, rgb[1] * mul, rgb[2] * mul);
+      mesh.setColorAt(index, this.tmpColor);
+    };
+    const aligned = (v: number): number => Math.round(v / (CITY_TILE * 0.5)) * (CITY_TILE * 0.5);
+    const pickPlate = (): Rgb => plateTints[Math.floor(rng() * plateTints.length)];
+
+    const placePlate = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rotY: number, tint: Rgb, mul = 1): void => {
+      if (plateCount >= PLATE_CAP) return;
+      this.dummy.position.set(x, y, z);
+      this.dummy.rotation.set(0, rotY, 0);
+      this.dummy.scale.set(sx, sy, sz);
+      this.dummy.updateMatrix();
+      chunk.plateMesh.setMatrixAt(plateCount, this.dummy.matrix);
+      tintAt(chunk.plateMesh, plateCount, tint, mul);
+      plateCount++;
+    };
+    const placeTrim = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rgb: Rgb, mul = 1): void => {
+      if (trimCount >= CITY_TRIM_CAP) return;
+      this.dummy.position.set(x, y, z);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.set(sx, sy, sz);
+      this.dummy.updateMatrix();
+      chunk.trimMesh.setMatrixAt(trimCount, this.dummy.matrix);
+      tintAt(chunk.trimMesh, trimCount, rgb, mul);
+      trimCount++;
+    };
+    const placeBeacon = (x: number, y: number, z: number, size: number, rgb: Rgb = beaconAmber, mul = 1): void => {
+      if (beaconCount >= CITY_BEACON_CAP) return;
+      this.dummy.position.set(x, y, z);
+      this.dummy.rotation.set(0, Math.PI * 0.25, 0);
+      this.dummy.scale.set(size, size * 1.15, size);
+      this.dummy.updateMatrix();
+      chunk.beaconMesh.setMatrixAt(beaconCount, this.dummy.matrix);
+      tintAt(chunk.beaconMesh, beaconCount, rgb, mul);
+      beaconCount++;
+    };
+    const placeOct = (x: number, baseY: number, z: number, radius: number, height: number, tint: Rgb, mul = 1): void => {
+      if (hatchCount >= HATCH_CAP) return;
+      this.dummy.position.set(x, baseY + height * 0.5, z);
+      this.dummy.rotation.set(0, Math.PI / 8, 0);
+      this.dummy.scale.set(radius, height, radius);
+      this.dummy.updateMatrix();
+      chunk.hatchMesh.setMatrixAt(hatchCount, this.dummy.matrix);
+      tintAt(chunk.hatchMesh, hatchCount, tint, mul);
+      hatchCount++;
+    };
+    const placeCore = (x: number, baseY: number, z: number, radius: number): void => {
+      if (coreCount >= CORE_CAP) return;
+      this.dummy.position.set(x, baseY + 0.035, z);
+      this.dummy.rotation.set(0, Math.PI / 8, 0);
+      this.dummy.scale.set(radius, 0.085, radius);
+      this.dummy.updateMatrix();
+      chunk.coreMesh.setMatrixAt(coreCount, this.dummy.matrix);
+      coreCount++;
+    };
+    const placeDome = (x: number, baseY: number, z: number, radius: number): number => {
+      if (domeCount >= DOME_CAP) return 0;
+      const ry = 0.62 + rng() * 0.22;
+      this.dummy.position.set(x, baseY, z);
+      this.dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      this.dummy.scale.set(radius, radius * ry, radius);
+      this.dummy.updateMatrix();
+      chunk.domeMesh.setMatrixAt(domeCount, this.dummy.matrix);
+      domeCount++;
+      return radius * ry;
+    };
+
+    // --- Seitliche Metallstraßen mit Warnmarkierungen -------------------------
+    for (const side of [-1, 1]) {
+      const roadZ = 4.5 + rng() * 9;
+      const roadLen = 10 + rng() * 8;
+      const roadW = 2.5 + rng() * 1.1;
+      const roadH = 0.3 + rng() * 0.1;
+      const roadX = side * (9.0 + rng() * 1.2);
+      placePlate(roadX, roadH * 0.5, roadZ + roadLen * 0.5, roadW, roadH, roadLen, 0, pickPlate(), 0.86 + rng() * 0.14);
+      const innerX = roadX - side * (roadW * 0.5 - 0.26);
+      const dashes = 5;
+      for (let i = 0; i < dashes; i++) {
+        if (rng() < 0.28) continue;
+        placeTrim(
+          innerX,
+          roadH + 0.035,
+          roadZ + 1.1 + ((roadLen - 2.2) * i) / (dashes - 1),
+          0.16,
+          0.045,
+          0.85,
+          trimAmber,
+          0.72 + rng() * 0.2,
+        );
+      }
+      placeBeacon(innerX, roadH + 0.17, roadZ + 0.45, 0.2, beaconAmber, 0.85 + rng() * 0.15);
+      placeBeacon(innerX, roadH + 0.17, roadZ + roadLen - 0.45, 0.2, beaconAmber, 0.85 + rng() * 0.15);
+
+      // Kürzere Innenplattform
+      if (rng() < 0.72) {
+        const inner = side * (6.6 + rng() * 1.1);
+        const len = 5.2 + rng() * 4.2;
+        const z = 12 + rng() * 24;
+        const w = 2.5 + rng() * 0.7;
+        const h = 0.24 + rng() * 0.12;
+        placePlate(aligned(inner), h * 0.5, aligned(z + len * 0.5), w, h, len, 0, pickPlate(), 0.82 + rng() * 0.14);
+        placeTrim(aligned(inner) + side * (w * 0.5 - 0.2), h + 0.03, aligned(z + len * 0.5), 0.16, 0.04, len * 0.55, trimAmber, 0.65);
+        placeBeacon(aligned(inner) + side * (w * 0.5 - 0.2), h + 0.14, aligned(z + 0.55), 0.17, beaconCyan, 0.9);
+      }
+    }
+
+    // --- Querbrücke mit Schacht -------------------------------------------------
+    if (rng() < 0.75) {
+      const bridgeZ = aligned(9 + rng() * 26);
+      const bridgeLen = 11.5 + rng() * 5.5;
+      const bridgeDepth = 2.8 + rng() * 1.4;
+      const bridgeH = 0.3;
+      const bridgeX = aligned((rng() - 0.5) * 2.2);
+      placePlate(bridgeX, bridgeH * 0.5, bridgeZ, bridgeLen, bridgeH, bridgeDepth, 0, pickPlate(), 0.8 + rng() * 0.12);
+      const hx = bridgeX + (rng() < 0.5 ? -1 : 1) * (2.2 + rng() * 1.8);
+      const hr = 1.12 + rng() * 0.34;
+      placeOct(hx, bridgeH, bridgeZ, hr, 0.16, [1.02, 1.04, 1.08], 0.95 + rng() * 0.1);
+      placeCore(hx, bridgeH + 0.16, bridgeZ, hr * 0.58);
+      placeTrim(bridgeX - bridgeLen * 0.5 + 1.4, bridgeH + 0.035, bridgeZ - bridgeDepth * 0.5 + 0.24, bridgeLen * 0.32, 0.045, 0.16, trimAmber, 0.7);
+      placeTrim(bridgeX + bridgeLen * 0.5 - 1.4, bridgeH + 0.035, bridgeZ + bridgeDepth * 0.5 - 0.24, bridgeLen * 0.32, 0.045, 0.16, trimAmber, 0.7);
+      placeBeacon(bridgeX - bridgeLen * 0.5 + 0.5, bridgeH + 0.16, bridgeZ - bridgeDepth * 0.5 + 0.4, 0.18, beaconAmber);
+      placeBeacon(bridgeX + bridgeLen * 0.5 - 0.5, bridgeH + 0.16, bridgeZ + bridgeDepth * 0.5 - 0.4, 0.18, beaconAmber);
+    }
+
+    // --- Octagonale Pads mit Kuppeln oder Schächten -----------------------------
+    const padTotal = 2 + Math.floor(rng() * 2);
+    for (let i = 0; i < padTotal; i++) {
+      const side = rng() < 0.5 ? -1 : 1;
+      const px = aligned(side * (5.6 + rng() * 4.6));
+      const pz = aligned(5 + rng() * 34);
+      const w = 3.2 + rng() * 1.7;
+      const d = 3.0 + rng() * 1.6;
+      const h = 0.46 + rng() * 0.26;
+      placePlate(px, h * 0.5, pz, w, h, d, 0, pickPlate(), 0.86 + rng() * 0.16);
+      placeTrim(px, h + 0.03, pz - d * 0.5 + 0.3, w * 0.66, 0.045, 0.14, trimAmber, 0.72);
+      placeTrim(px, h + 0.03, pz + d * 0.5 - 0.3, w * 0.36, 0.045, 0.14, trimGrey, 0.9);
+      placeBeacon(px - w * 0.5 + 0.24, h + 0.14, pz - d * 0.5 + 0.24, 0.17, beaconAmber, 0.9);
+      placeBeacon(px + w * 0.5 - 0.24, h + 0.14, pz + d * 0.5 - 0.24, 0.17, beaconAmber, 0.75);
+
+      const kind = rng();
+      if (kind < 0.42) {
+        const r = 0.95 + rng() * 0.42;
+        const domeH = placeDome(px, h - 0.02, pz, r);
+        placeBeacon(px, h + domeH + 0.08, pz, 0.16, beaconCyan, 0.9);
+      } else if (kind < 0.82) {
+        const r = 0.86 + rng() * 0.42;
+        placeOct(px, h, pz, r, 0.14, [1.02, 1.04, 1.08], 0.92 + rng() * 0.12);
+        placeCore(px, h + 0.14, pz, r * 0.58);
+      }
+    }
+
+    // --- Große Bunkerplattform am Rand mit zwei Schächten ----------------------
+    {
+      const side = rng() < 0.5 ? -1 : 1;
+      const bx = side * (13.2 + rng() * 2.4);
+      const bz = aligned(8 + rng() * 28);
+      const bw = 5.0 + rng() * 1.8;
+      const bd = 4.0 + rng() * 1.8;
+      const bh = 0.9 + rng() * 0.42;
+      placePlate(bx, bh * 0.5, bz, bw, bh, bd, 0, pickPlate(), 0.84 + rng() * 0.14);
+      for (let k = 0; k < 2; k++) {
+        const hx = bx + (k === 0 ? -1 : 1) * bw * 0.2;
+        const hz = bz + (rng() - 0.5) * bd * 0.3;
+        const hr = 0.92 + rng() * 0.3;
+        placeOct(hx, bh, hz, hr, 0.16, [1.02, 1.04, 1.08], 0.94 + rng() * 0.1);
+        placeCore(hx, bh + 0.16, hz, hr * 0.58);
+      }
+      placeTrim(bx, bh + 0.03, bz - bd * 0.5 + 0.32, bw * 0.62, 0.045, 0.16, trimAmber, 0.74);
+      placeBeacon(bx - side * (bw * 0.5 - 0.3), bh + 0.15, bz + bd * 0.5 - 0.3, 0.18, beaconAmber);
+    }
+
+    chunk.plateMesh.count = plateCount;
+    chunk.domeMesh.count = domeCount;
+    chunk.hatchMesh.count = hatchCount;
+    chunk.coreMesh.count = coreCount;
+    chunk.trimMesh.count = trimCount;
+    chunk.beaconMesh.count = beaconCount;
+    for (const mesh of [chunk.plateMesh, chunk.hatchMesh, chunk.trimMesh, chunk.beaconMesh]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    for (const mesh of [chunk.domeMesh, chunk.coreMesh]) {
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private buildChunk(chunk: SceneryChunk, seed: number): void {
+    if (this.zone.id === 'city') {
+      this.buildCityChunk(chunk, seed);
+      return;
+    }
+    chunk.plateMesh.count = 0;
+    chunk.domeMesh.count = 0;
+    chunk.hatchMesh.count = 0;
+    chunk.coreMesh.count = 0;
+    chunk.trimMesh.count = 0;
+    chunk.beaconMesh.count = 0;
     const rng = mulberry32(seed);
     const zone = this.zone;
     const decks: DeckInfo[] = [];

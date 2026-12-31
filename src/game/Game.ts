@@ -33,13 +33,14 @@ import { createPBRTextureLibrary } from '../graphics/textures';
 import { MaterialLibrary } from '../graphics/materials';
 import { createEnvironmentMap } from '../graphics/environment';
 import { WaterSurface } from '../graphics/WaterSurface';
+import { CitySurface } from '../graphics/CitySurface';
 import { MoteField } from '../graphics/InstancedMotes';
 import { ScenerySystem } from '../graphics/ScenerySystem';
 import { Hud, type GameOverStats } from '../ui/Hud';
 
-const STORAGE_BEST = 'xenon-reclamation-best-v1';
-const STORAGE_MUTE = 'xenon-reclamation-muted-v1';
-const STORAGE_QUALITY = 'xenon-reclamation-quality-v1';
+const STORAGE_BEST = 'veyron-best-v1';
+const STORAGE_MUTE = 'veyron-muted-v1';
+const STORAGE_QUALITY = 'veyron-quality-v1';
 const COMBO_WINDOW = 2.9;
 
 export class Game {
@@ -62,6 +63,7 @@ export class Game {
   private readonly scenery: ScenerySystem;
   private readonly motes: MoteField;
   private readonly water: WaterSurface;
+  private readonly citySurface: CitySurface;
   private readonly lib: MaterialLibrary;
 
   private readonly scatterSources: [VolumetricSource, VolumetricSource] = [
@@ -161,6 +163,10 @@ export class Game {
     this.water = new WaterSurface(this.pipeline.reflection.textureMatrix, this.pipeline.reflection.target.texture);
     this.scene.add(this.water.mesh);
     this.pipeline.reflection.hidden.add(this.water.mesh);
+
+    this.citySurface = new CitySurface(this.pipeline.reflection.textureMatrix, this.pipeline.reflection.target.texture);
+    this.scene.add(this.citySurface.mesh);
+    this.pipeline.reflection.hidden.add(this.citySurface.mesh);
 
     this.motes = new MoteField(420, 90210);
     this.scene.add(this.motes.mesh);
@@ -290,6 +296,7 @@ export class Game {
 
   private applyZone(zone: ZoneDef): void {
     this.zone = zone;
+    this.audio.setZone(zone.id);
     const background = this.scene.background as THREE.Color;
     background.setHex(zone.skyColor);
     const fog = this.scene.fog as THREE.FogExp2;
@@ -303,7 +310,11 @@ export class Game {
       fogColor: zone.fogColor,
       fogDensity: zone.fogDensity,
     });
-    this.water.setFarEdge(zone.id === 'ion' ? null : zone.id === 'asteroid' ? -22 : -20);
+    this.water.setFarEdge(zone.id === 'asteroid' ? -22 : zone.id === 'planet' ? -20 : null);
+    const isCity = zone.id === 'city';
+    this.water.mesh.visible = !isCity;
+    this.citySurface.mesh.visible = isCity;
+    this.citySurface.setTheme({ fogColor: zone.fogColor, fogDensity: zone.fogDensity });
     this.hemiLight.color.setHex(zone.lights.hemiSky);
     this.hemiLight.groundColor.setHex(zone.lights.hemiGround);
     this.keyLight.color.setHex(zone.lights.key);
@@ -328,6 +339,7 @@ export class Game {
     this.motes.mesh.visible = profile.motes;
     this.effects.density = profile.particleScale;
     this.water.setReflectionAmount(profile.reflection ? 1 : 0);
+    this.citySurface.setReflectionAmount(profile.reflection ? 1 : 0);
     document.documentElement.dataset.quality = level;
     this.hud.setQuality(qualityPreferenceLabel(this.qualityPreference, level));
   }
@@ -427,7 +439,7 @@ export class Game {
           this.hud.hideBoot();
         }
       } catch (error) {
-        console.error('[XENON] Frame-Fehler:', error);
+        console.error('[VEYRON] Frame-Fehler:', error);
       }
       this.frameHandle = window.requestAnimationFrame(frame);
     };
@@ -773,6 +785,7 @@ export class Game {
     const damage = clamp(this.damageFlash * 0.85 + pulse, 0, 1);
 
     this.water.update(this.visualTime, this.scroll);
+    this.citySurface.update(this.visualTime, this.scroll);
     this.pipeline.render(
       this.scene,
       this.camera,
@@ -855,6 +868,7 @@ export class Game {
         const hitY = b.y;
         const hitZ = b.z;
         this.enemies.hitEnemy(e, b.damage, hitX, hitY, hitZ);
+        this.audio.hit(e.x / 14);
 
         if (b.chain > 0) {
           // Kettenblitz: springt auf das jeweils nächste noch nicht getroffene Ziel über
@@ -1137,7 +1151,7 @@ export class Game {
     this.effects.kick(0.9);
     this.audio.explosion(2.0);
     this.beginSlowmo(0.95, 0.34);
-    this.hud.announce('KERNINSTABILITÄT', 'SELBSTZERSTÖRUNG', 'Der Xenon-Kern kollabiert', 'danger', 2.0);
+    this.hud.announce('KERNINSTABILITÄT', 'SELBSTZERSTÖRUNG', 'Der Veyron-Kern kollabiert', 'danger', 2.0);
   }
 
   private handleBossDefeated(enemy: Enemy): void {

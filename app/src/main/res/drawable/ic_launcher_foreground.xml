@@ -1,33 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <group
-        android:scaleX="0.9"
-        android:scaleY="0.9"
-        android:translateX="25.2"
-        android:translateY="25.2">
+    <!-- Schatten / Extrusion des Chrome-V -->
+    <path
+        android:fillColor="#050a14"
+        android:fillAlpha="0.9"
+        android:pathData="M29.5,33 H43.5 L55.5,60 L67.5,33 H81.5 L60.5,85 H50.5 Z" />
 
-        <group
-            android:translateX="2"
-            android:translateY="1.2">
-            <path
-                android:fillAlpha="0.85"
-                android:fillColor="#FF3D9D"
-                android:pathData="M14 12h12l12 16 12-16h12L42 36l20 16H50L32 36 14 52H2l20-16z" />
-        </group>
+    <!-- Kaltes Plasma-Leuchten hinter dem Emblem -->
+    <path
+        android:fillAlpha="0.22"
+        android:fillColor="#ff9b1f"
+        android:pathData="M54,57 L66,70 L54,84 L42,70 Z" />
 
-        <path
-            android:fillColor="#52F1FF"
-            android:pathData="M14 12h12l12 16 12-16h12L42 36l20 16H50L32 36 14 52H2l20-16z" />
+    <!-- Chrom-V -->
+    <path
+        android:pathData="M28,30 H42 L54,58 L66,30 H80 L59,82 H49 Z"
+        android:strokeColor="#0a1424"
+        android:strokeWidth="1.6">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="26"
+                android:endX="82"
+                android:endY="86"
+                android:startColor="#ffffff"
+                android:centerColor="#a9bad2"
+                android:endColor="#5e718e" />
+        </aapt:attr>
+    </path>
 
-        <path
-            android:fillColor="#FFB84D"
-            android:pathData="M35.2 31.2L38.8 35.2L35.2 39.2L31.6 35.2Z" />
+    <!-- Oberer Glanzstreifen auf dem linken Arm -->
+    <path
+        android:fillAlpha="0.85"
+        android:fillColor="#f4fbff"
+        android:pathData="M29.5,31.5 H40.5 L50.8,53.3 L48.4,56.2 Z" />
 
-    </group>
+    <!-- Cyanfarbene Plasma-Kante rechts -->
+    <path
+        android:fillAlpha="0.7"
+        android:fillColor="#7ce8ff"
+        android:pathData="M67.8,33 H78.5 L59.2,80.2 L57.4,76.8 Z" />
+
+    <!-- Oranger Energie-Kern -->
+    <path
+        android:pathData="M54,61 L63,70 L54,80.5 L45,70 Z"
+        android:strokeColor="#3a1800"
+        android:strokeWidth="1">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="61"
+                android:endX="54"
+                android:endY="80.5"
+                android:startColor="#fff4c4"
+                android:centerColor="#ffb52c"
+                android:endColor="#ff6a08" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillAlpha="0.9"
+        android:fillColor="#fff9e2"
+        android:pathData="M54,64 L58.2,69 L54,73 L49.8,69 Z" />
 
 </vector>

@@ -9,11 +9,11 @@ kotlin {
 }
 
 android {
-    namespace = "de.xenonreclamation.app"
+    namespace = "de.veyron.app"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "de.xenonreclamation.app"
+        applicationId = "de.veyron.app"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -42,7 +42,7 @@ androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
             output.outputFileName.set(
-                "XenonReclamation-$appVersionName-${variant.name}.apk"
+                "Veyron-$appVersionName-${variant.name}.apk"
             )
         }
     }

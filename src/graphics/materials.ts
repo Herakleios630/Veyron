@@ -23,6 +23,10 @@ export class MaterialLibrary {
   readonly enemyHull: THREE.MeshStandardMaterial;
   readonly enemyXeno: THREE.MeshStandardMaterial;
   readonly enemyAccent: THREE.MeshStandardMaterial;
+  /** Klassische Xenon-1988-Gegner: gelb-orange Darts und grauer Stahl. */
+  readonly classicGold: THREE.MeshStandardMaterial;
+  readonly classicOrange: THREE.MeshStandardMaterial;
+  readonly classicSteel: THREE.MeshStandardMaterial;
   readonly deck: THREE.MeshStandardMaterial;
   readonly block: THREE.MeshStandardMaterial;
   readonly pylon: THREE.MeshStandardMaterial;
@@ -83,6 +87,47 @@ export class MaterialLibrary {
       envMapIntensity: 1.25,
       metalness: 0.78,
     });
+
+    // Klassische Gegner: lackiertes Metall ohne dunkle Albedo-Map, damit die
+    // gelb-orangen Darts und grauen Gleiter wie im Original leuchten.
+    const classicTex = withRepeat(this.textures.hull, 1.6, 1.6, 'hull');
+    const classicBase = {
+      normalMap: classicTex.normalMap,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: classicTex.ormMap,
+      metalnessMap: classicTex.ormMap,
+      roughness: 1,
+      metalness: 1,
+      envMapIntensity: 1.15,
+    };
+    this.classicGold = new THREE.MeshStandardMaterial({
+      ...classicBase,
+      color: 0xffc133,
+      emissive: 0x8a3600,
+      emissiveIntensity: 0.45,
+      metalness: 0.55,
+      roughness: 0.62,
+    });
+    this.classicGold.name = 'classic-gold';
+    this.classicOrange = new THREE.MeshStandardMaterial({
+      ...classicBase,
+      color: 0xff6d1a,
+      emissive: 0x8f2600,
+      emissiveIntensity: 0.5,
+      metalness: 0.48,
+      roughness: 0.56,
+    });
+    this.classicOrange.name = 'classic-orange';
+    this.classicSteel = new THREE.MeshStandardMaterial({
+      ...classicBase,
+      color: 0xbfc9d8,
+      emissive: 0x141c2c,
+      emissiveIntensity: 0.25,
+      metalness: 0.9,
+      roughness: 0.46,
+      envMapIntensity: 1.45,
+    });
+    this.classicSteel.name = 'classic-steel';
 
     // Szenarie bleibt kühl und tritt gegenüber Spieler (Cyan/Weiß) und Gegnern (Warmtöne) zurück.
     this.deck = this.pbr('deck', 0.95, 0.95, {

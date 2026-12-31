@@ -1,4 +1,4 @@
-package de.xenonreclamation.app
+package de.veyron.app
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
@@ -29,7 +29,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import de.xenonreclamation.app.web.LocalAssetServer
+import de.veyron.app.web.LocalAssetServer
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -353,26 +353,26 @@ class MainActivity : ComponentActivity() {
 
     private val backScript = """
         (function () {
-          if (window.__xenonHost) return window.__xenonHost.handleBack();
+          if (window.__veyronHost) return window.__veyronHost.handleBack();
           return 'exit';
         })();
     """.trimIndent()
 
     private val backgroundScript = """
         (function () {
-          if (window.__xenonHost) window.__xenonHost.onBackground();
+          if (window.__veyronHost) window.__veyronHost.onBackground();
         })();
     """.trimIndent()
 
     private val foregroundScript = """
         (function () {
-          if (window.__xenonHost) window.__xenonHost.onForeground();
+          if (window.__veyronHost) window.__veyronHost.onForeground();
         })();
     """.trimIndent()
 
     private companion object {
-        const val TAG = "XenonReclamation"
-        const val HOST_BRIDGE_NAME = "XenonHost"
+        const val TAG = "Veyron"
+        const val HOST_BRIDGE_NAME = "VeyronHost"
         const val START_URL = "https://appassets.androidplatform.net/"
     }
 }

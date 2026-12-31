@@ -158,14 +158,16 @@ button {
   flex-direction: column;
   gap: 2px;
   padding: 12px 18px 12px 20px;
-  background: linear-gradient(135deg, rgba(6, 14, 32, 0.82), rgba(5, 10, 24, 0.44));
-  border: 1px solid rgba(82, 241, 255, 0.18);
-  border-left: 2px solid var(--cyan);
+  background: linear-gradient(180deg, rgba(20, 31, 52, 0.88), rgba(7, 14, 30, 0.78));
+  border: 1px solid rgba(178, 194, 218, 0.4);
+  border-top-color: rgba(236, 243, 255, 0.56);
+  border-left: 2px solid var(--amber);
   box-shadow:
-    0 12px 34px rgba(0, 0, 0, 0.3),
-    inset 0 0 24px rgba(82, 241, 255, 0.04);
-  backdrop-filter: blur(10px) saturate(1.2);
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 10px 28px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(9px) saturate(1.12);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
 }
 
 .eyebrow {
@@ -173,9 +175,10 @@ button {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.24em;
-  color: var(--muted);
+  color: #ffc46b;
   line-height: 1;
   text-transform: uppercase;
+  text-shadow: 0 0 10px rgba(255, 160, 50, 0.28);
 }
 
 .hud-score {
@@ -191,10 +194,10 @@ button {
   font-size: clamp(24px, 2.5vw, 38px);
   line-height: 1.05;
   letter-spacing: 0.06em;
-  color: #f4fdff;
+  color: #fff6e4;
   text-shadow:
-    0 0 18px rgba(82, 241, 255, 0.55),
-    0 0 2px rgba(82, 241, 255, 0.9);
+    0 0 16px rgba(255, 170, 60, 0.45),
+    0 0 2px rgba(255, 226, 170, 0.85);
   font-variant-numeric: tabular-nums;
 }
 
@@ -207,7 +210,7 @@ button {
 }
 
 .hud-sub b {
-  color: var(--cyan-soft);
+  color: #ffd58f;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -242,7 +245,7 @@ button {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.18em;
-  color: var(--cyan-soft);
+  color: #ffcf81;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -287,7 +290,7 @@ button {
   grid-row: 1;
   justify-self: end;
   width: clamp(238px, 24vw, 348px);
-  border-left-color: var(--cyan);
+  border-left-color: var(--amber);
 }
 
 .hull-readout {
@@ -600,8 +603,9 @@ button {
   font-size: clamp(12px, 1.1vw, 15px);
   font-weight: 700;
   letter-spacing: 0.42em;
-  color: var(--cyan);
+  color: #ffc266;
   text-transform: uppercase;
+  text-shadow: 0 0 14px rgba(255, 160, 50, 0.35);
 }
 
 .announce-title {
@@ -610,10 +614,11 @@ button {
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: 0.12em;
-  color: #f6feff;
+  color: #fff6e6;
   text-shadow:
-    0 0 30px rgba(82, 241, 255, 0.65),
-    0 0 90px rgba(82, 241, 255, 0.3);
+    0 2px 0 rgba(30, 18, 4, 0.8),
+    0 0 28px rgba(255, 176, 70, 0.55),
+    0 0 80px rgba(255, 140, 30, 0.28);
 }
 
 .announce-sub {
@@ -994,10 +999,10 @@ html[data-quality='low'] .title-logo::after {
   display: flex;
   align-items: center;
   overflow-y: auto;
-  padding: clamp(24px, 5vh, 64px) clamp(22px, 6vw, 104px) clamp(54px, 8vh, 90px);
+  padding: clamp(24px, 5vh, 64px) clamp(22px, 5vw, 84px) clamp(54px, 8vh, 90px);
   background:
-    linear-gradient(90deg, rgba(3, 6, 15, 0.96) 0%, rgba(3, 6, 15, 0.9) 32%, rgba(3, 6, 15, 0.56) 58%, rgba(3, 6, 15, 0.08) 88%),
-    linear-gradient(0deg, rgba(3, 6, 15, 0.65), transparent 28%);
+    linear-gradient(90deg, rgba(4, 10, 24, 0.9) 0%, rgba(5, 12, 28, 0.74) 34%, rgba(4, 10, 24, 0.3) 66%, rgba(4, 10, 24, 0.04) 100%),
+    linear-gradient(0deg, rgba(3, 8, 20, 0.68), transparent 30%);
 }
 
 .overlay-title::before {
@@ -1006,27 +1011,53 @@ html[data-quality='low'] .title-logo::after {
   inset: 0;
   pointer-events: none;
   background:
-    repeating-linear-gradient(0deg, transparent 0 79px, rgba(82, 241, 255, 0.035) 79px 80px),
-    linear-gradient(90deg, transparent calc(50% - 1px), rgba(82, 241, 255, 0.06) 50%, transparent calc(50% + 1px));
+    repeating-linear-gradient(0deg, transparent 0 79px, rgba(255, 184, 77, 0.025) 79px 80px),
+    linear-gradient(90deg, transparent calc(50% - 1px), rgba(255, 184, 77, 0.05) 50%, transparent calc(50% + 1px));
   mask-image: linear-gradient(90deg, #000, transparent 78%);
 }
 
 .title-panel {
   position: relative;
   z-index: 1;
-  width: min(730px, 100%);
+  width: min(720px, 100%);
   margin: auto 0;
+  padding: clamp(20px, 2.8vw, 36px) clamp(18px, 2.8vw, 38px) clamp(18px, 2.4vw, 30px);
+  background:
+    linear-gradient(160deg, rgba(19, 30, 52, 0.9), rgba(7, 14, 30, 0.8)),
+    radial-gradient(circle at 12% 8%, rgba(255, 178, 70, 0.12), transparent 40%);
+  border: 1px solid rgba(184, 200, 224, 0.45);
+  border-top-color: rgba(240, 246, 255, 0.66);
+  border-left: 3px solid var(--amber);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.5),
+    0 26px 70px rgba(0, 0, 0, 0.5);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+}
+
+.title-panel::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #8b98ad 45%, #232c3c 80%);
+  box-shadow: 0 0 0 2px rgba(8, 12, 22, 0.8);
+  opacity: 0.75;
+  pointer-events: none;
 }
 
 .title-kicker {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 14px;
-  font-size: clamp(12px, 1.05vw, 15px);
+  margin: 0 0 12px;
+  font-size: clamp(11px, 0.95vw, 14px);
   font-weight: 700;
-  letter-spacing: 0.27em;
-  color: #a9c2df;
+  letter-spacing: 0.24em;
+  color: #dbe6f5;
   text-transform: uppercase;
 }
 
@@ -1047,8 +1078,8 @@ html[data-quality='low'] .title-logo::after {
   display: inline-block;
   width: 8px;
   height: 8px;
-  background: var(--magenta);
-  box-shadow: 0 0 12px rgba(255, 61, 157, 0.9);
+  background: var(--amber);
+  box-shadow: 0 0 12px rgba(255, 170, 60, 0.9);
   transform: rotate(45deg);
 }
 
@@ -1057,43 +1088,61 @@ html[data-quality='low'] .title-logo::after {
   display: inline-block;
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(68px, 11.2vw, 164px);
+  font-size: clamp(52px, 8.2vw, 122px);
   font-weight: 900;
-  line-height: 0.86;
-  letter-spacing: 0.07em;
-  color: #f2fdff;
-  background: linear-gradient(180deg, #ffffff 0%, #bdf7ff 38%, #4ee5ff 63%, #1b7dcc 100%);
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+  color: #eef4ff;
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e8f0fb 16%,
+    #a4b2c9 35%,
+    #5e6d86 47%,
+    #f4f8ff 52%,
+    #c3cfdf 60%,
+    #7c8aa2 74%,
+    #dbe5f2 86%,
+    #68758b 100%
+  );
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 28px rgba(82, 241, 255, 0.32)) drop-shadow(0 8px 0 rgba(3, 9, 26, 0.85));
+  -webkit-text-stroke: 1px rgba(10, 16, 28, 0.55);
+  filter:
+    drop-shadow(0 2px 0 #39465b)
+    drop-shadow(0 4px 0 #232d3e)
+    drop-shadow(0 6px 0 #121925)
+    drop-shadow(0 12px 18px rgba(0, 0, 0, 0.68))
+    drop-shadow(0 0 26px rgba(255, 170, 60, 0.2));
 }
 
-.title-logo::before,
-.title-logo::after {
+.title-logo::before {
   content: attr(data-text);
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  -webkit-text-fill-color: initial;
+  -webkit-text-fill-color: #182131;
+  color: #182131;
   background: none;
-  opacity: 0.55;
+  transform: translate(5px, 7px);
+  -webkit-text-stroke: 1px rgba(6, 10, 18, 0.9);
   filter: none;
-}
-
-.title-logo::before {
-  color: var(--magenta);
-  transform: translate(6px, 3px);
-  clip-path: inset(16% 0 52% 0);
-  animation: logo-glitch-a 5.8s steps(1) infinite;
+  opacity: 0.92;
 }
 
 .title-logo::after {
-  color: var(--cyan);
-  transform: translate(-5px, -2px);
-  clip-path: inset(62% 0 12% 0);
-  animation: logo-glitch-b 6.4s steps(1) infinite;
+  content: '';
+  position: absolute;
+  left: 3%;
+  right: 4%;
+  bottom: -6px;
+  height: 3px;
+  z-index: -1;
+  background: linear-gradient(90deg, transparent, #ffb347 12%, #ffe1a6 48%, #ff9d1f 78%, transparent);
+  opacity: 0.7;
+  filter: drop-shadow(0 0 8px rgba(255, 160, 50, 0.6));
 }
 
 @keyframes logo-glitch-a {
@@ -1131,22 +1180,24 @@ html[data-quality='low'] .title-logo::after {
 }
 
 .title-sub {
-  margin: clamp(8px, 1.2vh, 16px) 0 0;
+  margin: clamp(10px, 1.4vh, 18px) 0 0;
   font-family: var(--font-display);
-  font-size: clamp(15px, 1.8vw, 26px);
+  font-size: clamp(14px, 1.55vw, 23px);
   font-weight: 700;
-  letter-spacing: clamp(0.36em, 1vw, 0.7em);
-  color: var(--amber);
-  text-shadow: 0 0 22px rgba(255, 184, 77, 0.45);
+  letter-spacing: clamp(0.3em, 0.85vw, 0.62em);
+  color: #ffc164;
+  text-shadow:
+    0 0 18px rgba(255, 160, 50, 0.42),
+    0 2px 0 rgba(38, 22, 4, 0.85);
 }
 
 .title-copy {
   max-width: 620px;
-  margin: clamp(16px, 2.4vh, 26px) 0 0;
-  font-size: clamp(16px, 1.35vw, 20px);
+  margin: clamp(12px, 1.8vh, 20px) 0 0;
+  font-size: clamp(15px, 1.25vw, 18px);
   font-weight: 500;
-  line-height: 1.48;
-  color: #c8daee;
+  line-height: 1.45;
+  color: #d0ddee;
 }
 
 .feature-chips {
@@ -1162,10 +1213,10 @@ html[data-quality='low'] .title-logo::after {
   padding: 5px 10px 4px;
   font-size: clamp(10px, 0.82vw, 12px);
   font-weight: 700;
-  letter-spacing: 0.15em;
-  color: var(--cyan-soft);
-  background: linear-gradient(135deg, rgba(82, 241, 255, 0.13), rgba(82, 241, 255, 0.035));
-  border: 1px solid rgba(82, 241, 255, 0.28);
+  letter-spacing: 0.13em;
+  color: #ffd18a;
+  background: linear-gradient(135deg, rgba(255, 168, 56, 0.16), rgba(255, 168, 56, 0.04));
+  border: 1px solid rgba(255, 184, 90, 0.32);
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
 }
 
@@ -1182,9 +1233,10 @@ html[data-quality='low'] .title-logo::after {
   gap: 7px;
   min-height: 82px;
   padding: 11px 12px 10px;
-  background: linear-gradient(160deg, rgba(10, 22, 48, 0.82), rgba(6, 12, 28, 0.55));
-  border: 1px solid rgba(122, 178, 229, 0.17);
-  border-top-color: rgba(122, 178, 229, 0.32);
+  background: linear-gradient(160deg, rgba(24, 36, 58, 0.9), rgba(9, 17, 34, 0.76));
+  border: 1px solid rgba(166, 186, 216, 0.32);
+  border-top-color: rgba(224, 234, 250, 0.46);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
 }
 
@@ -1264,25 +1316,28 @@ kbd.wide {
 }
 
 .btn kbd {
-  color: rgba(4, 10, 20, 0.78);
-  background: rgba(4, 12, 24, 0.15);
-  border-color: rgba(4, 12, 24, 0.25);
+  color: rgba(26, 16, 4, 0.82);
+  background: rgba(30, 18, 4, 0.16);
+  border-color: rgba(30, 18, 4, 0.28);
   box-shadow: none;
 }
 
 .btn-primary {
-  color: #02131c;
-  background: linear-gradient(100deg, #35dff5 0%, #85f8ff 48%, #d9feff 100%);
+  color: #231302;
+  background: linear-gradient(180deg, #ffe0a0 0%, #ffc04d 22%, #ff9c1f 58%, #e57909 100%);
+  border: 1px solid rgba(255, 235, 190, 0.72);
   box-shadow:
-    0 0 34px rgba(82, 241, 255, 0.38),
-    inset 0 -3px 0 rgba(4, 56, 82, 0.3);
+    0 0 30px rgba(255, 150, 40, 0.36),
+    inset 0 2px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -4px 0 rgba(112, 46, 0, 0.42);
+  text-shadow: 0 1px 0 rgba(255, 236, 190, 0.55);
 }
 
 .btn-primary::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.6) 48%, transparent 62%);
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.55) 48%, transparent 62%);
   transform: translateX(-120%);
   transition: transform 0.6s ease;
   pointer-events: none;
@@ -1298,16 +1353,17 @@ kbd.wide {
 }
 
 .btn-ghost {
-  color: #cfe5fa;
-  background: rgba(12, 25, 48, 0.65);
-  border: 1px solid rgba(122, 178, 229, 0.34);
-  box-shadow: none;
+  color: #e4edfa;
+  background: linear-gradient(180deg, rgba(42, 57, 82, 0.86), rgba(16, 27, 46, 0.9));
+  border: 1px solid rgba(166, 188, 218, 0.42);
+  border-top-color: rgba(228, 238, 252, 0.55);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.36);
 }
 
 .btn-ghost:hover {
   transform: translateY(-2px);
-  border-color: rgba(82, 241, 255, 0.7);
-  background: rgba(16, 36, 64, 0.8);
+  border-color: rgba(255, 184, 77, 0.82);
+  background: linear-gradient(180deg, rgba(58, 72, 98, 0.94), rgba(24, 35, 56, 0.94));
 }
 
 .btn:active {
@@ -2069,7 +2125,7 @@ kbd.wide {
   }
 
   .title-logo {
-    font-size: clamp(56px, 19vw, 104px);
+    font-size: clamp(38px, 13.8vw, 96px);
   }
 
   .title-copy {

@@ -295,120 +295,156 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
 // Enemies
 // ---------------------------------------------------------------------------
 
+/**
+ * Klassischer Xenon-1988-Dart: gelb-orange Teardrop-Jäger mit grauen Flossen,
+ * orangem Rückenstreifen und amberfarbenem Triebwerk.
+ */
 export function createWaspModel(lib: MaterialLibrary): THREE.Group {
   const group = new THREE.Group();
-  group.name = 'Wasp';
+  group.name = 'Dart';
 
-  const bodyGeo = new THREE.OctahedronGeometry(0.82, 0);
-  bodyGeo.scale(0.78, 0.44, 1.22);
-  group.add(makeMesh(bodyGeo, lib.enemyXeno, 'WaspBody'));
+  const dartPts: Pt[] = [
+    [0, 1.3],
+    [0.22, 0.64],
+    [0.5, -0.06],
+    [0.39, -0.62],
+    [0.16, -0.98],
+    [-0.16, -0.98],
+    [-0.39, -0.62],
+    [-0.5, -0.06],
+    [-0.22, 0.64],
+  ];
+  const bodyGeo = planform(dartPts, 0.24, 0.07);
+  bodyGeo.rotateY(Math.PI);
+  group.add(makeMesh(bodyGeo, lib.classicGold, 'DartBody'));
 
-  const spine = makeMesh(new THREE.BoxGeometry(0.22, 0.16, 0.92), lib.enemyHull, 'WaspSpine');
-  spine.position.set(0, 0.28, -0.05);
+  const spinePts: Pt[] = [
+    [0, 1.08],
+    [0.12, 0.5],
+    [0.16, -0.1],
+    [0.1, -0.74],
+    [-0.1, -0.74],
+    [-0.16, -0.1],
+    [-0.12, 0.5],
+  ];
+  const spineGeo = planform(spinePts, 0.12, 0.035);
+  spineGeo.rotateY(Math.PI);
+  const spine = makeMesh(spineGeo, lib.classicOrange, 'DartSpine');
+  spine.position.set(0, 0.21, 0);
   group.add(spine);
 
+  const nose = makeMesh(new THREE.SphereGeometry(0.16, 12, 8), lib.gunMetal, 'DartNose');
+  nose.scale.set(0.85, 0.55, 1.35);
+  nose.position.set(0, 0.24, 0.68);
+  group.add(nose);
+  const noseGlint = makeMesh(new THREE.SphereGeometry(0.075, 10, 8), lib.glowAmberSolid, 'DartNoseGlint');
+  noseGlint.scale.set(1, 0.6, 1.1);
+  noseGlint.position.set(0, 0.31, 0.8);
+  group.add(noseGlint);
+
   for (const side of [1, -1]) {
-    const wing = makeMesh(new THREE.BoxGeometry(1.25, 0.08, 0.5), lib.enemyAccent, 'WaspWing');
-    wing.position.set(side * 0.84, 0.02, -0.12);
-    wing.rotation.y = side * 0.55;
+    const wing = makeMesh(new THREE.BoxGeometry(0.84, 0.07, 0.34), lib.classicOrange, 'DartWing');
+    wing.position.set(side * 0.58, 0.0, -0.45);
+    wing.rotation.y = side * 0.52;
+    wing.rotation.z = -side * 0.12;
     group.add(wing);
 
-    const tip = makeMesh(new THREE.BoxGeometry(0.1, 0.1, 0.4), lib.glowMagenta, 'WaspWingTip');
-    tip.position.set(side * 1.37, 0.02, -0.45);
-    tip.rotation.y = side * 0.55;
-    group.add(tip);
+    const fin = makeMesh(new THREE.BoxGeometry(0.055, 0.34, 0.42), lib.classicSteel, 'DartFin');
+    fin.position.set(side * 0.42, 0.16, -0.58);
+    fin.rotation.z = -side * 0.34;
+    group.add(fin);
 
-    const mandibleGeo = new THREE.ConeGeometry(0.07, 0.75, 5);
-    mandibleGeo.rotateX(Math.PI / 2);
-    const mandible = makeMesh(mandibleGeo, lib.darkMetal, 'WaspMandible');
-    mandible.position.set(side * 0.3, -0.08, 0.94);
-    mandible.rotation.y = side * 0.26;
-    group.add(mandible);
+    const tipLight = makeMesh(new THREE.BoxGeometry(0.07, 0.06, 0.28), lib.glowAmber, 'DartWingLight');
+    tipLight.position.set(side * 0.8, 0.055, -0.35);
+    tipLight.rotation.y = side * 0.52;
+    group.add(tipLight);
   }
 
-  const eye = makeMesh(new THREE.SphereGeometry(0.26, 14, 10), lib.glowMagentaSolid, 'WaspEye');
-  eye.scale.set(1.05, 0.72, 0.78);
-  eye.position.set(0, 0.04, 0.82);
-  group.add(eye);
-  const pupil = makeMesh(new THREE.SphereGeometry(0.085, 10, 8), lib.glowWhite, 'WaspPupil');
-  pupil.position.set(0, 0.04, 0.98);
-  group.add(pupil);
-
-  const exhaust = makeMesh(new THREE.SphereGeometry(0.11, 10, 8), lib.glowMagenta, 'WaspExhaust');
-  exhaust.scale.set(1.0, 0.8, 0.6);
-  exhaust.position.set(0, 0.02, -1.02);
+  const nozzle = makeMesh(new THREE.CylinderGeometry(0.16, 0.2, 0.24, 10, 1), lib.darkMetal, 'DartNozzle');
+  nozzle.rotation.x = Math.PI / 2;
+  nozzle.position.set(0, 0.08, -0.96);
+  group.add(nozzle);
+  const exhaust = makeMesh(new THREE.SphereGeometry(0.15, 12, 8), lib.glowAmberSolid, 'DartExhaust');
+  exhaust.scale.set(1.0, 0.62, 1.15);
+  exhaust.position.set(0, 0.08, -1.08);
   group.add(exhaust);
 
-  group.scale.setScalar(1.02);
+  group.scale.setScalar(1.04);
   return group;
 }
 
+/**
+ * Klassischer grauer Xenon-Gleiter/Turret: octagonale Stahlschale mit orangem
+ * Sensorkern, Markierungsstreifen und zwei schweren Kanonen.
+ */
 export function createLancerModel(lib: MaterialLibrary): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Lancer';
 
-  const hullPts: Pt[] = [
-    [0, 2.05],
-    [0.3, 1.15],
-    [0.5, 0.25],
-    [0.52, -0.6],
-    [0.42, -1.45],
-    [0.22, -1.9],
-    [-0.22, -1.9],
-    [-0.42, -1.45],
-    [-0.52, -0.6],
-    [-0.5, 0.25],
-    [-0.3, 1.15],
-  ];
-  const hullGeo = planform(hullPts, 0.34, 0.08);
-  hullGeo.rotateY(Math.PI);
-  group.add(makeMesh(hullGeo, lib.enemyHull, 'LancerHull'));
+  const hullGeo = new THREE.CylinderGeometry(1.15, 1.36, 0.46, 8, 1);
+  hullGeo.rotateY(Math.PI / 8);
+  const hull = makeMesh(hullGeo, lib.classicSteel, 'LancerHull');
+  hull.position.y = 0.05;
+  group.add(hull);
 
-  const canopy = makeMesh(new THREE.SphereGeometry(0.3, 16, 12), lib.glowAmberSolid, 'LancerEye');
-  canopy.scale.set(1.0, 0.72, 1.3);
-  canopy.position.set(0, 0.26, 0.55);
-  group.add(canopy);
-  const pupil = makeMesh(new THREE.SphereGeometry(0.09, 10, 8), lib.glowWhite, 'LancerPupil');
-  pupil.position.set(0, 0.27, 0.92);
+  const under = makeMesh(new THREE.CylinderGeometry(1.3, 1.18, 0.2, 8, 1), lib.darkMetal, 'LancerBelly');
+  under.rotation.y = Math.PI / 8;
+  under.position.y = -0.2;
+  group.add(under);
+
+  const ring = makeMesh(new THREE.TorusGeometry(0.84, 0.13, 8, 24), lib.gunMetal, 'LancerRing');
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.33;
+  group.add(ring);
+
+  const cap = makeMesh(new THREE.CylinderGeometry(0.62, 0.78, 0.28, 16, 1), lib.classicSteel, 'LancerCap');
+  cap.position.y = 0.42;
+  group.add(cap);
+
+  const socket = makeMesh(new THREE.BoxGeometry(0.62, 0.34, 0.42), lib.gunMetal, 'LancerSocket');
+  socket.position.set(0, 0.34, 0.94);
+  socket.rotation.x = 0.15;
+  group.add(socket);
+  const eye = makeMesh(new THREE.SphereGeometry(0.25, 14, 10), lib.glowAmberSolid, 'LancerEye');
+  eye.scale.set(1.1, 0.62, 0.7);
+  eye.position.set(0, 0.36, 1.12);
+  group.add(eye);
+  const pupil = makeMesh(new THREE.SphereGeometry(0.075, 10, 8), lib.glowWhite, 'LancerPupil');
+  pupil.position.set(0, 0.36, 1.28);
   group.add(pupil);
 
   for (const side of [1, -1]) {
-    const wing = makeMesh(new THREE.BoxGeometry(1.45, 0.1, 0.85), lib.enemyAccent, 'LancerWing');
-    wing.position.set(side * 1.0, -0.02, -0.27);
-    wing.rotation.y = side * 0.32;
-    group.add(wing);
+    const stripe = makeMesh(new THREE.BoxGeometry(0.24, 0.08, 0.92), lib.classicOrange, 'LancerStripe');
+    stripe.position.set(side * 0.86, 0.24, 0.12);
+    stripe.rotation.z = -side * 0.22;
+    group.add(stripe);
 
-    const podGeo = new THREE.CylinderGeometry(0.19, 0.25, 2.5, 14, 1);
+    const podGeo = new THREE.CylinderGeometry(0.2, 0.27, 1.8, 12, 1);
     podGeo.rotateX(Math.PI / 2);
-    const pod = makeMesh(podGeo, lib.enemyXeno, 'LancerPod');
-    pod.position.set(side * 0.94, -0.02, 0.25);
+    const pod = makeMesh(podGeo, lib.classicSteel, 'LancerPod');
+    pod.position.set(side * 0.92, -0.02, 0.62);
     group.add(pod);
 
-    const gunGeo = new THREE.CylinderGeometry(0.055, 0.07, 1.15, 10, 1);
+    const band = makeMesh(new THREE.CylinderGeometry(0.24, 0.24, 0.22, 12, 1), lib.classicOrange, 'LancerBand');
+    band.rotation.x = Math.PI / 2;
+    band.position.set(side * 0.92, -0.02, 0.92);
+    group.add(band);
+
+    const gunGeo = new THREE.CylinderGeometry(0.06, 0.075, 0.95, 10, 1);
     gunGeo.rotateX(Math.PI / 2);
     const gun = makeMesh(gunGeo, lib.darkMetal, 'LancerCannon');
-    gun.position.set(side * 0.94, -0.02, 1.85);
+    gun.position.set(side * 0.92, -0.02, 1.82);
     group.add(gun);
 
-    const tip = makeMesh(new THREE.SphereGeometry(0.12, 12, 8), lib.glowAmberSolid, 'LancerCannonGlow');
-    tip.position.set(side * 0.94, -0.02, 2.42);
+    const tip = makeMesh(new THREE.SphereGeometry(0.1, 10, 8), lib.glowAmberSolid, 'LancerCannonGlow');
+    tip.position.set(side * 0.92, -0.02, 2.32);
     group.add(tip);
 
-    const strip = makeMesh(new THREE.BoxGeometry(0.07, 0.06, 0.8), lib.glowAmber, 'LancerWingGlow');
-    strip.position.set(side * 1.05, 0.065, -0.1);
-    strip.rotation.y = side * 0.32;
-    group.add(strip);
+    const thruster = makeMesh(new THREE.SphereGeometry(0.14, 12, 8), lib.glowAmber, 'LancerThruster');
+    thruster.scale.set(1, 0.7, 1.2);
+    thruster.position.set(side * 0.42, -0.02, -1.12);
+    group.add(thruster);
   }
-
-  const fin = makeMesh(new THREE.BoxGeometry(0.07, 0.56, 0.78), lib.darkMetal, 'LancerFin');
-  fin.position.set(0, 0.43, 0.1);
-  fin.rotation.x = -0.26;
-  group.add(fin);
-
-  const noseGlow = makeMesh(new THREE.BoxGeometry(0.055, 0.045, 1.05), lib.glowAmber, 'LancerNoseGlow');
-  noseGlow.position.set(0, 0.245, 1.2);
-  noseGlow.rotation.x = 0.09;
-  group.add(noseGlow);
 
   return group;
 }
@@ -437,14 +473,14 @@ export function createMantaModel(lib: MaterialLibrary): THREE.Group {
   ];
   const bodyGeo = planform(pts, 0.26, 0.075);
   bodyGeo.rotateY(Math.PI);
-  group.add(makeMesh(bodyGeo, lib.enemyXeno, 'MantaWing'));
+  group.add(makeMesh(bodyGeo, lib.classicSteel, 'MantaWing'));
 
-  const dome = makeMesh(new THREE.SphereGeometry(0.55, 18, 12), lib.enemyHull, 'MantaDome');
+  const dome = makeMesh(new THREE.SphereGeometry(0.55, 18, 12), lib.classicGold, 'MantaDome');
   dome.scale.set(1.0, 0.56, 0.95);
   dome.position.set(0, 0.22, 0.05);
   group.add(dome);
 
-  const eye = makeMesh(new THREE.SphereGeometry(0.34, 16, 12), lib.glowMagentaSolid, 'MantaEye');
+  const eye = makeMesh(new THREE.SphereGeometry(0.34, 16, 12), lib.glowAmberSolid, 'MantaEye');
   eye.scale.set(1.25, 0.62, 0.95);
   eye.position.set(0, 0.3, 0.48);
   group.add(eye);
@@ -463,7 +499,7 @@ export function createMantaModel(lib: MaterialLibrary): THREE.Group {
       ),
     );
 
-    const fin = makeMesh(new THREE.BoxGeometry(0.08, 0.5, 0.92), lib.enemyHull, 'MantaFin');
+    const fin = makeMesh(new THREE.BoxGeometry(0.08, 0.5, 0.92), lib.classicSteel, 'MantaFin');
     fin.position.set(side * 1.92, 0.2, -0.22);
     fin.rotation.set(0, 0, -side * 0.36);
     group.add(fin);
@@ -650,7 +686,7 @@ export interface BossModel {
 
 export function createBossModel(lib: MaterialLibrary): BossModel {
   const group = new THREE.Group();
-  group.name = 'XenonCore';
+  group.name = 'VeyronCore';
 
   // Eigene, etwas gedämpftere HDR-Materialien für die vielen Boss-Leuchtelemente
   const arcPink = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(1.2, 0.1, 0.6), fog: false });

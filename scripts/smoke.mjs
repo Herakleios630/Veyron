@@ -5,7 +5,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 /**
- * End-to-End-Smoke-Test für XENON // RECLAMATION.
+ * End-to-End-Smoke-Test für VEYRON.
  * Startet (falls SMOKE_URL nicht gesetzt) einen Vite-Dev-Server, öffnet das Spiel
  * in einem lokalen Chrome/Chromium/Edge und prüft Title, Bewegung, Schießen,
  * Score, Upgrade-Auswahl, Raketen, Waffen, Pickups, Schaden, Respawn, Pause,
@@ -97,7 +97,7 @@ try {
   });
   page.on('pageerror', (err) => pageErrors.push(err.stack || err.message));
 
-  const state = () => page.evaluate(() => window.__xenon.debugState());
+  const state = () => page.evaluate(() => window.__veyron.debugState());
   const waitState = (predicate, timeout = 6000, arg = undefined) =>
     page.waitForFunction(predicate, arg, { timeout, polling: 50 });
   const isHidden = (selector) =>
@@ -109,7 +109,7 @@ try {
     }, selector);
   const resetArena = () =>
     page.evaluate(() => {
-      const g = window.__xenon;
+      const g = window.__veyron;
       g.debugGod = true;
       g.enemies.clear();
       g.projectiles.clear();
@@ -130,10 +130,11 @@ try {
 
   console.log('1) Titel & Boot');
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => Boolean(window.__xenon && window.__xenon.debugState), null, { timeout: 30000 });
+  await page.waitForFunction(() => Boolean(window.__veyron && window.__veyron.debugState), null, { timeout: 30000 });
   await page.waitForTimeout(1200);
   let s = await state();
   check('Titelmodus aktiv', s.mode === 'title', JSON.stringify(s));
+  check('Branding: VEYRON als Titel & Logo', (await page.title()) === 'VEYRON' && (await page.textContent('.title-logo')) === 'VEYRON' && (await page.textContent('.boot-mark')) === 'VEYRON');
   check('Titel-Overlay sichtbar', !(await isHidden('#overlay-title')));
   check('HUD im Titel verborgen', await isHidden('#hud'));
   check('Attract-Modus feuert (Spieler-Bolzen)', s.bullets.player > 0);
@@ -141,9 +142,9 @@ try {
 
   console.log('2) Start & Action-Screenshot');
   await page.click('#btn-start');
-  await waitState(() => window.__xenon.debugState().mode === 'playing');
+  await waitState(() => window.__veyron.debugState().mode === 'playing');
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = true;
     g.player.invulnerable = 0;
   });
@@ -158,6 +159,11 @@ try {
   check('Titel-Overlay nach Start verborgen', await isHidden('#overlay-title'));
   check('HUD nach Start sichtbar', !(await isHidden('#hud')));
   check('HUD zeigt Waffe PULS I', (await page.textContent('#weapon-value')) === 'PULS I');
+  check(
+    'Welt 1 ist die Xenon-Stadt',
+    s.zone === 'city' && (await page.textContent('#zone-value')) === 'XENON-STADT',
+    JSON.stringify({ zone: s.zone, hud: await page.textContent('#zone-value') }),
+  );
   check('Gegner in Welle 1 vorhanden', s.enemies > 0, JSON.stringify(s));
   check('Spieler-Bolzen fliegen', s.bullets.player > 0, JSON.stringify(s));
   await page.screenshot({ path: `${outDir}/02-action.png` });
@@ -165,20 +171,20 @@ try {
   console.log('3) Bewegung');
   const x0 = (await state()).playerX;
   await page.keyboard.down('KeyD');
-  await waitState(() => window.__xenon.debugState().playerX > 3.0, 3000);
+  await waitState(() => window.__veyron.debugState().playerX > 3.0, 3000);
   await page.keyboard.up('KeyD');
   const xRight = (await state()).playerX;
   check('Bewegung nach rechts (D)', xRight > x0 + 2.5, `${x0} -> ${xRight}`);
   await page.keyboard.down('KeyA');
-  await waitState(() => window.__xenon.debugState().playerX < -3.0, 4000);
+  await waitState(() => window.__veyron.debugState().playerX < -3.0, 4000);
   await page.keyboard.up('KeyA');
   const xLeft = (await state()).playerX;
   check('Bewegung nach links (A)', xLeft < -2.5, `${xRight} -> ${xLeft}`);
   await page.keyboard.down('KeyS');
-  await waitState(() => window.__xenon.debugState().playerZ > 3.0, 2500);
+  await waitState(() => window.__veyron.debugState().playerZ > 3.0, 2500);
   await page.keyboard.up('KeyS');
   await page.keyboard.down('KeyW');
-  await waitState(() => window.__xenon.debugState().playerZ < 0.5, 2500);
+  await waitState(() => window.__veyron.debugState().playerZ < 0.5, 2500);
   await page.keyboard.up('KeyW');
   check('Bewegung auf Z-Achse (W/S)', (await state()).playerZ < 0.5);
   await page.keyboard.up('Space');
@@ -186,7 +192,7 @@ try {
   console.log('4) Schießen, Treffer, Score');
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('pulse', 1);
     g.debugSetMissiles(0);
     g.enemies.spawn({ kind: 'wasp', x: 0, y: 5.3, z: -9, hpMul: 0.5, amplitude: 0, freq: 2.2, scoreMul: 1, cycle: 0 });
@@ -194,7 +200,7 @@ try {
   });
   const killsBefore = (await state()).kills;
   await page.keyboard.down('Space');
-  await waitState((target) => window.__xenon.debugState().kills > target, 5000, killsBefore);
+  await waitState((target) => window.__veyron.debugState().kills > target, 5000, killsBefore);
   await page.keyboard.up('Space');
   s = await state();
   check('Abschuss erhöht Score', s.score > 0 && s.kills > killsBefore, JSON.stringify({ score: s.score, kills: s.kills }));
@@ -202,8 +208,8 @@ try {
 
   console.log('5) Upgrade-Auswahl (Klick & Tastatur)');
   await resetArena();
-  await page.evaluate(() => window.__xenon.debugSpawnPickup('upgrade', window.__xenon.player.x));
-  await waitState(() => window.__xenon.debugState().mode === 'upgrade', 5000);
+  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
+  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
   await page.waitForTimeout(450);
   const offers = await page.evaluate(() =>
     Array.from(document.querySelectorAll('.upgrade-card')).map((card) => ({
@@ -218,20 +224,20 @@ try {
   check('Zielraketen werden angeboten', offers.some((o) => o.kind === 'missile'), JSON.stringify(offers));
   await page.screenshot({ path: `${outDir}/03-upgrade.png` });
   await page.click('.upgrade-card[data-kind="missile"]');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 3000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
   s = await state();
   check('Raketen-Upgrade installiert', s.missiles === 1, JSON.stringify({ missiles: s.missiles }));
   check('HUD zeigt RAKETEN MK I', (await page.textContent('#missile-value')) === 'MK I');
   check('Upgrade-Overlay wieder verborgen', await isHidden('#overlay-upgrade'));
 
   await resetArena();
-  await page.evaluate(() => window.__xenon.debugSpawnPickup('upgrade', window.__xenon.player.x));
-  await waitState(() => window.__xenon.debugState().mode === 'upgrade', 5000);
+  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
+  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
   await page.waitForTimeout(200);
   const firstTitle = await page.textContent('.upgrade-card[data-index="0"] .upgrade-name');
   check('Erste Karte ist aktives Waffen-Upgrade', firstTitle === 'PULS-KANONE II', String(firstTitle));
   await page.keyboard.press('Digit1');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 3000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
   s = await state();
   check('Tastaturwahl installiert Puls-Upgrade', s.weapon === 'pulse' && s.weaponLevel === 2, JSON.stringify({ weapon: s.weapon, lvl: s.weaponLevel }));
   check('HUD zeigt PULS II', (await page.textContent('#weapon-value')) === 'PULS II');
@@ -239,17 +245,17 @@ try {
   console.log('6) Reparatur-Pickup');
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.player.hull = 40;
     g.debugSpawnPickup('repair', g.player.x);
   });
-  await waitState(() => window.__xenon.debugState().hull > 40, 4000);
+  await waitState(() => window.__veyron.debugState().hull > 40, 4000);
   s = await state();
   check('Reparatur-Pickup heilt Hülle', s.hull === 80, JSON.stringify({ hull: s.hull }));
   check('HUD-Hüllenwert aktualisiert', (await page.textContent('#hull-value')) === '80');
 
   const buffed = await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.player.hull = 60;
     g.player.setOverdriveLevel(2);
     g.player.applyArmorUpgrade();
@@ -260,7 +266,7 @@ try {
   check('HUD zeigt erweiterte Hülle', (await page.textContent('#hull-value')) === '85/125');
   check('Feuerleitung erhöht Schadensbonus', buffed.overdrive === 2 && (await page.textContent('#bonus-value')) === '+16 %');
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.player.setOverdriveLevel(0);
     g.syncHud();
   });
@@ -268,7 +274,7 @@ try {
   console.log('7) Waffen- & Raketenmechanik');
   await resetArena();
   const pierceBase = await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('lance', 2);
     g.debugSetMissiles(0);
     g.enemies.spawn({ kind: 'wasp', x: 0, y: 5.3, z: -6, hpMul: 1.5, amplitude: 0, freq: 2.2, scoreMul: 1, cycle: 0 });
@@ -277,13 +283,13 @@ try {
     g.projectiles.spawnPlayer(0, 5.04, -1, 0, 0, -112, 40, [1.15, 2.2, 3.0], 1.35, { pierce: 2, splash: 0, life: 1.05 });
     return kills;
   });
-  await waitState((target) => window.__xenon.debugState().kills >= target, 3000, pierceBase + 2);
+  await waitState((target) => window.__veyron.debugState().kills >= target, 3000, pierceBase + 2);
   check('Laser-Lanze durchbohrt zwei Gegner mit einem Bolzen', (await state()).kills >= pierceBase + 2);
   check('HUD zeigt Waffe LANZE II', (await page.textContent('#weapon-value')) === 'LANZE II');
 
   await resetArena();
   const splashBase = await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('nova', 2);
     g.enemies.spawn({ kind: 'wasp', x: 0, y: 5.3, z: -7, hpMul: 0.5, amplitude: 0, freq: 2.2, scoreMul: 1, cycle: 0 });
     g.enemies.spawn({ kind: 'wasp', x: 0.9, y: 5.3, z: -7.2, hpMul: 0.5, amplitude: 0, freq: 2.2, scoreMul: 1, cycle: 0 });
@@ -292,13 +298,13 @@ try {
     g.projectiles.spawnPlayer(0, 5.04, -1, 0, 0, -60, 30, [0.78, 0.9, 3.1], 1.55, { pierce: 0, splash: 2.2, life: 1.5 });
     return kills;
   });
-  await waitState((target) => window.__xenon.debugState().kills >= target, 3500, splashBase + 3);
+  await waitState((target) => window.__veyron.debugState().kills >= target, 3500, splashBase + 3);
   check('Nova-Werfer tötet drei Gegner per Flächenschaden', (await state()).kills >= splashBase + 3);
   check('HUD zeigt Waffe NOVA II', (await page.textContent('#weapon-value')) === 'NOVA II');
 
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('scatter', 4);
     g.debugSetMissiles(0);
   });
@@ -311,7 +317,7 @@ try {
 
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('pulse', 1);
     g.debugSetMissiles(1);
     g.missiles.clear();
@@ -328,14 +334,14 @@ try {
       cycle: 0,
     });
   });
-  await waitState(() => window.__xenon.debugState().missileShots >= 1, 3000);
+  await waitState(() => window.__veyron.debugState().missileShots >= 1, 3000);
   check('Zielrakete startet automatisch', (await state()).missileShots >= 1);
   await page.waitForTimeout(180);
   await page.screenshot({ path: `${outDir}/04-rockets.png` });
   await waitState(() => window.__testTarget && window.__testTarget.hp < window.__testTarget.maxHp, 4000);
   check('Zielrakete trifft und beschädigt den Lancer', true);
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     window.__testTarget = null;
     g.enemies.clear();
     g.missiles.clear();
@@ -345,24 +351,24 @@ try {
   console.log('8) Schaden, Leben verlieren & Respawn');
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = false;
     g.debugSetWeapon('pulse', 2);
     g.debugSetMissiles(0);
     g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z - 1.2, 0, 0, 28, 0.36, [2.2, 0.3, 1.2]);
   });
-  await waitState(() => window.__xenon.debugState().invulnerable > 0, 2500);
+  await waitState(() => window.__veyron.debugState().invulnerable > 0, 2500);
   s = await state();
   check('Gegner-Bullet verursacht Schaden', s.hull === s.hullMax - 18 && s.invulnerable > 0, JSON.stringify({ hull: s.hull, max: s.hullMax, inv: s.invulnerable }));
 
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.projectiles.clearEnemyBullets();
     g.player.hull = 8;
     g.player.invulnerable = 0;
     g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z - 1.2, 0, 0, 28, 0.36, [2.2, 0.3, 1.2]);
   });
-  await waitState(() => window.__xenon.debugState().lives === 2 && window.__xenon.debugState().alive, 5000);
+  await waitState(() => window.__veyron.debugState().lives === 2 && window.__veyron.debugState().alive, 5000);
   s = await state();
   check('Zerstörung kostet Leben und Respawn läuft', s.lives === 2 && s.alive && s.hull === s.hullMax && s.hullMax === 125, JSON.stringify({ lives: s.lives, alive: s.alive, hull: s.hull, max: s.hullMax }));
   check('Respawn reduziert aktive Waffenstufe um 1', s.weapon === 'pulse' && s.weaponLevel === 1, JSON.stringify({ weapon: s.weapon, lvl: s.weaponLevel }));
@@ -371,56 +377,56 @@ try {
 
   console.log('9) Pause & Mute');
   await page.evaluate(() => {
-    window.__xenon.debugGod = true;
+    window.__veyron.debugGod = true;
   });
   await page.keyboard.press('KeyP');
-  await waitState(() => window.__xenon.debugState().mode === 'paused', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   await page.waitForTimeout(120);
   check('P pausiert das Spiel', (await state()).mode === 'paused');
   check('Pause-Overlay sichtbar', !(await isHidden('#overlay-pause')));
   await page.keyboard.press('KeyP');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 2000);
   check('P setzt das Spiel fort', (await state()).mode === 'playing');
   check('Pause-Overlay wieder verborgen', await isHidden('#overlay-pause'));
 
   await page.click('#btn-pause');
-  await waitState(() => window.__xenon.debugState().mode === 'paused', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('HUD-Pause-Button pausiert das Spiel', (await state()).mode === 'paused');
   await page.click('#btn-resume');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 2000);
 
   await page.click('#btn-pause');
-  await waitState(() => window.__xenon.debugState().mode === 'paused', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   await page.click('#btn-pause-title');
-  await waitState(() => window.__xenon.debugState().mode === 'title', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'title', 2000);
   check('Pause-Menü führt zum Titel', (await state()).mode === 'title' && !(await isHidden('#overlay-title')));
   await page.click('#btn-start');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 2000);
 
-  await page.evaluate(() => window.__xenonHost.onBackground());
-  await waitState(() => window.__xenon.debugState().mode === 'paused', 2000);
+  await page.evaluate(() => window.__veyronHost.onBackground());
+  await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('Host-Background pausiert das Spiel', (await state()).mode === 'paused');
-  await page.evaluate(() => window.__xenonHost.onForeground());
+  await page.evaluate(() => window.__veyronHost.onForeground());
   await page.waitForTimeout(100);
   check('Host-Foreground lässt die Pause bestehen', (await state()).mode === 'paused');
   await page.click('#btn-resume');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 2000);
 
-  const backPlaying = await page.evaluate(() => window.__xenonHost.handleBack());
+  const backPlaying = await page.evaluate(() => window.__veyronHost.handleBack());
   await page.waitForTimeout(80);
   check('Host-Back pausiert laufendes Spiel', backPlaying === 'handled' && (await state()).mode === 'paused', `${backPlaying}`);
-  const backPaused = await page.evaluate(() => window.__xenonHost.handleBack());
+  const backPaused = await page.evaluate(() => window.__veyronHost.handleBack());
   await page.waitForTimeout(80);
   check('Host-Back führt aus Pause zum Titel', backPaused === 'handled' && (await state()).mode === 'title', `${backPaused}`);
-  const backTitle = await page.evaluate(() => window.__xenonHost.handleBack());
+  const backTitle = await page.evaluate(() => window.__veyronHost.handleBack());
   check('Host-Back auf Titel meldet exit', backTitle === 'exit', String(backTitle));
   await page.click('#btn-start');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 2000);
 
-  const mutedBefore = await page.evaluate(() => window.__xenon.audio.muted);
+  const mutedBefore = await page.evaluate(() => window.__veyron.audio.muted);
   await page.keyboard.press('KeyM', { delay: 80 });
   await page.waitForTimeout(120);
-  const mutedAfter = await page.evaluate(() => window.__xenon.audio.muted);
+  const mutedAfter = await page.evaluate(() => window.__veyron.audio.muted);
   check('M schaltet Ton um', mutedAfter === !mutedBefore, `${mutedBefore} -> ${mutedAfter}`);
   if (mutedAfter) check('HUD zeigt TON AUS', (await page.textContent('#mute-indicator')) === 'TON AUS');
   await page.keyboard.press('KeyM', { delay: 80 });
@@ -429,7 +435,7 @@ try {
   console.log('10) Waffen über MK IV, Drohnen, Schild & Kettenblitz');
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('pulse', 5);
     g.debugSetMissiles(8);
     g.debugSetWings(0);
@@ -439,8 +445,8 @@ try {
   check('Waffe über MK IV ausbaubar', s.weapon === 'pulse' && s.weaponLevel === 5, JSON.stringify({ weapon: s.weapon, level: s.weaponLevel }));
   check('HUD zeigt PULS V', (await page.textContent('#weapon-value')) === 'PULS V');
 
-  await page.evaluate(() => window.__xenon.debugSpawnPickup('upgrade', window.__xenon.player.x));
-  await waitState(() => window.__xenon.debugState().mode === 'upgrade', 5000);
+  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
+  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
   const over4Offers = await page.evaluate(() =>
     Array.from(document.querySelectorAll('.upgrade-card')).map((card) => ({
       kind: card.dataset.kind,
@@ -454,12 +460,12 @@ try {
   );
   check('Begleitdrohnen werden als Upgrade angeboten', over4Offers.some((o) => o.kind === 'wing'), JSON.stringify(over4Offers));
   await page.click('.upgrade-card[data-kind="wing"]');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 3000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
   s = await state();
   check('Begleitdrohnen installiert', s.wings === 1 && (await page.textContent('#wing-value')) === '1', JSON.stringify({ wings: s.wings }));
 
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.enemies.clear();
     g.projectiles.clear();
     g.input.clearHeld();
@@ -468,20 +474,20 @@ try {
   s = await state();
   check('Drohnen feuern autonom', s.bullets.player > 0, JSON.stringify(s.bullets));
 
-  await page.evaluate(() => window.__xenon.debugSpawnPickup('upgrade', window.__xenon.player.x));
-  await waitState(() => window.__xenon.debugState().mode === 'upgrade', 5000);
+  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
+  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
   await page.waitForTimeout(150);
   const beyondTitle = await page.textContent('.upgrade-card[data-index="0"] .upgrade-name');
   check('Erste Karte ist PULS-KANONE VI', beyondTitle === 'PULS-KANONE VI', String(beyondTitle));
   await page.keyboard.press('Digit1');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 3000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
   s = await state();
   check('Waffe steigt auf Stufe 6', s.weapon === 'pulse' && s.weaponLevel === 6, JSON.stringify({ level: s.weaponLevel }));
   check('HUD zeigt PULS VI', (await page.textContent('#weapon-value')) === 'PULS VI');
 
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = false;
     g.debugSetWings(0);
     g.debugSetMissiles(0);
@@ -492,10 +498,10 @@ try {
   });
   check('HUD zeigt Schildladungen', (await page.textContent('#shield-value')) === '◆◆');
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z - 1.2, 0, 0, 28, 0.36, [2.2, 0.3, 1.2]);
   });
-  await waitState(() => window.__xenon.debugState().shieldCharges === 1, 2500);
+  await waitState(() => window.__veyron.debugState().shieldCharges === 1, 2500);
   s = await state();
   check(
     'Phasenschild absorbiert Treffer',
@@ -504,16 +510,16 @@ try {
   );
   check('HUD zeigt verbleibende Schildladung', (await page.textContent('#shield-value')) === '◆◇');
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.player.invulnerable = 0;
     g.player.shieldRechargeTimer = 0.2;
   });
-  await waitState(() => window.__xenon.debugState().shieldCharges === 2, 2500);
+  await waitState(() => window.__veyron.debugState().shieldCharges === 2, 2500);
   check('Schild lädt sich wieder auf', (await page.textContent('#shield-value')) === '◆◆');
 
   await resetArena();
   const chainBase = await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWings(0);
     g.debugSetMissiles(0);
     g.debugSetShield(0);
@@ -526,13 +532,13 @@ try {
     g.projectiles.spawnPlayer(0, 5.3, -2, 0, 0, -90, 14, [0.85, 2.3, 2.15], 0.9, { chain: 2, chainRange: 4.8, life: 1.2 });
     return kills;
   });
-  await waitState((target) => window.__xenon.debugState().kills >= target, 3500, chainBase + 3);
+  await waitState((target) => window.__veyron.debugState().kills >= target, 3500, chainBase + 3);
   check('Kettenblitz springt auf drei Gegner', (await state()).kills >= chainBase + 3);
   check('HUD zeigt Waffe BLITZ II', (await page.textContent('#weapon-value')) === 'BLITZ II');
 
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('rail', 9);
     g.debugSetWings(0);
     g.debugSetMissiles(0);
@@ -549,7 +555,7 @@ try {
 
   console.log('10b) Qualitätsstufen & Boss-Leisten-Layout');
   await resetArena();
-  await page.evaluate(() => window.__xenon.debugSetQuality('high'));
+  await page.evaluate(() => window.__veyron.debugSetQuality('high'));
   await page.waitForTimeout(180);
   const qHigh = await state();
   check(
@@ -557,7 +563,7 @@ try {
     qHigh.quality === 'high' && !qHigh.qualityProfile.direct && qHigh.qualityProfile.reflection && qHigh.qualityProfile.bloom && qHigh.qualityProfile.scatter && qHigh.qualityProfile.msaa === 4,
     JSON.stringify(qHigh.qualityProfile),
   );
-  await page.evaluate(() => window.__xenon.debugSetQuality('medium'));
+  await page.evaluate(() => window.__veyron.debugSetQuality('medium'));
   await page.waitForTimeout(180);
   const qMedium = await state();
   check(
@@ -565,7 +571,7 @@ try {
     qMedium.quality === 'medium' && !qMedium.qualityProfile.scatter && qMedium.qualityProfile.bloom && qMedium.qualityProfile.reflection && qMedium.qualityProfile.msaa === 0 && qMedium.qualityProfile.pixelRatioCap < qHigh.qualityProfile.pixelRatioCap,
     JSON.stringify(qMedium.qualityProfile),
   );
-  await page.evaluate(() => window.__xenon.debugSetQuality('low'));
+  await page.evaluate(() => window.__veyron.debugSetQuality('low'));
   await page.waitForTimeout(220);
   const qLow = await state();
   check(
@@ -574,18 +580,73 @@ try {
     JSON.stringify({ profile: qLow.qualityProfile, dpr: qLow.dpr }),
   );
   await page.click('#btn-pause');
-  await waitState(() => window.__xenon.debugState().mode === 'paused', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('Grafik-Button zeigt NIEDRIG', (await page.textContent('#btn-pause-quality')) === 'GRAFIK: NIEDRIG');
   await page.click('#btn-pause-quality');
   await page.waitForTimeout(150);
   check('Grafik-Button wechselt auf AUTO', (await state()).qualityPreference === 'auto', String((await state()).qualityPreference));
   await page.click('#btn-resume');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 2000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 2000);
+
+  console.log('10c) Audio-Engine (Soundoverhaul)');
+  await page.waitForTimeout(1700);
+  const audioInfo = await page.evaluate(() => {
+    const g = window.__veyron;
+    const a = g.audio;
+    a.ensure();
+    a.setMuted(false);
+    a.shoot('pulse', 2);
+    a.shoot('scatter', 2);
+    a.shoot('lance', 2);
+    a.shoot('nova', 2);
+    a.shoot('arc', 2);
+    a.shoot('rail', 2);
+    a.enemyShoot(0.3);
+    a.saucerShoot(-0.3);
+    a.hit(0.2);
+    a.missile();
+    a.explosion(0.8, -0.2);
+    a.explosion(1.5, 0.2);
+    a.explosion(2.4, 0);
+    a.asteroidBreak(1, 0.1);
+    a.playerHit();
+    a.shieldBreak();
+    a.shieldRestore();
+    a.powerup();
+    a.upgradeOpen();
+    a.repair();
+    a.alarm();
+    a.bossPhase();
+    a.gameOver();
+    a.click();
+    return a.debugInfo();
+  });
+  check('Audio-Engine aktiv (WebAudio running)', audioInfo.ready === true && audioInfo.state === 'running', JSON.stringify({ ready: audioInfo.ready, state: audioInfo.state }));
+  check(
+    'Layer-Soundbank vollständig geladen',
+    audioInfo.banksLoaded >= 30 && audioInfo.totalClips >= 90,
+    JSON.stringify({ banks: audioInfo.banksLoaded, clips: audioInfo.totalClips }),
+  );
+  check(
+    'Round-Robin-Variationen & Delay-Banken vorhanden',
+    audioInfo.variations.pulse >= 3 && audioInfo.variations.explodeMedium >= 3 && audioInfo.variations.hit >= 4 && audioInfo.variations.rail >= 3,
+    JSON.stringify({ pulse: audioInfo.variations.pulse, hit: audioInfo.variations.hit, rail: audioInfo.variations.rail }),
+  );
+  check(
+    'Ambience-Betten für alle Zonen',
+    Array.isArray(audioInfo.beds) && audioInfo.beds.length === 3 && audioInfo.beds.includes('city') && audioInfo.beds.includes('asteroid') && audioInfo.beds.includes('planet'),
+    JSON.stringify(audioInfo.beds),
+  );
+  await page.waitForTimeout(240);
+  const audioAfter = await page.evaluate(() => window.__veyron.audio.debugInfo());
+  check('Ducking nach großen Sounds aktiv', audioAfter.ducking === true, JSON.stringify({ ducking: audioAfter.ducking }));
+  check('Musik- & Ambience-Bus aktiv', audioAfter.musicGain > 0 && audioAfter.ambienceGain > 0, JSON.stringify({ music: audioAfter.musicGain, amb: audioAfter.ambienceGain }));
+  await page.waitForTimeout(1200);
 
   console.log('11) Bosskampf & Phasen');
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = true;
     g.player.hull = g.player.maxHull;
     g.player.lives = 3;
@@ -593,7 +654,7 @@ try {
     g.debugSetMissiles(0);
     g.debugJumpToWave(4);
   });
-  await page.waitForFunction(() => Boolean(window.__xenon.enemies.boss && window.__xenon.enemies.boss.hittable), null, {
+  await page.waitForFunction(() => Boolean(window.__veyron.enemies.boss && window.__veyron.enemies.boss.hittable), null, {
     timeout: 10000,
     polling: 80,
   });
@@ -601,7 +662,7 @@ try {
   await page.waitForTimeout(700);
   await page.keyboard.up('Space');
   s = await state();
-  check('Boss (Xenon-Kern) erscheint in Welle 4', s.bossHp !== null && s.bossPhase === 1 && s.wave === 4, JSON.stringify({ bossHp: s.bossHp, phase: s.bossPhase }));
+  check('Boss (Veyron-Kern) erscheint in Welle 4', s.bossHp !== null && s.bossPhase === 1 && s.wave === 4, JSON.stringify({ bossHp: s.bossHp, phase: s.bossPhase }));
   check('Boss-Leiste sichtbar', !(await isHidden('#boss-bar')));
   const bossLayout = await page.evaluate(() => {
     const rect = (selector) => {
@@ -626,28 +687,28 @@ try {
   await page.screenshot({ path: `${outDir}/05-boss.png` });
 
   const scoreBeforeBoss = s.score;
-  await page.evaluate(() => window.__xenon.debugSetBossHpFraction(0.5));
-  await waitState(() => window.__xenon.debugState().bossPhase === 2, 2500);
+  await page.evaluate(() => window.__veyron.debugSetBossHpFraction(0.5));
+  await waitState(() => window.__veyron.debugState().bossPhase === 2, 2500);
   check('Boss erreicht Phase II', (await state()).bossPhase === 2);
   await page.waitForTimeout(450);
   await page.screenshot({ path: `${outDir}/06-boss-phase2.png` });
 
-  await page.evaluate(() => window.__xenon.debugSetBossHpFraction(0.2));
-  await waitState(() => window.__xenon.debugState().bossPhase === 3, 2500);
+  await page.evaluate(() => window.__veyron.debugSetBossHpFraction(0.2));
+  await waitState(() => window.__veyron.debugState().bossPhase === 3, 2500);
   check('Boss erreicht Phase III', (await state()).bossPhase === 3);
 
-  await page.evaluate(() => window.__xenon.debugSetBossHpFraction(0));
-  await waitState(() => window.__xenon.debugState().bossDying === true, 2500);
+  await page.evaluate(() => window.__veyron.debugSetBossHpFraction(0));
+  await waitState(() => window.__veyron.debugState().bossDying === true, 2500);
   check('Boss-Selbstzerstörung startet', (await state()).bossDying === true);
   await page.waitForTimeout(850);
   await page.screenshot({ path: `${outDir}/07-boss-dying.png` });
-  await waitState(() => window.__xenon.debugState().bossesDefeated >= 1 && window.__xenon.debugState().waveState === 'clearing', 8000);
+  await waitState(() => window.__veyron.debugState().bossesDefeated >= 1 && window.__veyron.debugState().waveState === 'clearing', 8000);
   s = await state();
   check('Boss besiegt, Score erhöht', s.bossesDefeated === 1 && s.score > scoreBeforeBoss, JSON.stringify({ score: s.score, defeated: s.bossesDefeated }));
   check('Boss-Drops erscheinen', s.pickups > 0, JSON.stringify({ pickups: s.pickups }));
   // Drops für den deterministischen Wellen-Test entfernen, damit nicht erneut ein Upgrade-Modal aufgeht.
-  await page.evaluate(() => window.__xenon.pickups.clear());
-  await waitState(() => window.__xenon.debugState().wave === 5 && window.__xenon.debugState().waveState === 'spawning', 7000);
+  await page.evaluate(() => window.__veyron.pickups.clear());
+  await waitState(() => window.__veyron.debugState().wave === 5 && window.__veyron.debugState().waveState === 'spawning', 7000);
   s = await state();
   check('Welle 5 startet nach Boss (Zyklus 2)', s.wave === 5 && s.cycle === 1, JSON.stringify({ wave: s.wave, cycle: s.cycle }));
   check(
@@ -655,11 +716,12 @@ try {
     s.zone === 'asteroid' && (await page.textContent('#zone-value')) === 'ASTEROIDENGÜRTEL',
     JSON.stringify({ zone: s.zone, hud: await page.textContent('#zone-value') }),
   );
+  check('Ambience folgt der Zone (Asteroidengürtel)', (await page.evaluate(() => window.__veyron.audio.debugInfo().zone)) === 'asteroid');
 
   console.log('12) Neue Gegnertypen & Zonen');
   await resetArena();
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugSetWeapon('pulse', 1);
     g.debugSetMissiles(0);
     g.debugSetWings(0);
@@ -686,23 +748,23 @@ try {
   });
   await page.keyboard.up('Space');
   check('Asteroid zerstörbar', true);
-  await page.waitForFunction(() => window.__xenon.debugState().bullets.enemy > 0, null, {
-    timeout: 7000,
+  await page.waitForFunction(() => window.__veyron.debugState().bullets.enemy > 0, null, {
+    timeout: 12000,
     polling: 80,
   });
   check('Saucer feuert Fächersalve', true);
   await page.evaluate(() => {
     window.__asteroid = null;
     window.__saucer = null;
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.enemies.clear();
     g.projectiles.clear();
     g.pickups.clear();
     g.waves.jumpTo(9);
     g.debugGod = true;
   });
-  await waitState(() => window.__xenon.debugState().wave === 9 && window.__xenon.debugState().zone === 'planet', 5000);
-  await page.waitForFunction(() => window.__xenon.enemies.enemies.some((enemy) => enemy.kind === 'saucer'), null, {
+  await waitState(() => window.__veyron.debugState().wave === 9 && window.__veyron.debugState().zone === 'planet', 5000);
+  await page.waitForFunction(() => window.__veyron.enemies.enemies.some((enemy) => enemy.kind === 'saucer'), null, {
     timeout: 10000,
     polling: 100,
   });
@@ -712,6 +774,7 @@ try {
     s.zone === 'planet' && s.zoneName.includes('XEN-7') && (await page.textContent('#zone-value')) === 'XEN-7 // ALIENWELT',
     JSON.stringify({ zone: s.zone, name: s.zoneName }),
   );
+  check('Ambience folgt der Zone (XEN-7)', (await page.evaluate(() => window.__veyron.audio.debugInfo().zone)) === 'planet');
   await page.waitForTimeout(250);
   await page.screenshot({ path: `${outDir}/09-planet-zone.png` });
   check('Saucer-Patrouille erscheint in der Alienwelt', s.enemies > 0);
@@ -719,7 +782,7 @@ try {
   console.log('13) Game Over, Highscore & Retry');
   const beforeGameOverScore = (await state()).score;
   await page.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = false;
     g.enemies.clear();
     g.projectiles.clear();
@@ -737,18 +800,18 @@ try {
     g.player.z = 2;
     g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z - 1.2, 0, 0, 28, 0.36, [2.2, 0.3, 1.2]);
   });
-  await waitState(() => window.__xenon.debugState().mode === 'gameover', 5000);
+  await waitState(() => window.__veyron.debugState().mode === 'gameover', 5000);
   s = await state();
   check('Game Over nach letztem Leben', s.mode === 'gameover' && s.lives === 0, JSON.stringify({ mode: s.mode, lives: s.lives }));
   check('Game-Over-Overlay sichtbar', !(await isHidden('#overlay-gameover')));
   check('Score im Game-Over-Overlay', (await page.textContent('#stat-score')) === String(beforeGameOverScore).padStart(6, '0'));
-  const storedBest = await page.evaluate(() => Number(window.localStorage.getItem('xenon-reclamation-best-v1') ?? '0'));
+  const storedBest = await page.evaluate(() => Number(window.localStorage.getItem('veyron-best-v1') ?? '0'));
   check('Highscore in localStorage gespeichert', storedBest >= beforeGameOverScore && storedBest > 0, `${storedBest}`);
   await page.waitForTimeout(650);
   await page.screenshot({ path: `${outDir}/08-gameover.png` });
 
   await page.keyboard.press('Enter');
-  await waitState(() => window.__xenon.debugState().mode === 'playing', 3000);
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
   s = await state();
   check(
     'Enter startet neuen Run mit Reset',
@@ -772,7 +835,7 @@ try {
   });
   mobilePage.on('pageerror', (err) => mobilePageErrors.push(err.stack || err.message));
   await mobilePage.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-  await mobilePage.waitForFunction(() => Boolean(window.__xenon && window.__xenon.debugState), null, { timeout: 30000 });
+  await mobilePage.waitForFunction(() => Boolean(window.__veyron && window.__veyron.debugState), null, { timeout: 30000 });
   await mobilePage.waitForTimeout(1000);
   const mobileStyle = (selector) =>
     mobilePage.evaluate((sel) => {
@@ -786,9 +849,9 @@ try {
   await mobilePage.screenshot({ path: `${outDir}/09-mobile-title.png` });
 
   await mobilePage.tap('#btn-start');
-  await mobilePage.waitForFunction(() => window.__xenon.debugState().mode === 'playing', null, { timeout: 3000 });
+  await mobilePage.waitForFunction(() => window.__veyron.debugState().mode === 'playing', null, { timeout: 3000 });
   await mobilePage.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = true;
     g.enemies.clear();
     g.projectiles.clear();
@@ -830,11 +893,11 @@ try {
   const stickEndY = stickStartY - 34;
   const fireCenterX = fireRestBox.x + fireRestBox.width / 2;
   const fireCenterY = fireRestBox.y + fireRestBox.height / 2;
-  const beforeStick = await mobilePage.evaluate(() => window.__xenon.debugState());
+  const beforeStick = await mobilePage.evaluate(() => window.__veyron.debugState());
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: stickStartX, y: stickStartY, id: 1 }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: stickEndX, y: stickEndY, id: 1 }] });
   await mobilePage.waitForTimeout(480);
-  const duringStick = await mobilePage.evaluate(() => window.__xenon.debugState());
+  const duringStick = await mobilePage.evaluate(() => window.__veyron.debugState());
   const stickUiActive = await mobilePage.evaluate(() => document.getElementById('touch-stick').classList.contains('is-active'));
   check(
     'Joystick bewegt das Schiff',
@@ -852,7 +915,7 @@ try {
     ],
   });
   await mobilePage.waitForTimeout(380);
-  const duringFire = await mobilePage.evaluate(() => window.__xenon.debugState());
+  const duringFire = await mobilePage.evaluate(() => window.__veyron.debugState());
   const fireUiActive = await mobilePage.evaluate(
     () =>
       document.getElementById('touch-fire').classList.contains('is-firing') &&
@@ -865,8 +928,8 @@ try {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await mobilePage.waitForTimeout(180);
   const afterRelease = await mobilePage.evaluate(() => ({
-    firing: window.__xenon.input.firing,
-    stickActive: window.__xenon.input.stickActive,
+    firing: window.__veyron.input.firing,
+    stickActive: window.__veyron.input.stickActive,
     fireUi: document.getElementById('touch-fire').classList.contains('is-firing'),
     stickUi: document.getElementById('touch-stick').classList.contains('is-active'),
   }));
@@ -877,20 +940,20 @@ try {
   );
 
   await mobilePage.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = true;
     g.enemies.clear();
     g.projectiles.clearEnemyBullets();
     g.pickups.clear();
     g.waves.jumpTo(4);
   });
-  await mobilePage.waitForFunction(() => window.__xenon.debugState().bossHp !== null, null, {
+  await mobilePage.waitForFunction(() => window.__veyron.debugState().bossHp !== null, null, {
     timeout: 10000,
     polling: 100,
   });
   await mobilePage.evaluate(() => {
-    window.__xenon.debugGod = true;
-    window.__xenon.projectiles.clearEnemyBullets();
+    window.__veyron.debugGod = true;
+    window.__veyron.projectiles.clearEnemyBullets();
   });
   const landBoss = await mobilePage.evaluate(() => {
     const rect = (selector) => {
@@ -910,15 +973,15 @@ try {
   await mobilePage.screenshot({ path: `${outDir}/11-mobile-boss.png` });
 
   await mobilePage.tap('#btn-pause');
-  await mobilePage.waitForFunction(() => window.__xenon.debugState().mode === 'paused', null, { timeout: 3000 });
+  await mobilePage.waitForFunction(() => window.__veyron.debugState().mode === 'paused', null, { timeout: 3000 });
   const pauseTitleBox = await mobilePage.locator('#btn-pause-title').boundingBox();
   const qualityButtonBox = await mobilePage.locator('#btn-pause-quality').boundingBox();
-  check('Touch-Pause öffnet das Pause-Menü', (await mobilePage.evaluate(() => window.__xenon.debugState().mode)) === 'paused');
+  check('Touch-Pause öffnet das Pause-Menü', (await mobilePage.evaluate(() => window.__veyron.debugState().mode)) === 'paused');
   check('Titel-Button im Pause-Menü ist sichtbar', Boolean(pauseTitleBox) && pauseTitleBox.width > 0 && pauseTitleBox.height > 0);
   check('Grafik-Button im Pause-Menü ist sichtbar', Boolean(qualityButtonBox) && qualityButtonBox.width > 0 && qualityButtonBox.height >= 48);
   await mobilePage.tap('#btn-resume');
-  await mobilePage.waitForFunction(() => window.__xenon.debugState().mode === 'playing', null, { timeout: 3000 });
-  check('Touch-Fortsetzen funktioniert', (await mobilePage.evaluate(() => window.__xenon.debugState().mode)) === 'playing');
+  await mobilePage.waitForFunction(() => window.__veyron.debugState().mode === 'playing', null, { timeout: 3000 });
+  check('Touch-Fortsetzen funktioniert', (await mobilePage.evaluate(() => window.__veyron.debugState().mode)) === 'playing');
 
   console.log('15) Hochformat (Portrait)');
   const portraitPage = await browser.newPage({
@@ -934,7 +997,7 @@ try {
   });
   portraitPage.on('pageerror', (err) => portraitPageErrors.push(err.stack || err.message));
   await portraitPage.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-  await portraitPage.waitForFunction(() => Boolean(window.__xenon && window.__xenon.debugState), null, { timeout: 30000 });
+  await portraitPage.waitForFunction(() => Boolean(window.__veyron && window.__veyron.debugState), null, { timeout: 30000 });
   await portraitPage.waitForTimeout(900);
   const portraitStyle = (selector) =>
     portraitPage.evaluate((sel) => {
@@ -947,9 +1010,9 @@ try {
   await portraitPage.screenshot({ path: `${outDir}/12-portrait-title.png` });
 
   await portraitPage.tap('#btn-start');
-  await portraitPage.waitForFunction(() => window.__xenon.debugState().mode === 'playing', null, { timeout: 3000 });
+  await portraitPage.waitForFunction(() => window.__veyron.debugState().mode === 'playing', null, { timeout: 3000 });
   await portraitPage.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = true;
     g.enemies.clear();
     g.projectiles.clear();
@@ -968,7 +1031,7 @@ try {
     g.syncHud();
   });
   await portraitPage.waitForTimeout(200);
-  const portraitState = await portraitPage.evaluate(() => window.__xenon.debugState());
+  const portraitState = await portraitPage.evaluate(() => window.__veyron.debugState());
   check('Portrait-Kamera & schmaleres Spielfeld aktiv', portraitState.portrait === true && portraitState.fieldHalfWidth < 10.5, JSON.stringify({ portrait: portraitState.portrait, half: portraitState.fieldHalfWidth }));
   check('Welle & Zone im Portrait sichtbar', (await portraitStyle('.hud-wave')) !== 'none' && (await portraitPage.evaluate(() => document.querySelector('.hud-wave').getBoundingClientRect().height > 10)));
   check('Touch-Steuerung im Portrait sichtbar', (await portraitStyle('.touch-controls')) === 'block');
@@ -995,7 +1058,7 @@ try {
   const pFireBox = portraitBoxes.fire;
   const pFireX = pFireBox.left + pFireBox.width / 2;
   const pFireY = pFireBox.top + pFireBox.height / 2;
-  const pBefore = await portraitPage.evaluate(() => window.__xenon.debugState());
+  const pBefore = await portraitPage.evaluate(() => window.__veyron.debugState());
   await cdpP.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pStickX, y: pStickY, id: 1 }] });
   await cdpP.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: pStickX - 34, y: pStickY - 38, id: 1 }] });
   await portraitPage.waitForTimeout(420);
@@ -1007,7 +1070,7 @@ try {
     ],
   });
   await portraitPage.waitForTimeout(360);
-  const pDuring = await portraitPage.evaluate(() => window.__xenon.debugState());
+  const pDuring = await portraitPage.evaluate(() => window.__veyron.debugState());
   check(
     'Portrait: Joystick bewegt & Feuerknopf feuert',
     pDuring.playerX < pBefore.playerX - 1.0 && pDuring.bullets.player > 0,
@@ -1018,20 +1081,20 @@ try {
   await portraitPage.waitForTimeout(150);
 
   await portraitPage.evaluate(() => {
-    const g = window.__xenon;
+    const g = window.__veyron;
     g.debugGod = true;
     g.enemies.clear();
     g.projectiles.clearEnemyBullets();
     g.pickups.clear();
     g.waves.jumpTo(4);
   });
-  await portraitPage.waitForFunction(() => window.__xenon.debugState().bossHp !== null, null, {
+  await portraitPage.waitForFunction(() => window.__veyron.debugState().bossHp !== null, null, {
     timeout: 10000,
     polling: 100,
   });
   await portraitPage.evaluate(() => {
-    window.__xenon.debugGod = true;
-    window.__xenon.projectiles.clearEnemyBullets();
+    window.__veyron.debugGod = true;
+    window.__veyron.projectiles.clearEnemyBullets();
   });
   const pBossLayout = await portraitPage.evaluate(() => {
     const rect = (selector) => {

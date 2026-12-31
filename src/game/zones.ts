@@ -1,6 +1,6 @@
 import { BOSS_EVERY, type Rgb } from './constants';
 
-export type ZoneId = 'ion' | 'asteroid' | 'planet';
+export type ZoneId = 'city' | 'asteroid' | 'planet';
 
 export interface ZoneDef {
   id: ZoneId;
@@ -42,15 +42,15 @@ const ALIEN_GREEN: Rgb = [0.18, 1.25, 0.72];
 
 export const ZONES: readonly ZoneDef[] = [
   {
-    id: 'ion',
-    name: 'IONENMEER',
-    short: 'ION',
-    skyColor: 0x050a18,
-    fogColor: 0x0a1430,
-    fogDensity: 0.0105,
+    id: 'city',
+    name: 'XENON-STADT',
+    short: 'STADT',
+    skyColor: 0x050b1c,
+    fogColor: 0x0a1a3c,
+    fogDensity: 0.0085,
     water: { deep: [0.004, 0.021, 0.045], lane: [0.05, 0.3, 0.42], accent: [0.16, 0.03, 0.14] },
-    lights: { hemiSky: 0x78bcff, hemiGround: 0x201030, key: 0xb6e9ff, rim: 0xff66b8, fill: 0x5a7dff },
-    orbitalColor: [0.32, 0.78, 1.0],
+    lights: { hemiSky: 0x9fc8ff, hemiGround: 0x14203c, key: 0xd8ecff, rim: 0xffa04a, fill: 0x4f8dff },
+    orbitalColor: [0.62, 0.82, 1.0],
     deckTints: [
       [0.66, 0.76, 0.94],
       [0.56, 0.64, 0.9],
@@ -75,7 +75,7 @@ export const ZONES: readonly ZoneDef[] = [
     crystalColors: [[0.2, 1.4, 1.45], [0.45, 0.6, 1.7]],
     waveTitles: ['SCHWARMANGRIFF', 'LANZENSPERRE', 'MANTA-SCHWADRON'],
     waveSubtitles: ['Rotte in Anflug', 'Zielerfassung aktiv', 'Breitseite erwartet'],
-    bossTitle: 'XENON-KERN',
+    bossTitle: 'VEYRON-KERN',
     bossSubtitle: 'Der Kern erwacht – halte Abstand',
   },
   {
@@ -115,7 +115,7 @@ export const ZONES: readonly ZoneDef[] = [
     crystalColors: [[0.5, 0.35, 0.28], [0.35, 0.35, 0.45]],
     waveTitles: ['METEORSCHWARM', 'PLÜNDERER-PATROUILLE', 'TRÜMMERFELD'],
     waveSubtitles: ['Gesteinsbrocken im Anflug', 'Lancer zwischen den Felsen', 'Splitter überall – Augen auf'],
-    bossTitle: 'XENON-KERN // BERGBAU-SEKTOR',
+    bossTitle: 'VEYRON-KERN // BERGBAU-SEKTOR',
     bossSubtitle: 'Zwischen den Trümmern erwacht der Kern',
   },
   {
@@ -157,7 +157,7 @@ export const ZONES: readonly ZoneDef[] = [
     ],
     waveTitles: ['SAUCER-PATROUILLE', 'KOLONIE-WACHE', 'XENO-GESCHWADER'],
     waveSubtitles: ['Untertassen über XEN-7', 'Die Kolonie verteidigt sich', 'Leuchtspuren über dem Alaunmeer'],
-    bossTitle: 'XENON-KERN // KOLONIE',
+    bossTitle: 'VEYRON-KERN // KOLONIE',
     bossSubtitle: 'Über dem fremden Planeten beginnt der Endkampf',
   },
 ];

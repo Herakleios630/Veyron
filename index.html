@@ -3,20 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#040713" />
+    <meta name="theme-color" content="#071630" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23040713'/%3E%3Cpath d='M14 12h12l12 16 12-16h12L42 36l20 16H50L32 36 14 52H2l20-16z' fill='%2352f1ff'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27m%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23ffffff%27%2F%3E%3Cstop%20offset%3D%27.5%27%20stop-color%3D%27%23a9bad2%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%235e718e%27%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%27o%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23fff4c4%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23ff7a0c%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2712%27%20fill%3D%27%23071630%27%2F%3E%3Cpath%20d%3D%27M0%2016h64M0%2032h64M0%2048h64M16%200v64M32%200v64M48%200v64%27%20stroke%3D%27%233f7edb%27%20stroke-opacity%3D%27.35%27%20stroke-width%3D%271%27%2F%3E%3Cpath%20d%3D%27M9%2014h9l7%2017%207-17h9L32%2051h-8z%27%20fill%3D%27%2305090f%27%20opacity%3D%27.7%27%20transform%3D%27translate(1.5%202)%27%2F%3E%3Cpath%20d%3D%27M9%2014h9l7%2017%207-17h9L32%2051h-8z%27%20fill%3D%27url(%23m)%27%20stroke%3D%27%230a1424%27%20stroke-width%3D%271.2%27%2F%3E%3Cpath%20d%3D%27M32%2035l5%205-5%206-5-6z%27%20fill%3D%27url(%23o)%27%20stroke%3D%27%233a1800%27%20stroke-width%3D%27.8%27%2F%3E%3C%2Fsvg%3E"
     />
     <meta
       name="description"
-      content="XENON // RECLAMATION – ein vertikaler Shoot-'em-up-Klon im Geist des C64-/PC-Klassikers von 1988, mit PBR, planaren Reflexionen, Bloom, volumetrischem Licht und Color Grading."
+      content="VEYRON – moderne Neuinterpretation des C64-/PC-Klassikers XENON (1988): vertikaler Shoot-'em-up mit blauer Plattenstadt, PBR-Materialien, planaren Reflexionen, Bloom, volumetrischem Licht und Color Grading."
     />
-    <title>XENON // RECLAMATION</title>
+    <title>VEYRON</title>
   </head>
   <body>
     <div id="app">
-      <canvas id="game-canvas" aria-label="Xenon-RECLAMATION-Spielfeld"></canvas>
+      <canvas id="game-canvas" aria-label="Veyron-Spielfeld"></canvas>
 
       <div id="fx-damage" class="fx-damage" aria-hidden="true"></div>
       <div id="fx-pickup" class="fx-pickup" aria-hidden="true"></div>
@@ -32,7 +32,7 @@
           <section class="hud-block hud-wave">
             <span class="eyebrow">SEKTOR</span>
             <strong id="wave-value" class="wave-value">WELLE 01</strong>
-            <span id="zone-value" class="zone-value">IONENMEER</span>
+            <span id="zone-value" class="zone-value">XENON-STADT</span>
             <div class="cycle-pips" aria-hidden="true">
               <i class="pip"></i><i class="pip"></i><i class="pip"></i><i class="pip is-boss"></i>
             </div>
@@ -60,7 +60,7 @@
 
           <div id="boss-bar" class="boss-bar is-hidden">
             <div class="boss-head">
-              <span id="boss-name">XENON-KERN</span>
+              <span id="boss-name">VEYRON-KERN</span>
               <span id="boss-phase">PHASE I</span>
             </div>
             <div class="boss-track">
@@ -111,13 +111,13 @@
 
       <section id="overlay-title" class="overlay overlay-title">
         <div class="title-panel">
-          <p class="title-kicker"><span class="kicker-dot"></span>BITMAP-BROTHERS-HOMMAGE · 1988 → 2088</p>
-          <h1 class="title-logo" data-text="XENON">XENON</h1>
+          <p class="title-kicker"><span class="kicker-dot"></span>XENON-HOMMAGE · 1988 → 2026 · SEKTOR 01: XENON-STADT</p>
+          <h1 class="title-logo" data-text="VEYRON">VEYRON</h1>
           <p class="title-sub">RECLAMATION</p>
           <p class="title-copy">
-            Die Biosphäre ist gefallen. Über dem ionisierten Meer erhebt sich der Xenon-Kern.
-            Steuere deinen Interzeptor durch das Sperrfeuer, sammle Upgrade-Kapseln und wähle zwischen
-            Primärwaffen, Zielraketen, Feuerleitung und Panzerung – dann brenne den Kern aus.
+            Die Xenon-Stadt ist gefallen. Über dem blauen Plattenmeer erhebt sich der Veyron-Kern.
+            Steuere deinen Interceptor durch das Sperrfeuer, sammle Upgrade-Kapseln und wähle zwischen
+            sechs Primärwaffen, Zielraketen, Drohnen und Schildern – dann brenne den Kern aus.
           </p>
 
           <ul class="feature-chips" aria-label="Grafiktechniken">
@@ -176,7 +176,7 @@
           <p class="title-note title-note-desktop">Maus oder Touch: gedrückt halten &amp; ziehen, um zu steuern und zu feuern.</p>
           <p class="title-note title-note-touch">Touch: links Joystick, rechts Feuerknopf (halten) – Upgrade-Karten antippen.</p>
         </div>
-        <p class="title-credit">Inspiriert von <b>XENON</b> (The Bitmap Brothers, 1988) · Eigenständige Neuinterpretation, keine Original-Assets</p>
+        <p class="title-credit">Inspiriert von <b>XENON</b> (The Bitmap Brothers, 1988) · Eigenständige Neuinterpretation als <b>VEYRON</b>, keine Original-Assets</p>
       </section>
 
       <section id="overlay-upgrade" class="overlay overlay-upgrade is-hidden" aria-label="Upgrade wählen">
@@ -210,7 +210,7 @@
         <div class="gameover-panel">
           <p class="title-kicker danger">VERBINDUNG ZUM INTERZEPTOR VERLOREN</p>
           <h2 class="gameover-title">SIGNAL VERLOREN</h2>
-          <p id="gameover-note" class="gameover-note">Der Xenon-Kern übernimmt den Sektor.</p>
+          <p id="gameover-note" class="gameover-note">Der Veyron-Kern übernimmt den Sektor.</p>
 
           <div class="stats-grid">
             <div class="stat stat-main">
@@ -238,7 +238,7 @@
               <strong id="stat-combo">×1.0</strong>
             </div>
             <div class="stat">
-              <span>XENON-KERN</span>
+              <span>VEYRON-KERN</span>
               <strong id="stat-core">AKTIV</strong>
             </div>
           </div>
@@ -252,14 +252,14 @@
 
       <div id="rotate-hint" class="rotate-hint is-hidden" role="dialog" aria-label="Bildschirm drehen">
         <div class="rotate-icon" aria-hidden="true"><span></span></div>
-        <p class="title-kicker">LANDSCAPE ERFORDERLICH</p>
-        <h2>BITTE GERÄT DREHEN</h2>
-        <p class="rotate-copy">XENON // RECLAMATION benötigt für den vollen Spielbereich das Querformat.</p>
+        <p class="title-kicker">HOCH- &amp; QUERFORMAT</p>
+        <h2>PORTRAIT BEREIT</h2>
+        <p class="rotate-copy">Veyron läuft im Hoch- und Querformat – drehe das Gerät für den bevorzugten Blickwinkel.</p>
       </div>
 
       <div id="boot" class="boot">
         <div class="boot-inner">
-          <span class="boot-mark">XENON</span>
+          <span class="boot-mark">VEYRON</span>
           <span class="boot-label">SYSTEM WIRD INITIALISIERT</span>
           <div class="boot-bar"><i></i></div>
         </div>

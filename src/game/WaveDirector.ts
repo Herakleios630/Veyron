@@ -23,7 +23,7 @@ function pad(value: number, length: number): string {
 /**
  * Wellen-Direktor: baut für jede Welle einen zeitgestempelten Spawn-Plan
  * (V-Formationen, Lancer-Paare, Manta-Schwadronen) und alle vier Wellen einen
- * Bosskampf. Jeder Zyklus spielt in einer anderen Zone (Ionenmeer,
+ * Bosskampf. Jeder Zyklus spielt in einer anderen Zone (Xenon-Stadt,
  * Asteroidengürtel, Alienwelt XEN-7) mit eigenen Gegnern und Gefahren.
  * Schwierigkeit skaliert über den Zyklus (HP, Tempo, Score).
  */
@@ -254,7 +254,7 @@ export class WaveDirector {
       return;
     }
 
-    // Ionenmeer: in späteren Zyklen tauchen vereinzelt Trümmer und ein Saucer auf.
+    // Xenon-Stadt: in späteren Zyklen tauchen vereinzelt Trümmer und ein Saucer auf.
     if (cycle >= 1) {
       this.spawnAsteroid(1.4, cycle % 2 === 0 ? -5.8 : 5.8, -1.5, cycle, { scaleMul: 0.95 });
       this.spawnAsteroid(3.6, cycle % 2 === 0 ? 4.6 : -4.6, 0.4, cycle, { scaleMul: 0.78 });

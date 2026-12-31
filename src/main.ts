@@ -6,12 +6,12 @@ import '@fontsource/rajdhani/700.css';
 import './style.css';
 import { Game } from './game/Game';
 
-interface NativeXenonHost {
+interface NativeVeyronHost {
   onGameReady?: () => void;
   isLowRamDevice?: () => boolean;
 }
 
-interface XenonHostBridge {
+interface VeyronHostBridge {
   handleBack: () => 'handled' | 'exit';
   onBackground: () => void;
   onForeground: () => void;
@@ -19,8 +19,8 @@ interface XenonHostBridge {
 
 declare global {
   interface Window {
-    XenonHost?: NativeXenonHost;
-    __xenonHost?: XenonHostBridge;
+    VeyronHost?: NativeVeyronHost;
+    __veyronHost?: VeyronHostBridge;
   }
 }
 
@@ -51,12 +51,12 @@ const canvas = document.getElementById('game-canvas');
 if (!(canvas instanceof HTMLCanvasElement)) {
   showFatal('Das Spielfeld konnte nicht initialisiert werden (Canvas fehlt).');
 } else if (!hasWebGL2()) {
-  showFatal('XENON // RECLAMATION benötigt WebGL 2. Bitte aktiviere Hardwarebeschleunigung bzw. nutze einen aktuellen Browser.');
+  showFatal('VEYRON benötigt WebGL 2. Bitte aktiviere Hardwarebeschleunigung bzw. nutze einen aktuellen Browser.');
 } else {
   try {
     const game = new Game(canvas);
-    (window as unknown as { __xenon: Game }).__xenon = game;
-    window.__xenonHost = {
+    (window as unknown as { __veyron: Game }).__veyron = game;
+    window.__veyronHost = {
       handleBack: () => game.handleHostBack(),
       onBackground: () => game.handleHostBackground(),
       onForeground: () => game.handleHostForeground(),
@@ -64,11 +64,11 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     game.start();
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        window.XenonHost?.onGameReady?.();
+        window.VeyronHost?.onGameReady?.();
       });
     });
   } catch (error) {
-    console.error('[XENON] Initialisierung fehlgeschlagen:', error);
+    console.error('[VEYRON] Initialisierung fehlgeschlagen:', error);
     const detail = error instanceof Error ? error.message : String(error);
     showFatal(`Initialisierung fehlgeschlagen: ${detail}`);
   }

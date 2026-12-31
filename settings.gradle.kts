@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "XenonReclamation"
+rootProject.name = "Veyron"
 include(":app")

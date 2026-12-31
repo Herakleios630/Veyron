@@ -88,7 +88,7 @@ export function detectRendererName(): string {
 }
 
 export function detectInitialQuality(): QualityLevel {
-  const nativeHost = (window as Window & { XenonHost?: { isLowRamDevice?: () => boolean } }).XenonHost;
+  const nativeHost = (window as Window & { VeyronHost?: { isLowRamDevice?: () => boolean } }).VeyronHost;
   try {
     if (nativeHost?.isLowRamDevice?.()) return 'low';
   } catch {

@@ -400,7 +400,7 @@ export class Player {
       );
     }
     this.shotsFired += spec.pattern.length;
-    this.audio.shoot(this.activeLevel);
+    this.audio.shoot(this.activeWeapon, this.activeLevel);
 
     // Mündungsblitz in der Waffenfarbe
     this.tmpB.set(this.x, y, z - 0.2);

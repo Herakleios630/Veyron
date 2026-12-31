@@ -1,4 +1,4 @@
-package de.xenonreclamation.app.web
+package de.veyron.app.web
 
 import android.content.res.AssetManager
 import android.util.Log
@@ -14,7 +14,7 @@ import java.util.Locale
  */
 class LocalAssetServer(
     private val assets: AssetManager,
-    private val tag: String = "XenonReclamation",
+    private val tag: String = "Veyron",
 ) {
 
     fun serve(rawPath: String): WebResourceResponse {

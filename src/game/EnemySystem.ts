@@ -101,10 +101,10 @@ export interface EnemyEvents {
   onBossDefeated: (enemy: Enemy) => void;
 }
 
-const BULLET_ROSE: Rgb = [2.4, 0.55, 0.95];
-const BULLET_AMBER: Rgb = [2.35, 0.82, 0.22];
-const BULLET_PINK: Rgb = [2.25, 0.28, 1.2];
-const BULLET_CRIMSON: Rgb = [2.7, 0.45, 0.42];
+const BULLET_ROSE: Rgb = [2.75, 1.15, 0.3];
+const BULLET_AMBER: Rgb = [2.55, 0.95, 0.2];
+const BULLET_PINK: Rgb = [2.9, 0.62, 0.16];
+const BULLET_CRIMSON: Rgb = [2.85, 0.34, 0.2];
 const BOSS_FAN_COLORS: Rgb[] = [BULLET_PINK, BULLET_ROSE, BULLET_AMBER];
 
 const DEFAULTS: Record<EnemyKind, { hp: number; y: number; radius: number; score: number; vz: number; scale: number }> = {
@@ -521,7 +521,7 @@ export class EnemySystem {
             BULLET_PINK,
           );
         }
-        this.audio.click();
+        this.audio.enemyShoot(e.x / 14);
       }
 
       if (e.stateTimer >= e.hoverTime) {
@@ -662,7 +662,7 @@ export class EnemySystem {
           color,
         );
       }
-      this.audio.click();
+      this.audio.saucerShoot(e.x / 14);
     }
 
     // Zielgerichtete Salven
@@ -785,7 +785,7 @@ export class EnemySystem {
       const oy = e.y + (Math.random() - 0.5) * 3.6;
       const oz = e.z + (Math.random() - 0.5) * 2.8;
       this.effects.bossExplosion(ox, oy, oz, 0.55 + Math.random() * 0.65);
-      this.audio.explosion(0.9 + Math.random() * 0.6);
+      this.audio.explosion(0.9 + Math.random() * 0.6, (Math.random() * 2 - 1) * 0.45);
     }
 
     if (boss.dyingTimer <= 0) {
@@ -820,10 +820,10 @@ export class EnemySystem {
     let palette: Rgb[];
     let ringColor: Rgb = HDR.amber;
     if (e.kind === 'wasp') {
-      palette = [HDR.magenta, HDR.rose, HDR.amber, [3.0, 1.0, 0.3]];
-      ringColor = HDR.magenta;
+      palette = [HDR.gold, HDR.amber, [3.2, 1.85, 0.55], HDR.ice];
+      ringColor = HDR.amber;
     } else if (e.kind === 'lancer') {
-      palette = [HDR.amber, HDR.rose, [3.4, 1.0, 0.28], HDR.ice];
+      palette = [HDR.amber, HDR.gold, [3.4, 1.05, 0.28], HDR.ice, [0.7, 0.75, 0.85]];
     } else if (e.kind === 'saucer') {
       palette = [HDR.amber, HDR.magenta, HDR.rose, HDR.ice, [3.2, 1.2, 0.35]];
       ringColor = HDR.rose;
@@ -831,10 +831,11 @@ export class EnemySystem {
       palette = [HDR.amber, [2.0, 1.25, 0.62], HDR.ice, [2.4, 0.72, 0.28], [0.55, 0.5, 0.58]];
       ringColor = HDR.amber;
     } else {
-      palette = [HDR.amber, HDR.magenta, HDR.gold, HDR.ice];
+      palette = [HDR.amber, HDR.gold, HDR.rose, HDR.ice, [3.3, 0.9, 0.22]];
     }
     this.effects.explosion(e.x, e.y, e.z, { scale, palette, ringColor });
-    this.audio.explosion(scale);
+    if (e.kind === 'asteroid') this.audio.asteroidBreak(scale, e.x / 14);
+    else this.audio.explosion(scale, e.x / 14);
 
     const evt = e;
     e.state = 'dead';

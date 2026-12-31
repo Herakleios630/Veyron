@@ -258,7 +258,7 @@ export class Hud {
       return;
     }
     this.bossBar.classList.remove('is-hidden');
-    this.bossName.textContent = `XENON-KERN // ZYKLUS ${boss.cycle + 1}`;
+    this.bossName.textContent = `VEYRON-KERN // ZYKLUS ${boss.cycle + 1}`;
     this.bossPhase.textContent = boss.phase <= 1 ? 'PHASE I' : boss.phase === 2 ? 'PHASE II' : 'PHASE III';
     this.bossFill.style.width = `${(Math.max(0, Math.min(1, boss.hpFrac)) * 100).toFixed(1)}%`;
   }
@@ -393,8 +393,8 @@ export class Hud {
     el('gameover-note').textContent = stats.newRecord
       ? 'Neuer Sektorrekord! Der Kern wird sich an dich erinnern.'
       : stats.bossDefeated
-        ? 'Der Xenon-Kern ist gefallen. Doch der nächste Zyklus wartet bereits.'
-        : 'Der Xenon-Kern übernimmt den Sektor. Noch nicht vorbei.';
+        ? 'Der Veyron-Kern ist gefallen. Doch der nächste Zyklus wartet bereits.'
+        : 'Der Veyron-Kern übernimmt den Sektor. Noch nicht vorbei.';
   }
 
   updateTitleScore(highscore: number): void {

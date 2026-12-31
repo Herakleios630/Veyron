@@ -1,8 +1,8 @@
 {
-  "name": "xenon-reclamation",
+  "name": "veyron",
   "private": true,
   "version": "1.0.0",
-  "description": "Xenon-inspirierter vertikaler Shoot-'em-up-Klon mit moderner Three.js-Grafikpipeline",
+  "description": "Veyron – moderne Neuinterpretation des Klassikers XENON (1988) als vertikaler Shoot-em-up mit Three.js, PBR, adaptiver Qualität und AAA-Sounddesign",
   "type": "module",
   "scripts": {
     "dev": "vite",
