@@ -37,6 +37,9 @@ export interface SpawnOptions {
   cycle?: number;
   drop?: PickupKind;
   scaleMul?: number;
+  /** Boss-Variante: Mini-Boss (2 Phasen, kleiner) oder Welt-Endboss (3 Phasen). */
+  mini?: boolean;
+  bossName?: string;
 }
 
 interface BossRuntime {
@@ -55,6 +58,9 @@ interface BossRuntime {
   explosionTimer: number;
   explosions: number;
   targetZ: number;
+  maxPhases: number;
+  name: string;
+  mini: boolean;
 }
 
 export interface Enemy {
@@ -91,6 +97,7 @@ export interface Enemy {
   drop: PickupKind | null;
   bulletSpeedMul: number;
   baseScale: number;
+  cycle: number;
   boss: BossRuntime | null;
 }
 
@@ -113,7 +120,7 @@ const DEFAULTS: Record<EnemyKind, { hp: number; y: number; radius: number; score
   manta: { hp: 92, y: 7.0, radius: 1.7, score: 520, vz: 2.2, scale: 1.0 },
   saucer: { hp: 74, y: 6.4, radius: 1.3, score: 390, vz: 10.0, scale: 1.0 },
   asteroid: { hp: 46, y: 5.6, radius: 1.2, score: 95, vz: 1.9, scale: 1.0 },
-  boss: { hp: 1500, y: 7.2, radius: 4.25, score: 12000, vz: 0, scale: 1.08 },
+  boss: { hp: 12000, y: 7.2, radius: 4.25, score: 12000, vz: 0, scale: 1.08 },
 };
 
 const DEATH_SCALE: Record<EnemyKind, number> = {
@@ -142,6 +149,7 @@ export class EnemySystem {
   };
   private activeBoss: Enemy | null = null;
   private nextUid = 1;
+  private readonly bossLight: THREE.PointLight;
 
   constructor(
     scene: THREE.Scene,
@@ -154,6 +162,27 @@ export class EnemySystem {
     this.root.name = 'Enemies';
     scene.add(this.root);
     this.events = events;
+    // Dauerhaftes Boss-Licht (Intensität 0 außerhalb des Bosskampfs) –
+    // verhindert Light-Count-Änderungen und damit Shader-Recompiles beim Spawn.
+    this.bossLight = new THREE.PointLight(0xff6ab4, 0, 34, 2);
+    this.bossLight.position.set(0, 8, -8);
+    scene.add(this.bossLight);
+    this.prewarm();
+  }
+
+  /** Erzeugt alle Gegnermodelle (inkl. Boss) im Voraus, damit im Kampf keine
+   *  Geometrie-/Material-Erzeugung und kein Shader-Upload mehr stattfindet. */
+  private prewarm(): void {
+    const counts: Record<EnemyKind, number> = { wasp: 18, lancer: 5, manta: 4, saucer: 4, asteroid: 10, boss: 1 };
+    for (const kind of Object.keys(counts) as EnemyKind[]) {
+      for (let i = 0; i < counts[kind]; i++) {
+        const group = this.acquire(kind);
+        group.visible = false;
+        // Im Szenengraphen belassen (unsichtbar), damit renderer.compile()
+        // die Shader aller Gegnermaterialien bereits beim Boot vorwärmt.
+        this.pools[kind].push(group);
+      }
+    }
   }
 
   get aliveCount(): number {
@@ -168,11 +197,12 @@ export class EnemySystem {
 
   clear(): void {
     for (const e of this.enemies) {
-      if (e.group.parent === this.root) this.root.remove(e.group);
+      if (e.state !== 'dead') this.release(e);
       e.state = 'dead';
     }
     this.enemies.length = 0;
     this.activeBoss = null;
+    this.bossLight.intensity = 0;
   }
 
   spawn(options: SpawnOptions): Enemy | null {
@@ -185,7 +215,9 @@ export class EnemySystem {
     const scoreMul = options.scoreMul ?? 1;
     const cycle = options.cycle ?? 0;
     const scaleMul = options.scaleMul ?? 1;
-    const baseScale = def.scale * scaleMul;
+    const miniBoss = kind === 'boss' && options.mini === true;
+    const bossScaleMul = miniBoss ? 0.72 : 1;
+    const baseScale = def.scale * scaleMul * (kind === 'boss' ? bossScaleMul : 1);
     const sizeMul = kind === 'asteroid' ? scaleMul : 1;
 
     const x = clamp(options.x, -(this.fieldHalfWidth + 0.9), this.fieldHalfWidth + 0.9);
@@ -208,7 +240,7 @@ export class EnemySystem {
       baseY: y,
       hp: def.hp * hpMul * sizeMul,
       maxHp: def.hp * hpMul * sizeMul,
-      radius: def.radius * sizeMul,
+      radius: def.radius * sizeMul * (kind === 'boss' ? bossScaleMul : 1),
       scoreValue: Math.round(def.score * scoreMul * sizeMul),
       state: 'active',
       hittable: true,
@@ -231,6 +263,7 @@ export class EnemySystem {
       drop: options.drop ?? null,
       bulletSpeedMul: options.bulletSpeedMul ?? 1,
       baseScale,
+      cycle,
       boss: null,
     };
 
@@ -259,7 +292,10 @@ export class EnemySystem {
         dyingTimer: 0,
         explosionTimer: 0,
         explosions: 0,
-        targetZ: -7.2,
+        targetZ: miniBoss ? -10.0 : -7.2,
+        maxPhases: miniBoss ? 2 : 3,
+        name: options.bossName ?? 'VEYRON-KERN',
+        mini: miniBoss,
       };
       enemy.x = 0;
       enemy.z = -46;
@@ -285,9 +321,11 @@ export class EnemySystem {
         return 'killed';
       }
       const ratio = enemy.hp / enemy.maxHp;
-      const phase = ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
-      if (phase > boss.phase) {
-        boss.phase = phase;
+      const phase = boss.maxPhases <= 2 ? (ratio > 0.5 ? 1 : 2) : ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
+      // Nie mehr als eine Phase pro Treffer überspringen (sonst gingen Phasen-Ansagen/Timer verloren)
+      const nextPhase = Math.min(phase, boss.phase + 1);
+      if (nextPhase > boss.phase) {
+        boss.phase = nextPhase;
         this.triggerBossPhase(enemy, boss);
       }
       return 'hit';
@@ -630,6 +668,7 @@ export class EnemySystem {
     const pulse = 1 + 0.045 * Math.sin(t * 5.5) + boss.phase * 0.012;
     refs.eye.scale.set(pulse, 0.68 * pulse, 0.56 * pulse);
     refs.light.intensity = 48 + 16 * Math.sin(t * 5.0) + boss.phase * 14;
+    refs.light.position.set(e.x, e.y + 0.9, e.z + 2.6);
     this.lib.bossCore.emissiveIntensity = 1.9 + 0.6 * Math.sin(t * 4.2) + boss.phase * 0.18;
 
     this.updateBossAttacks(e, boss, dt, player);
@@ -643,10 +682,11 @@ export class EnemySystem {
     // Fächer
     boss.fanTimer -= dt;
     if (boss.fanTimer <= 0) {
-      boss.fanTimer = phase === 1 ? 1.6 : phase === 2 ? 1.5 : 1.38;
-      const count = phase === 1 ? 5 : phase === 2 ? 7 : 9;
-      const stepAngle = phase === 1 ? 0.165 : phase === 2 ? 0.15 : 0.14;
-      const speed = (phase === 3 ? 21 : 19.5) * speedMul;
+      boss.fanTimer = (phase === 1 ? 1.6 : phase === 2 ? 1.5 : 1.42) * (boss.mini ? 1.22 : 1);
+      const baseCount = phase === 1 ? 5 : 7;
+      const count = boss.mini ? Math.max(3, baseCount - 2) : baseCount;
+      const stepAngle = phase === 1 ? 0.165 : 0.15;
+      const speed = (phase === 3 ? 21 : 19.5) * speedMul * (boss.mini ? 0.88 : 1);
       const color = BOSS_FAN_COLORS[boss.fanIndex % BOSS_FAN_COLORS.length];
       boss.fanIndex++;
       for (let i = 0; i < count; i++) {
@@ -662,16 +702,17 @@ export class EnemySystem {
           color,
         );
       }
-      this.audio.saucerShoot(e.x / 14);
+      this.audio.bossShoot(e.x / 14);
     }
 
     // Zielgerichtete Salven
     boss.aimedTimer -= dt;
     if (boss.aimedTimer <= 0) {
-      boss.aimedTimer = phase === 1 ? 2.05 : phase === 2 ? 1.35 : 1.2;
-      const count = phase === 3 ? 5 : 3;
+      boss.aimedTimer = (phase === 1 ? 2.05 : phase === 2 ? 1.35 : 1.35) * (boss.mini ? 1.2 : 1);
+      const baseAimed = phase === 3 ? 4 : 3;
+      const count = boss.mini ? Math.max(2, baseAimed - 1) : baseAimed;
       const stepAngle = phase === 1 ? 0.11 : 0.075;
-      const speed = 24 * speedMul;
+      const speed = 24 * speedMul * (boss.mini ? 0.88 : 1);
       for (let i = 0; i < count; i++) {
         const angle = playerAngle + (i - (count - 1) / 2) * stepAngle;
         this.projectiles.spawnEnemy(
@@ -686,6 +727,7 @@ export class EnemySystem {
           1.0,
         );
       }
+      this.audio.bossShoot(e.x / 14);
     }
 
     // Spiralen (ab Phase 2)
@@ -694,10 +736,10 @@ export class EnemySystem {
       let guard = 0;
       while (boss.spiralTimer <= 0 && guard < 6) {
         guard++;
-        boss.spiralTimer += phase === 3 ? 0.108 : 0.122;
-        boss.spiralAngle += 0.29;
+        boss.spiralTimer += (phase === 3 ? 0.16 : 0.15) * (boss.mini ? 1.3 : 1);
+        boss.spiralAngle += boss.mini ? 0.24 : 0.29;
         const arms = phase === 3 ? 2 : 1;
-        const speed = (phase === 3 ? 15.2 : 13.8) * speedMul;
+        const speed = (phase === 3 ? 15.2 : 13.8) * speedMul * (boss.mini ? 0.86 : 1);
         for (let arm = 0; arm < arms; arm++) {
           const angle = boss.spiralAngle + arm * Math.PI;
           const color = arm === 0 ? BULLET_PINK : BULLET_AMBER;
@@ -712,6 +754,7 @@ export class EnemySystem {
             color,
           );
         }
+        this.audio.bossShoot(e.x / 14);
       }
     }
 
@@ -723,7 +766,8 @@ export class EnemySystem {
         let wasps = 0;
         for (const other of this.enemies) if (other.kind === 'wasp' && other.state === 'active') wasps++;
         if (wasps <= 2) {
-          for (const side of [-1, 1]) {
+          const sides = boss.mini ? [Math.random() < 0.5 ? -1 : 1] : [-1, 1];
+          for (const side of sides) {
             this.spawn({
               kind: 'wasp',
               x: clamp(e.x + side * Math.min(5.0, this.fieldHalfWidth * 0.5), -this.fieldHalfWidth - 0.2, this.fieldHalfWidth + 0.2),
@@ -731,8 +775,10 @@ export class EnemySystem {
               z: e.z + 0.8,
               amplitude: 0.7,
               freq: 2.4,
-              hpMul: 0.85,
+              hpMul: 0.85 * (1 + e.cycle * 0.28),
+              bulletSpeedMul: e.bulletSpeedMul,
               scoreMul: 0.8,
+              cycle: e.cycle,
             });
           }
         }
@@ -756,7 +802,7 @@ export class EnemySystem {
 
   private startBossDying(e: Enemy, boss: BossRuntime): void {
     boss.dying = true;
-    boss.dyingTimer = 2.75;
+    boss.dyingTimer = boss.mini ? 2.0 : 2.75;
     boss.explosionTimer = 0.04;
     boss.explosions = 0;
     e.state = 'dying';
@@ -857,7 +903,7 @@ export class EnemySystem {
     else if (kind === 'saucer') group = createSaucerModel(this.lib);
     else if (kind === 'asteroid') group = createAsteroidModel(this.lib);
     else {
-      const boss = createBossModel(this.lib);
+      const boss = createBossModel(this.lib, this.bossLight);
       group = boss.group;
       group.userData.refs = boss.refs;
     }
@@ -867,8 +913,12 @@ export class EnemySystem {
 
   private release(e: Enemy): void {
     e.group.visible = false;
-    if (e.group.parent === this.root) this.root.remove(e.group);
+    if (e.group.parent !== this.root && e.group.parent) e.group.parent.remove(e.group);
+    if (!e.group.parent) this.root.add(e.group);
     this.pools[e.kind].push(e.group);
-    if (e.kind === 'boss' && this.activeBoss === e) this.activeBoss = null;
+    if (e.kind === 'boss') {
+      this.bossLight.intensity = 0;
+      if (this.activeBoss === e) this.activeBoss = null;
+    }
   }
 }

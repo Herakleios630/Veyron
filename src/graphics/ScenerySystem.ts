@@ -521,8 +521,8 @@ export class ScenerySystem {
   setZone(zone: ZoneDef): void {
     if (this.zone.id === zone.id) return;
     this.zone = zone;
-    this.planetGroup.visible = zone.id === 'planet';
-    this.moonGroup.visible = zone.id === 'asteroid';
+    this.planetGroup.visible = zone.backdrop === 'planet';
+    this.moonGroup.visible = zone.backdrop === 'moon';
     for (let i = 0; i < this.searchlights.length; i++) {
       const material = this.searchlights[i].mesh.material as THREE.ShaderMaterial;
       material.uniforms.uColor.value.copy(hdrColor(zone.searchlightColors[i % zone.searchlightColors.length]));
@@ -905,7 +905,7 @@ export class ScenerySystem {
   }
 
   private buildChunk(chunk: SceneryChunk, seed: number): void {
-    if (this.zone.id === 'city') {
+    if (this.zone.sceneryFamily === 'city') {
       this.buildCityChunk(chunk, seed);
       return;
     }
@@ -1077,7 +1077,7 @@ export class ScenerySystem {
     }
 
     // --- Zonenspezifische Kulisse: Felsbrocken / Alien-Kristalle --------------
-    if (zone.id === 'asteroid') {
+    if (zone.sceneryFamily === 'asteroid') {
       const rockTotal = 9 + Math.floor(rng() * 4);
       for (let i = 0; i < rockTotal && rockCount < ROCK_CAP; i++) {
         const side = rng() < 0.5 ? -1 : 1;
@@ -1093,7 +1093,7 @@ export class ScenerySystem {
         setTint(chunk.rockMesh, rockCount, zone.rockTints[Math.floor(rng() * zone.rockTints.length)], 0.72 + rng() * 0.38);
         rockCount++;
       }
-    } else if (zone.id === 'planet') {
+    } else if (zone.sceneryFamily === 'planet') {
       const crystalTotal = 9 + Math.floor(rng() * 4);
       for (let i = 0; i < crystalTotal && crystalCount < CRYSTAL_CAP; i++) {
         const side = rng() < 0.5 ? -1 : 1;

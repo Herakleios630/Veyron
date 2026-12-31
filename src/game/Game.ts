@@ -13,11 +13,26 @@ import { AudioSystem } from './AudioSystem';
 import { Effects } from './Effects';
 import { ProjectileSystem } from './ProjectileSystem';
 import { PickupSystem, type Pickup, type PickupKind } from './PickupSystem';
-import { Player } from './Player';
+import { Player, type PlayerControl } from './Player';
 import { EnemySystem, type Enemy, type EnemyKind } from './EnemySystem';
 import { WaveDirector } from './WaveDirector';
 import { MissileSystem } from './MissileSystem';
-import { rollUpgradeChoices, type UpgradeChoice, type WeaponId } from './weapons';
+import {
+  EMP_LEVELS,
+  FLAK_LEVELS,
+  MAX_ARMOR_LEVEL,
+  MAX_OVERDRIVE_LEVEL,
+  MAX_SECONDARY_LEVELS,
+  MAX_WEAPON_LEVEL,
+  OVERDRIVE_DAMAGE_STEP,
+  OVERDRIVE_RATE_FACTOR,
+  SECONDARY_IDS,
+  WEAPON_IDS,
+  rollUpgradeChoices,
+  type SecondaryId,
+  type UpgradeChoice,
+  type WeaponId,
+} from './weapons';
 import {
   QUALITY_PREFERENCES,
   QUALITY_PROFILES,
@@ -27,7 +42,13 @@ import {
   type QualityPreference,
   type QualityProfile,
 } from './quality';
-import { ZONES, type ZoneDef } from './zones';
+import {
+  LEVELS_PER_WORLD,
+  TOTAL_LEVELS,
+  clampStage,
+  getWorld,
+  type WorldDef,
+} from './campaign';
 import { RenderPipeline, type VolumetricSource } from '../graphics/RenderPipeline';
 import { createPBRTextureLibrary } from '../graphics/textures';
 import { MaterialLibrary } from '../graphics/materials';
@@ -41,7 +62,29 @@ import { Hud, type GameOverStats } from '../ui/Hud';
 const STORAGE_BEST = 'veyron-best-v1';
 const STORAGE_MUTE = 'veyron-muted-v1';
 const STORAGE_QUALITY = 'veyron-quality-v1';
+const STORAGE_PROGRESS = 'veyron-progress-v1';
+const STORAGE_LOADOUT = 'veyron-loadout-v1';
+const STORAGE_BUILD = 'veyron-build-v1';
 const COMBO_WINDOW = 2.9;
+const FLAK_PALETTE = [HDR.gold, HDR.amber, [3.2, 1.85, 0.55], HDR.ice] as [number, number, number][];
+
+interface SavedBuild {
+  weaponLevels: Partial<Record<WeaponId, number>>;
+  secondaryLevels: Partial<Record<SecondaryId, number>>;
+  overdriveLevel: number;
+  armorLevel: number;
+}
+
+interface FlakShell {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  t: number;
+  travel: number;
+  damage: number;
+  radius: number;
+}
 
 export class Game {
   state: GameMode = 'title';
@@ -92,12 +135,24 @@ export class Game {
   private scroll = 0;
   private visualTime = 0;
   private camX = 0;
+  private readonly attractControl: PlayerControl = { moveX: 0, moveZ: 0, pointerTarget: { x: 0, z: 0 }, fire: true, focus: false };
+  private readonly runControl: PlayerControl = { moveX: 0, moveZ: 0, pointerTarget: null, fire: false, focus: false };
+  private readonly pointerTargetScratch = { x: 0, z: 0 };
   private camHeight: number = CAMERA.height;
   private camDistance: number = CAMERA.distance;
   private camLookZ: number = CAMERA.lookZ;
   private portrait = false;
   private fieldHalfWidth: number = WORLD.halfWidth;
-  private zone: ZoneDef = ZONES[0];
+  private zone: WorldDef = getWorld(0);
+  private progressWorld = 0;
+  private progressLevel = 1;
+  private loadoutPrimaries: WeaponId[] = ['pulse', 'scatter', 'lance'];
+  private loadoutSecondaries: SecondaryId[] = ['missile', 'drone', 'shield'];
+  private savedBuild: SavedBuild | null = null;
+  private flakTimer = 0.6;
+  private empTimer = 2.4;
+  private readonly flakShells: FlakShell[] = [];
+  private endingTimer = 0;
   private hemiLight!: THREE.HemisphereLight;
   private keyLight!: THREE.DirectionalLight;
   private rimLight!: THREE.DirectionalLight;
@@ -144,8 +199,8 @@ export class Game {
     this.qualityLevel = this.qualityPreference === 'auto' ? this.autoBaseQuality : this.qualityPreference;
     this.qualityProfile = QUALITY_PROFILES[this.qualityLevel];
 
-    this.scene.background = new THREE.Color(ZONES[0].skyColor);
-    this.scene.fog = new THREE.FogExp2(ZONES[0].fogColor, ZONES[0].fogDensity);
+    this.scene.background = new THREE.Color(getWorld(0).skyColor);
+    this.scene.fog = new THREE.FogExp2(getWorld(0).fogColor, getWorld(0).fogDensity);
 
     this.pipeline = new RenderPipeline(canvas, this.scene, this.camera);
     this.pipeline.setQuality(this.qualityProfile);
@@ -186,17 +241,17 @@ export class Game {
     });
 
     this.waves = new WaveDirector(this.enemies, {
-      onWaveStart: (wave, zone) => {
-        this.applyZone(zone);
-        this.hud.setWave(wave, this.waves.variant, zone.name);
-      },
+      onStageStart: (world, levelIndex) => this.handleStageStart(world, levelIndex),
       onAnnounce: (kicker, title, subtitle, variant) => {
         if (variant === 'danger') this.audio.alarm();
         this.hud.announce(kicker, title, subtitle, variant, 2.45);
       },
+      onStageCleared: (world, levelIndex, kind) => this.handleStageCleared(world, levelIndex, kind),
+      onCampaignComplete: () => this.handleCampaignComplete(),
     });
 
     this.player = new Player(this.scene, this.lib, this.projectiles, this.effects, this.audio, this.missiles);
+    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
 
     this.hud = new Hud({
       onStart: () => this.startRun(),
@@ -208,13 +263,22 @@ export class Game {
       onToggleMute: () => this.toggleMute(),
       onCycleQuality: () => this.cycleQuality(),
       onChooseUpgrade: (index) => this.chooseUpgrade(index),
+      onSelectPrimary: (slot) => this.selectPrimarySlot(slot),
+      onApplyLoadout: (primaries, secondaries) => this.applyLoadout(primaries, secondaries),
+      onSelectWorldLevel: (worldIndex, levelIndex) => this.selectWorldLevel(worldIndex, levelIndex),
     });
     this.hud.setMuted(this.audio.muted);
     this.hud.updateTitleScore(this.highscore);
-    this.hud.setWave(1, 0, ZONES[0].name);
-    this.applyZone(ZONES[0]);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setStage(getWorld(this.progressWorld), this.progressLevel);
+    this.updateDockUi();
+    this.applyWorld(getWorld(0));
     this.applyQuality(this.qualityLevel);
     this.resize();
+    // Shader aller (auch unsichtbarer, gepoolter) Materialien einmalig
+    // vorkompilieren – verhindert Ruckler beim ersten Boss/Gegnertyp.
+    this.scene.updateMatrixWorld(true);
+    this.pipeline.renderer.compile(this.scene, this.camera);
   }
 
   // -------------------------------------------------------------------------
@@ -249,8 +313,74 @@ export class Game {
       if (storedQuality && QUALITY_PREFERENCES.includes(storedQuality)) {
         this.qualityPreference = storedQuality;
       }
+      const storedProgress = window.localStorage.getItem(STORAGE_PROGRESS);
+      if (storedProgress) {
+        const parsedProgress = JSON.parse(storedProgress) as { world?: number; level?: number };
+        const stage = clampStage(Number(parsedProgress.world ?? 0), Number(parsedProgress.level ?? 1));
+        this.progressWorld = stage.world;
+        this.progressLevel = stage.level;
+      }
+      const storedLoadout = window.localStorage.getItem(STORAGE_LOADOUT);
+      if (storedLoadout) {
+        const parsedLoadout = JSON.parse(storedLoadout) as { primaries?: string[]; secondaries?: string[] };
+        const primaries = (parsedLoadout.primaries ?? []).filter((id): id is WeaponId => WEAPON_IDS.includes(id as WeaponId));
+        const secondaries = (parsedLoadout.secondaries ?? []).filter((id): id is SecondaryId => SECONDARY_IDS.includes(id as SecondaryId));
+        if (primaries.length === 3 && new Set(primaries).size === 3) this.loadoutPrimaries = primaries;
+        if (secondaries.length === 3 && new Set(secondaries).size === 3) this.loadoutSecondaries = secondaries;
+      }
+      const storedBuild = window.localStorage.getItem(STORAGE_BUILD);
+      if (storedBuild) {
+        const parsedBuild = JSON.parse(storedBuild) as Partial<SavedBuild>;
+        const weaponLevels: Partial<Record<WeaponId, number>> = {};
+        for (const id of WEAPON_IDS) {
+          const value = Number(parsedBuild.weaponLevels?.[id]);
+          if (Number.isFinite(value) && value > 0) weaponLevels[id] = clamp(Math.round(value), 1, MAX_WEAPON_LEVEL);
+        }
+        const secondaryLevels: Partial<Record<SecondaryId, number>> = {};
+        for (const id of SECONDARY_IDS) {
+          const value = Number(parsedBuild.secondaryLevels?.[id]);
+          if (Number.isFinite(value) && value > 0) secondaryLevels[id] = clamp(Math.round(value), 1, MAX_SECONDARY_LEVELS[id]);
+        }
+        this.savedBuild = {
+          weaponLevels,
+          secondaryLevels,
+          overdriveLevel: clamp(Math.round(Number(parsedBuild.overdriveLevel) || 0), 0, MAX_OVERDRIVE_LEVEL),
+          armorLevel: clamp(Math.round(Number(parsedBuild.armorLevel) || 0), 0, MAX_ARMOR_LEVEL),
+        };
+      }
     } catch {
       this.highscore = 0;
+    }
+  }
+
+  private saveProgress(): void {
+    try {
+      window.localStorage.setItem(STORAGE_PROGRESS, JSON.stringify({ world: this.progressWorld, level: this.progressLevel }));
+    } catch {
+      // Storage kann blockiert sein.
+    }
+  }
+
+  private saveLoadout(): void {
+    try {
+      window.localStorage.setItem(
+        STORAGE_LOADOUT,
+        JSON.stringify({ primaries: this.loadoutPrimaries, secondaries: this.loadoutSecondaries }),
+      );
+    } catch {
+      // ignorieren
+    }
+  }
+
+  private saveBuild(): void {
+    try {
+      if (!this.savedBuild) {
+        window.localStorage.removeItem(STORAGE_BUILD);
+        return;
+      }
+      window.localStorage.setItem(STORAGE_BUILD, JSON.stringify(this.savedBuild));
+    } catch {
+      // ignorieren
     }
   }
 
@@ -294,34 +424,35 @@ export class Game {
     this.pipeline.setSize(width, height);
   }
 
-  private applyZone(zone: ZoneDef): void {
-    this.zone = zone;
-    this.audio.setZone(zone.id);
+  private applyWorld(world: WorldDef): void {
+    this.zone = world;
+    this.audio.setZone(world.audioZone);
     const background = this.scene.background as THREE.Color;
-    background.setHex(zone.skyColor);
+    background.setHex(world.skyColor);
     const fog = this.scene.fog as THREE.FogExp2;
-    fog.color.setHex(zone.fogColor);
-    fog.density = zone.fogDensity;
-    this.pipeline.renderer.setClearColor(zone.fogColor, 1);
+    fog.color.setHex(world.fogColor);
+    fog.density = world.fogDensity;
+    this.pipeline.renderer.setClearColor(world.fogColor, 1);
     this.water.setTheme({
-      deep: zone.water.deep,
-      lane: zone.water.lane,
-      accent: zone.water.accent,
-      fogColor: zone.fogColor,
-      fogDensity: zone.fogDensity,
+      deep: world.water.deep,
+      lane: world.water.lane,
+      accent: world.water.accent,
+      fogColor: world.fogColor,
+      fogDensity: world.fogDensity,
     });
-    this.water.setFarEdge(zone.id === 'asteroid' ? -22 : zone.id === 'planet' ? -20 : null);
-    const isCity = zone.id === 'city';
+    this.water.setFarEdge(world.sceneryFamily === 'asteroid' ? -22 : world.sceneryFamily === 'planet' ? -20 : null);
+    const isCity = world.sceneryFamily === 'city';
     this.water.mesh.visible = !isCity;
     this.citySurface.mesh.visible = isCity;
-    this.citySurface.setTheme({ fogColor: zone.fogColor, fogDensity: zone.fogDensity });
-    this.hemiLight.color.setHex(zone.lights.hemiSky);
-    this.hemiLight.groundColor.setHex(zone.lights.hemiGround);
-    this.keyLight.color.setHex(zone.lights.key);
-    this.rimLight.color.setHex(zone.lights.rim);
-    this.fillLight.color.setHex(zone.lights.fill);
-    this.scatterSources[0].color.setRGB(zone.orbitalColor[0], zone.orbitalColor[1], zone.orbitalColor[2]);
-    this.scenery.setZone(zone);
+    this.citySurface.setTheme({ fogColor: world.fogColor, fogDensity: world.fogDensity });
+    this.citySurface.setColors(world.city);
+    this.hemiLight.color.setHex(world.lights.hemiSky);
+    this.hemiLight.groundColor.setHex(world.lights.hemiGround);
+    this.keyLight.color.setHex(world.lights.key);
+    this.rimLight.color.setHex(world.lights.rim);
+    this.fillLight.color.setHex(world.lights.fill);
+    this.scatterSources[0].color.setRGB(world.orbitalColor[0], world.orbitalColor[1], world.orbitalColor[2]);
+    this.scenery.setZone(world);
     this.scenery.setEffectsQuality(this.qualityProfile.chunkBeams, this.qualityProfile.searchlights);
   }
 
@@ -333,13 +464,13 @@ export class Game {
     this.adaptiveTimer = 0;
     this.lowFpsStreak = 0;
     this.highFpsStreak = 0;
-    this.pipeline.setQuality(profile);
-    this.pipeline.setRenderScale(1);
+    this.pipeline.applyQuality(profile, 1);
     this.scenery.setEffectsQuality(profile.chunkBeams, profile.searchlights);
     this.motes.mesh.visible = profile.motes;
     this.effects.density = profile.particleScale;
     this.water.setReflectionAmount(profile.reflection ? 1 : 0);
     this.citySurface.setReflectionAmount(profile.reflection ? 1 : 0);
+    this.citySurface.setDetail(level === 'low' ? 0 : 1);
     document.documentElement.dataset.quality = level;
     this.hud.setQuality(qualityPreferenceLabel(this.qualityPreference, level));
   }
@@ -486,14 +617,18 @@ export class Game {
 
   private enterTitle(): void {
     this.state = 'title';
+    this.endingTimer = 0;
     this.effects.clear();
     this.projectiles.clear();
     this.missiles.clear();
     this.pickups.clear();
     this.enemies.clear();
+    this.flakShells.length = 0;
     this.upgradeChoices = [];
+    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
     this.player.reset();
-    this.player.setWeapon('pulse', 2);
+    this.player.switchPrimary(0);
+    this.player.setWeapon(this.player.primarySlots[0], 2);
     this.player.invulnerable = 0;
     this.player.setVisible(true);
     this.respawnTimer = 0;
@@ -503,16 +638,21 @@ export class Game {
     this.comboTimer = 0;
     this.damageFlash = 0;
     this.camX = 0;
+    this.hud.closeSelectOverlays();
     this.hud.clearAnnounce();
     this.hud.setBoss(null);
     this.hud.setMode('title');
     this.hud.updateTitleScore(this.highscore);
-    this.hud.setWave(1, 0, ZONES[0].name);
-    this.applyZone(ZONES[0]);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setStage(getWorld(this.progressWorld), this.progressLevel);
+    this.updateDockUi();
+    this.applyWorld(getWorld(this.progressWorld));
     this.audio.update('title', false);
   }
 
-  startRun(): void {
+  /** Startet einen frischen Run auf dem gewählten bzw. gespeicherten Level. */
+  startRun(worldIndex: number = this.progressWorld, levelIndex: number = this.progressLevel): void {
+    const stage = clampStage(worldIndex, levelIndex);
     this.audio.ensure();
     this.audio.click();
     this.saveBest();
@@ -522,10 +662,12 @@ export class Game {
     this.missiles.clear();
     this.pickups.clear();
     this.enemies.clear();
+    this.flakShells.length = 0;
     this.upgradeChoices = [];
     this.input.clearHeld();
 
     this.state = 'playing';
+    this.endingTimer = 0;
     this.score = 0;
     this.previousBest = this.highscore;
     this.kills = 0;
@@ -539,17 +681,162 @@ export class Game {
     this.pendingGameOver = 0;
     this.slowmoTimer = 0;
     this.damageFlash = 0;
+    this.flakTimer = 0.5;
+    this.empTimer = 2.2;
+    this.progressWorld = stage.world;
+    this.progressLevel = stage.level;
 
+    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
     this.player.reset();
+    this.applyWorldBaseline(stage.world);
     this.player.setVisible(true);
-    this.scenery.reseed((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
-
     this.hud.clearAnnounce();
     this.hud.setBoss(null);
     this.hud.setMode('playing');
     this.hud.setMuted(this.audio.muted);
-    this.waves.begin();
+    this.waves.begin(stage.world, stage.level);
+    this.scenery.reseed((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+    this.updateDockUi();
     this.syncHud();
+  }
+
+  /** Wendet gespeicherten Build bzw. das faire Mindest-Loadout der gewählten Welt an. */
+  private applyWorldBaseline(worldIndex: number): void {
+    const saved = this.savedBuild;
+    const weaponLevels: Partial<Record<WeaponId, number>> = {};
+    const secondaryLevels: Partial<Record<SecondaryId, number>> = {};
+    const basePrimary = Math.min(MAX_WEAPON_LEVEL, 1 + worldIndex);
+    const baseSecondary = 1 + Math.floor(worldIndex / 2);
+    for (const id of this.player.primarySlots) {
+      weaponLevels[id] = Math.max(basePrimary, saved?.weaponLevels[id] ?? 1);
+    }
+    for (const id of this.player.secondarySlots) {
+      const max = MAX_SECONDARY_LEVELS[id];
+      secondaryLevels[id] = Math.min(max, Math.max(baseSecondary, saved?.secondaryLevels[id] ?? 1));
+    }
+    const overdriveLevel = Math.max(
+      saved?.overdriveLevel ?? 0,
+      Math.min(MAX_OVERDRIVE_LEVEL, Math.floor((worldIndex + 1) / 2)),
+    );
+    const armorLevel = Math.max(saved?.armorLevel ?? 0, Math.min(MAX_ARMOR_LEVEL, Math.floor(worldIndex / 3)));
+    this.player.applyProgression({ weaponLevels, secondaryLevels, overdriveLevel, armorLevel });
+    this.savedBuild = {
+      weaponLevels: { ...this.player.weaponLevels } as Partial<Record<WeaponId, number>>,
+      secondaryLevels: { ...this.player.secondaryLevels } as Partial<Record<SecondaryId, number>>,
+      overdriveLevel: this.player.overdriveLevel,
+      armorLevel: this.player.armorLevel,
+    };
+    this.saveBuild();
+  }
+
+  private handleStageStart(world: WorldDef, levelIndex: number): void {
+    this.applyWorld(world);
+    this.progressWorld = world.index;
+    this.progressLevel = levelIndex;
+    this.saveProgress();
+    this.flakShells.length = 0;
+    this.flakTimer = 0.5;
+    this.empTimer = 2.2;
+    if (levelIndex > 1 && this.player.alive) this.player.heal(8);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setStage(world, levelIndex);
+    this.updateDockUi();
+    this.syncHud();
+  }
+
+  private handleStageCleared(world: WorldDef, levelIndex: number, kind: 'normal' | 'miniboss' | 'boss'): void {
+    const bonus = 150 + world.index * 45 + (kind !== 'normal' ? 300 : 0);
+    this.score += bonus;
+    if (this.score > this.highscore) this.highscore = this.score;
+    this.saveBest();
+    this.hud.announce(
+      'LEVEL GESCHAFFT',
+      `+${bonus} BONUS`,
+      `${world.name} · Level ${levelIndex.toString().padStart(2, '0')}`,
+      'gold',
+      1.35,
+    );
+    this.audio.powerup();
+  }
+
+  private handleCampaignComplete(): void {
+    this.endingTimer = 4.4;
+    this.beginSlowmo(3.4, 0.32);
+    // Nach dem Sieg beginnt ein frischer Kampagnenzyklus auf Welt 1, Level 1.
+    this.progressWorld = 0;
+    this.progressLevel = 1;
+    this.savedBuild = null;
+    this.saveProgress();
+    this.saveBuild();
+    this.hud.announce(
+      'KAMPAGNE GESCHAFFT',
+      'OMEGA PRIME ZERSTÖRT',
+      'Alle 10 Welten gesichert – Veyron triumphiert',
+      'gold',
+      4.0,
+    );
+    this.audio.powerup();
+    this.audio.bossPhase();
+  }
+
+  private selectPrimarySlot(slot: number): void {
+    if (this.state !== 'playing') return;
+    if (this.player.switchPrimary(slot)) {
+      this.audio.click();
+      this.updateDockUi();
+      this.syncHud();
+    }
+  }
+
+  private cyclePrimarySlot(direction: number): void {
+    if (this.state !== 'playing') return;
+    this.player.cyclePrimary(direction);
+    this.audio.click();
+    this.updateDockUi();
+    this.syncHud();
+  }
+
+  private applyLoadout(primaries: WeaponId[], secondaries: SecondaryId[]): void {
+    const uniqueP = [...new Set(primaries.filter((id) => WEAPON_IDS.includes(id)))];
+    const uniqueS = [...new Set(secondaries.filter((id) => SECONDARY_IDS.includes(id)))];
+    if (uniqueP.length !== 3 || uniqueS.length !== 3) return;
+    this.loadoutPrimaries = uniqueP;
+    this.loadoutSecondaries = uniqueS;
+    this.saveLoadout();
+    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
+    if (this.state === 'title') {
+      this.player.reset();
+      this.player.setWeapon(this.player.primarySlots[0], 2);
+      this.player.invulnerable = 0;
+      this.player.setVisible(true);
+    }
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.updateDockUi();
+    this.audio.ensure();
+    this.audio.click();
+  }
+
+  private selectWorldLevel(worldIndex: number, levelIndex: number): void {
+    const stage = clampStage(worldIndex, levelIndex);
+    this.progressWorld = stage.world;
+    this.progressLevel = stage.level;
+    this.saveProgress();
+    const world = getWorld(stage.world);
+    this.applyWorld(world);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setStage(world, stage.level);
+    this.audio.ensure();
+    this.audio.click();
+  }
+
+  private updateDockUi(): void {
+    this.hud.setDock(
+      this.player.primarySlots,
+      this.player.weaponLevels,
+      this.player.activeSlot,
+      this.player.secondarySlots,
+      this.player.secondaryLevels,
+    );
   }
 
   private pause(): void {
@@ -588,6 +875,11 @@ export class Game {
         break;
       case 'playing':
         if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape')) this.pause();
+        else if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) this.selectPrimarySlot(0);
+        else if (this.input.wasPressed('Digit2') || this.input.wasPressed('Numpad2')) this.selectPrimarySlot(1);
+        else if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) this.selectPrimarySlot(2);
+        else if (this.input.wasPressed('KeyQ')) this.cyclePrimarySlot(-1);
+        else if (this.input.wasPressed('KeyE')) this.cyclePrimarySlot(1);
         break;
       case 'paused':
         if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape') || this.input.confirm) this.resume();
@@ -639,13 +931,12 @@ export class Game {
     const scrollDelta = speed * dt;
     this.scroll += scrollDelta;
     this.scenery.update(dt, this.visualTime, scrollDelta);
-    this.motes.update(this.visualTime, this.scroll);
+    if (this.motes.mesh.visible) this.motes.update(this.visualTime, this.scroll);
 
-    const target = {
-      x: clamp(this.fieldHalfWidth * 0.53 + Math.sin(this.visualTime * 0.42) * 1.9, -this.fieldHalfWidth + 1.4, this.fieldHalfWidth - 1.4),
-      z: 2.2 + Math.cos(this.visualTime * 0.36) * 1.25,
-    };
-    this.player.update(dt, this.visualTime, { moveX: 0, moveZ: 0, pointerTarget: target, fire: true, focus: false });
+    const attractTarget = this.attractControl.pointerTarget as { x: number; z: number };
+    attractTarget.x = clamp(this.fieldHalfWidth * 0.53 + Math.sin(this.visualTime * 0.42) * 1.9, -this.fieldHalfWidth + 1.4, this.fieldHalfWidth - 1.4);
+    attractTarget.z = 2.2 + Math.cos(this.visualTime * 0.36) * 1.25;
+    this.player.update(dt, this.visualTime, this.attractControl);
     this.projectiles.update(dt, this.visualTime);
     this.effects.update(dt);
     this.damageFlash = 0;
@@ -655,7 +946,7 @@ export class Game {
     const scrollDelta = speed * dt;
     this.scroll += scrollDelta;
     this.scenery.update(dt, this.visualTime, scrollDelta);
-    this.motes.update(this.visualTime, this.scroll);
+    if (this.motes.mesh.visible) this.motes.update(this.visualTime, this.scroll);
     this.effects.update(dt);
     this.projectiles.update(dt, this.visualTime);
     this.damageFlash = Math.max(0, this.damageFlash - dt * 2.5);
@@ -669,19 +960,20 @@ export class Game {
     this.scroll += scrollDelta;
 
     this.scenery.update(dt, this.visualTime, scrollDelta);
-    this.motes.update(this.visualTime, this.scroll);
+    if (this.motes.mesh.visible) this.motes.update(this.visualTime, this.scroll);
 
     const canControl = this.player.alive && this.respawnTimer <= 0 && this.pendingGameOver <= 0;
     const pointerTarget = canControl ? this.getPointerTarget() : null;
     const stick = this.input.stickActive;
-    const control = {
-      moveX: canControl && !pointerTarget ? this.input.moveX + (stick ? this.input.stickX : 0) : 0,
-      moveZ: canControl && !pointerTarget ? this.input.moveZ + (stick ? this.input.stickY : 0) : 0,
-      pointerTarget,
-      fire: canControl && this.input.firing,
-      focus: this.input.focusing,
-    };
+    const control = this.runControl;
+    control.moveX = canControl && !pointerTarget ? this.input.moveX + (stick ? this.input.stickX : 0) : 0;
+    control.moveZ = canControl && !pointerTarget ? this.input.moveZ + (stick ? this.input.stickY : 0) : 0;
+    control.pointerTarget = pointerTarget;
+    control.fire = canControl && this.input.firing;
+    control.focus = this.input.focusing;
     this.player.update(dt, this.visualTime, control);
+    this.audio.setEngine(this.player.velX, this.player.velZ, control.focus, canControl);
+    this.audio.setVitals(this.player.hull / Math.max(1, this.player.maxHull));
 
     this.pickups.update(
       dt,
@@ -691,6 +983,7 @@ export class Game {
       this.player.alive ? this.player.z : 1e9,
     );
     this.enemies.update(dt, this.visualTime, scrollDelta, this.player);
+    if (this.player.alive) this.updateSecondaries(dt);
     this.missiles.update(dt, this.visualTime, this.enemies.enemies, this.effects);
     this.projectiles.update(dt, this.visualTime);
     this.handleMissileHits();
@@ -734,7 +1027,144 @@ export class Game {
       }
     }
 
+    if (this.endingTimer > 0) {
+      this.endingTimer -= rawDt;
+      if (this.endingTimer <= 0 && this.waves.state === 'cleared') {
+        this.enterTitle();
+        return;
+      }
+    }
+
     this.syncHud();
+  }
+
+  /** FLAK-Geschütz und EMP-Impuls (automatische Sekundärwaffen). */
+  private updateSecondaries(dt: number): void {
+    const player = this.player;
+
+    // --- Flak: zielt auf den nächsten Gegner, Granaten detonieren mit AoE ----
+    const flakLevel = player.flakLevel;
+    if (flakLevel > 0) {
+      this.flakTimer -= dt;
+      if (this.flakTimer <= 0) {
+        let target: Enemy | null = null;
+        let best = Infinity;
+        const list = this.enemies.enemies;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (e.state !== 'active' || !e.hittable) continue;
+          const dx = e.x - player.x;
+          const dz = e.z - player.z;
+          const d = dx * dx + dz * dz;
+          if (d < best) {
+            best = d;
+            target = e;
+          }
+        }
+        if (target && best <= 900) {
+          const spec = FLAK_LEVELS[Math.min(flakLevel, FLAK_LEVELS.length) - 1];
+          this.flakTimer = spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, player.overdriveLevel * 0.5);
+          const dmg = spec.damage * (1 + player.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
+          for (let i = 0; i < spec.count; i++) {
+            const tx = clamp(target.x + (Math.random() - 0.5) * 1.8, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
+            const tz = clamp(target.z + (Math.random() - 0.5) * 1.8, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
+            const sx = player.x + (i - (spec.count - 1) / 2) * 0.42;
+            const sz = player.z - 1.3;
+            const dx = tx - sx;
+            const dz = tz - sz;
+            const travel = Math.max(0.08, Math.hypot(dx, dz) / 96);
+            if (this.flakShells.length >= 36) this.flakShells.shift();
+            this.flakShells.push({
+              x: sx,
+              z: sz,
+              vx: dx / travel,
+              vz: dz / travel,
+              t: travel,
+              travel,
+              damage: dmg,
+              radius: spec.radius,
+            });
+          }
+          this.audio.flak();
+        } else {
+          this.flakTimer = 0.2;
+        }
+      }
+    }
+    for (let i = this.flakShells.length - 1; i >= 0; i--) {
+      const shell = this.flakShells[i];
+      shell.t -= dt;
+      shell.x += shell.vx * dt;
+      shell.z += shell.vz * dt;
+      if (Math.random() < 0.7) {
+        this.effects.engineTrail(shell.x, 5.35, shell.z, [1.7, 2.1, 2.8], 0.6, 0.18);
+      }
+      if (shell.t <= 0) {
+        const list = this.enemies.enemies;
+        let nearest: Enemy | null = null;
+        let nearestDist = Infinity;
+        for (let k = list.length - 1; k >= 0; k--) {
+          const e = list[k];
+          if (e.state !== 'active' || !e.hittable) continue;
+          const dx = e.x - shell.x;
+          const dz = e.z - shell.z;
+          const rr = shell.radius + e.radius;
+          const d2 = dx * dx + dz * dz;
+          if (d2 <= rr * rr && d2 < nearestDist) {
+            nearestDist = d2;
+            nearest = e;
+          }
+        }
+        for (let k = list.length - 1; k >= 0; k--) {
+          const e = list[k];
+          if (e.state !== 'active' || !e.hittable) continue;
+          const dx = e.x - shell.x;
+          const dz = e.z - shell.z;
+          const rr = shell.radius + e.radius;
+          if (dx * dx + dz * dz <= rr * rr) {
+            this.enemies.hitEnemy(e, e === nearest ? shell.damage : shell.damage * 0.5, e.x, e.y, e.z);
+          }
+        }
+        this.effects.explosion(shell.x, 5.4, shell.z, {
+          scale: 0.5,
+          palette: FLAK_PALETTE,
+          ringColor: HDR.amber,
+          flashIntensity: 22,
+          kick: 0.04,
+        });
+        this.audio.explosion(0.5, shell.x / 14);
+        this.flakShells.splice(i, 1);
+      }
+    }
+
+    // --- EMP: Impulswelle löscht Projektile & beschädigt nahe Gegner --------
+    const empLevel = player.empLevel;
+    if (empLevel > 0) {
+      this.empTimer -= dt;
+      if (this.empTimer <= 0) {
+        const spec = EMP_LEVELS[Math.min(empLevel, EMP_LEVELS.length) - 1];
+        this.empTimer = spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, player.overdriveLevel * 0.5);
+        const cx = player.x;
+        const cz = player.z;
+        const dmg = spec.damage * (1 + player.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
+        const list = this.enemies.enemies;
+        for (let k = list.length - 1; k >= 0; k--) {
+          const e = list[k];
+          if (e.state !== 'active' || !e.hittable) continue;
+          const dx = e.x - cx;
+          const dz = e.z - cz;
+          const rr = spec.radius + e.radius;
+          if (dx * dx + dz * dz <= rr * rr) {
+            this.enemies.hitEnemy(e, dmg, e.x, e.y, e.z);
+          }
+        }
+        this.projectiles.clearEnemyBulletsInRadius(cx, cz, spec.radius);
+        this.effects.shockwaves.spawn(cx, 0.15, cz, 1.4, spec.radius * 2.6, 0.55, HDR.cyan, 1.6);
+        this.effects.hitSpark(cx, 5.2, cz, HDR.cyan, 1.6);
+        this.effects.kick(0.25);
+        this.audio.empPulse();
+      }
+    }
   }
 
   private updateCamera(dt: number): void {
@@ -784,8 +1214,8 @@ export class Game {
     const pulse = lowHull ? 0.06 + 0.045 * Math.sin(this.visualTime * 5.2) : 0;
     const damage = clamp(this.damageFlash * 0.85 + pulse, 0, 1);
 
-    this.water.update(this.visualTime, this.scroll);
-    this.citySurface.update(this.visualTime, this.scroll);
+    if (this.water.mesh.visible) this.water.update(this.visualTime, this.scroll);
+    if (this.citySurface.mesh.visible) this.citySurface.update(this.visualTime, this.scroll);
     this.pipeline.render(
       this.scene,
       this.camera,
@@ -804,10 +1234,9 @@ export class Game {
     this.raycaster.setFromCamera(this.tmpNdc, this.camera);
     const hit = this.raycaster.ray.intersectPlane(this.pointerPlane, this.tmpHit);
     if (!hit) return null;
-    return {
-      x: clamp(hit.x, -this.fieldHalfWidth, this.fieldHalfWidth),
-      z: clamp(hit.z, WORLD.playerMinZ, WORLD.playerMaxZ),
-    };
+    this.pointerTargetScratch.x = clamp(hit.x, -this.fieldHalfWidth, this.fieldHalfWidth);
+    this.pointerTargetScratch.z = clamp(hit.z, WORLD.playerMinZ, WORLD.playerMaxZ);
+    return this.pointerTargetScratch;
   }
 
   private comboMultiplier(combo = this.combo): number {
@@ -828,15 +1257,15 @@ export class Game {
     this.popupWorld(`+${points}`, enemy.x, enemy.y + 0.8, enemy.z, 'score', false);
     this.hud.setCombo(this.combo, mult, 1, true);
 
-    if (enemy.drop) {
-      this.pickups.spawn(enemy.drop, enemy.x, clamp(enemy.y - 0.4, 4.8, 7.0), enemy.z);
-    } else if (enemy.kind !== 'wasp') {
-      if (this.player.hull < this.player.maxHull * 0.55 && Math.random() < 0.22) {
-        this.pickups.spawn('repair', enemy.x, clamp(enemy.y - 0.4, 4.8, 7.0), enemy.z);
-      } else if (Math.random() < 0.05) {
-        this.pickups.spawn('upgrade', enemy.x, clamp(enemy.y - 0.4, 4.8, 7.0), enemy.z);
-      }
+    // Pickups sind in der Kampagne bewusst selten: feste Drops nur von Bossen,
+    // ansonsten ~0,07 % Upgrade- und ~0,3 % Reparaturchance pro Abschuss.
+    let drop: PickupKind | null = enemy.drop;
+    if (!drop) {
+      const roll = Math.random();
+      if (roll < 0.0007) drop = 'upgrade';
+      else if (roll < 0.0037) drop = 'repair';
     }
+    if (drop) this.pickups.spawn(drop, enemy.x, clamp(enemy.y - 0.4, 4.8, 7.0), enemy.z);
   }
 
   private addPickupScore(points: number, pickup: Pickup, variant: 'power' | 'repair', label: string): void {
@@ -1011,9 +1440,13 @@ export class Game {
       const rr = e.radius + player.radius + 0.1;
       if (dx * dx + dz * dz <= rr * rr) {
         const isBoss = e.kind === 'boss';
+        const shieldBefore = player.shieldCharges;
+        const invulnerableBefore = player.invulnerable;
         const destroyed = this.damagePlayer(isBoss ? 42 : 24);
         if (!destroyed && !isBoss && e.state === 'active') {
-          this.enemies.hitEnemy(e, 9999, e.x, e.y, e.z + 1.2);
+          const absorbedByShield = shieldBefore > 0 && invulnerableBefore <= 0;
+          // Schildabsorb: Gegner nimmt nur begrenzten Schaden (kein kostenloser Instant-Kill)
+          this.enemies.hitEnemy(e, absorbedByShield ? 32 : 9999, e.x, e.y, e.z + 1.2);
         }
         break;
       }
@@ -1084,17 +1517,11 @@ export class Game {
 
   private applyUpgrade(choice: UpgradeChoice): void {
     switch (choice.kind) {
-      case 'weapon':
-        if (choice.weapon) this.player.setWeapon(choice.weapon, choice.level);
+      case 'primary':
+        if (choice.primaryId) this.player.setWeaponLevel(choice.primaryId, choice.level);
         break;
-      case 'missile':
-        this.player.setMissileLevel(choice.level);
-        break;
-      case 'wing':
-        this.player.setWingLevel(choice.level);
-        break;
-      case 'shield':
-        this.player.setShieldLevel(choice.level);
+      case 'secondary':
+        if (choice.secondaryId) this.player.setSecondaryLevel(choice.secondaryId, choice.level);
         break;
       case 'overdrive':
         this.player.setOverdriveLevel(choice.level);
@@ -1103,13 +1530,21 @@ export class Game {
         this.player.applyArmorUpgrade();
         break;
       case 'repair':
-        this.player.heal(50);
+        this.player.heal(30);
         break;
       case 'bonus':
-        this.score += 750;
+        this.score += 500;
         if (this.score > this.highscore) this.highscore = this.score;
         break;
     }
+    this.savedBuild = {
+      weaponLevels: { ...this.player.weaponLevels } as Partial<Record<WeaponId, number>>,
+      secondaryLevels: { ...this.player.secondaryLevels } as Partial<Record<SecondaryId, number>>,
+      overdriveLevel: this.player.overdriveLevel,
+      armorLevel: this.player.armorLevel,
+    };
+    this.saveBuild();
+    this.updateDockUi();
   }
 
   private damagePlayer(amount: number): boolean {
@@ -1121,11 +1556,12 @@ export class Game {
     this.comboTimer = 0;
     this.damageFlash = 1;
     this.hud.flashDamage();
+    if (result === 'hit' && this.player.hull / Math.max(1, this.player.maxHull) <= 0.3) this.audio.hullCritical();
 
     if (result === 'destroyed') {
       const { x, y, z } = this.player;
       this.effects.playerExplosion(x, y, z);
-      this.audio.explosion(2.2);
+      this.audio.playerDeath();
       this.effects.kick(1.5);
       this.projectiles.clearEnemyBullets();
 
@@ -1141,17 +1577,19 @@ export class Game {
     return false;
   }
 
-  private handleBossPhase(_enemy: Enemy, phase: number): void {
-    const title = phase === 2 ? 'ZORN DES KERNELS' : 'LETZTE RESONANZ';
-    const sub = phase === 2 ? 'Der Kern beschleunigt seine Angriffe' : 'Alle Waffen entfesselt – weiche den Spiralen aus';
+  private handleBossPhase(enemy: Enemy, phase: number): void {
+    const title = phase === 2 ? 'ZORN ERWACHT' : 'LETZTE RESONANZ';
+    const sub = phase === 2 ? 'Der Boss beschleunigt seine Angriffe' : 'Alle Waffen entfesselt – weiche den Spiralen aus';
     this.hud.announce(`PHASE ${phase === 2 ? 'II' : 'III'}`, title, sub, 'danger', 1.85);
+    void enemy;
   }
 
-  private handleBossDying(_enemy: Enemy): void {
+  private handleBossDying(enemy: Enemy): void {
+    const name = enemy.boss?.name ?? 'Der Boss';
     this.effects.kick(0.9);
     this.audio.explosion(2.0);
     this.beginSlowmo(0.95, 0.34);
-    this.hud.announce('KERNINSTABILITÄT', 'SELBSTZERSTÖRUNG', 'Der Veyron-Kern kollabiert', 'danger', 2.0);
+    this.hud.announce('STRUKTURKOLLAPS', 'SELBSTZERSTÖRUNG', `${name} kollabiert`, 'danger', 2.0);
   }
 
   private handleBossDefeated(enemy: Enemy): void {
@@ -1170,18 +1608,20 @@ export class Game {
     this.popupWorld(`+${points}`, enemy.x, enemy.y + 1.5, enemy.z, 'power', true);
     this.hud.setCombo(this.combo, mult, 1, true);
 
-    const drops: PickupKind[] = ['upgrade', 'repair', 'upgrade', 'repair'];
+    const bossName = enemy.boss?.name ?? 'VEYRON-KERN';
+    const mini = enemy.boss?.mini === true;
+    const drops: PickupKind[] = ['upgrade', 'repair'];
     drops.forEach((kind, index) => {
       this.pickups.spawn(
         kind,
-        clamp(enemy.x + (index - 1.5) * 2.5, -this.fieldHalfWidth + 0.8, this.fieldHalfWidth - 0.8),
-        5.7 + (index % 2) * 0.7,
-        enemy.z + 2.4 + Math.abs(index - 1.5) * 0.7,
+        clamp(this.player.x + (index === 0 ? -1.4 : 1.4), -this.fieldHalfWidth + 0.8, this.fieldHalfWidth - 0.8),
+        5.7 + (index % 2) * 0.5,
+        0.9 + index * 0.7,
       );
     });
 
     this.waves.notifyBossDefeated();
-    this.hud.announce('SEKTOR GESICHERT', 'KERN ZERSTÖRT', `+${points} PUNKTE`, 'gold', 2.8);
+    this.hud.announce(mini ? 'ZWISCHENBOSS BESIEGT' : 'WELT GESICHERT', bossName, `+${points} PUNKTE`, 'gold', 2.8);
     this.audio.powerup();
     this.beginSlowmo(0.55, 0.45);
   }
@@ -1232,7 +1672,7 @@ export class Game {
 
   private syncHud(): void {
     this.hud.setScore(this.score, this.highscore);
-    this.hud.setWave(this.waves.wave, this.waves.variant, this.zone.name);
+    this.hud.setStage(this.zone, this.waves.levelIndex);
     this.hud.setHull(this.player.hull, this.player.maxHull);
     this.hud.setShield(this.player.shieldCharges, this.player.shieldLevel);
     this.hud.setLives(this.player.lives);
@@ -1248,6 +1688,7 @@ export class Game {
         hpFrac: boss.hp / boss.maxHp,
         phase: boss.boss.phase,
         cycle: this.waves.cycle,
+        name: boss.boss.name,
       });
     } else {
       this.hud.setBoss(null);
@@ -1287,21 +1728,35 @@ export class Game {
       wave: this.waves.wave,
       waveState: this.waves.state,
       cycle: this.waves.cycle,
+      world: this.waves.worldIndex,
+      levelIndex: this.waves.levelIndex,
+      levelKind: this.waves.levelKind,
+      stageDuration: this.waves.stageDuration,
+      stageTime: Number(this.waves.elapsed.toFixed(2)),
+      totalLevels: TOTAL_LEVELS,
       zone: this.zone.id,
       zoneName: this.zone.name,
       hull: this.player.hull,
       hullMax: this.player.maxHull,
       lives: this.player.lives,
       weapon: this.player.activeWeapon,
+      activeSlot: this.player.activeSlot,
+      primarySlots: [...this.player.primarySlots],
       weaponLevel: this.player.activeLevel,
       weaponLevels: { ...this.player.weaponLevels },
+      secondarySlots: [...this.player.secondarySlots],
+      secondaryLevels: { ...this.player.secondaryLevels },
       missiles: this.player.missileLevel,
       wings: this.player.wingLevel,
+      flak: this.player.flakLevel,
+      nano: this.player.nanoLevel,
+      emp: this.player.empLevel,
       shieldLevel: this.player.shieldLevel,
       shieldCharges: this.player.shieldCharges,
       overdrive: this.player.overdriveLevel,
       armor: this.player.armorLevel,
       missileShots: this.missiles.missiles.length,
+      flakShells: this.flakShells.length,
       alive: this.player.alive,
       invulnerable: Number(this.player.invulnerable.toFixed(2)),
       playerX: Number(this.player.x.toFixed(2)),
@@ -1310,6 +1765,8 @@ export class Game {
       bossHp: boss ? Math.round(boss.hp) : null,
       bossPhase: boss?.boss?.phase ?? null,
       bossDying: boss?.boss?.dying ?? false,
+      bossName: boss?.boss?.name ?? null,
+      bossMini: boss?.boss?.mini ?? false,
       bullets: this.projectiles.debugCounts,
       kills: this.kills,
       combo: this.combo,
@@ -1337,12 +1794,70 @@ export class Game {
     };
   }
 
+  /** Debug: globales Level 1..100 anspringen. */
   debugJumpToWave(wave: number): void {
-    if (this.state !== 'playing') this.startRun();
+    const absolute = Math.max(1, Math.min(TOTAL_LEVELS, Math.floor(wave)));
+    this.debugJumpToStage(Math.floor((absolute - 1) / LEVELS_PER_WORLD), ((absolute - 1) % LEVELS_PER_WORLD) + 1);
+  }
+
+  /** Debug/Smoke: Welt (0..9) und Level (1..10) anspringen. */
+  debugJumpToStage(worldIndex: number, levelIndex: number): void {
+    const stage = clampStage(worldIndex, levelIndex);
+    if (this.state !== 'playing') {
+      this.startRun(stage.world, stage.level);
+      return;
+    }
     this.enemies.clear();
     this.projectiles.clear();
     this.pickups.clear();
-    this.waves.jumpTo(wave);
+    this.flakShells.length = 0;
+    this.flakTimer = 0.5;
+    this.empTimer = 2.2;
+    this.waves.jumpTo(stage.world, stage.level);
+  }
+
+  debugStartRun(worldIndex: number, levelIndex: number): void {
+    this.startRun(worldIndex, levelIndex);
+  }
+
+  debugSkipToBoss(): void {
+    this.waves.debugSkipToBoss();
+  }
+
+  debugFinishStage(): void {
+    this.waves.debugFinishStage();
+  }
+
+  debugSelectPrimary(slot: number): void {
+    this.selectPrimarySlot(slot);
+  }
+
+  debugSetLoadout(primaries: WeaponId[], secondaries: SecondaryId[]): void {
+    this.applyLoadout(primaries, secondaries);
+  }
+
+  debugSetSecondary(id: SecondaryId, level: number): void {
+    this.player.setSecondaryLevel(id, level);
+    this.updateDockUi();
+    this.syncHud();
+  }
+
+  debugSetFlak(level: number): void {
+    this.player.setFlakLevel(level);
+    this.updateDockUi();
+    this.syncHud();
+  }
+
+  debugSetNano(level: number): void {
+    this.player.setNanoLevel(level);
+    this.updateDockUi();
+    this.syncHud();
+  }
+
+  debugSetEmp(level: number): void {
+    this.player.setEmpLevel(level);
+    this.updateDockUi();
+    this.syncHud();
   }
 
   debugSpawnEnemy(kind: Exclude<EnemyKind, 'boss'>, x = 0, z?: number): void {
@@ -1359,21 +1874,25 @@ export class Game {
 
   debugSetWeapon(weapon: WeaponId, level: number): void {
     this.player.setWeapon(weapon, level);
+    this.updateDockUi();
     this.syncHud();
   }
 
   debugSetMissiles(level: number): void {
     this.player.setMissileLevel(level);
+    this.updateDockUi();
     this.syncHud();
   }
 
   debugSetWings(level: number): void {
     this.player.setWingLevel(level);
+    this.updateDockUi();
     this.syncHud();
   }
 
   debugSetShield(level: number): void {
     this.player.setShieldLevel(level);
+    this.updateDockUi();
     this.syncHud();
   }
 

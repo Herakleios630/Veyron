@@ -238,6 +238,25 @@ export class ProjectileSystem {
     this.enemyCount = 0;
   }
 
+  /** Entfernt alle feindlichen Projektile innerhalb eines Radius (EMP-Impuls). */
+  clearEnemyBulletsInRadius(x: number, z: number, radius: number): number {
+    const r2 = radius * radius;
+    let w = 0;
+    let cleared = 0;
+    for (let i = 0; i < this.enemyBullets.length; i++) {
+      const b = this.enemyBullets[i];
+      const dx = b.x - x;
+      const dz = b.z - z;
+      if (dx * dx + dz * dz <= r2) {
+        cleared++;
+        continue;
+      }
+      this.enemyBullets[w++] = b;
+    }
+    this.enemyBullets.length = w;
+    return cleared;
+  }
+
   clear(): void {
     this.playerBullets.length = 0;
     this.enemyBullets.length = 0;

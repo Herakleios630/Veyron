@@ -1,14 +1,26 @@
-import { BOSS_EVERY, WORLD } from './constants';
+import { WORLD } from './constants';
 import type { EnemySystem, SpawnOptions } from './EnemySystem';
-import type { PickupKind } from './PickupSystem';
-import { zoneForCycle, type ZoneDef } from './zones';
+import {
+  LEVELS_PER_WORLD,
+  TOTAL_WORLDS,
+  clampStage,
+  getWorld,
+  levelNumber,
+  stageKind,
+  type StageKind,
+  type WorldDef,
+} from './campaign';
 
 export type AnnounceVariant = 'normal' | 'danger' | 'gold';
 
 export interface WaveEvents {
-  onWaveStart: (wave: number, zone: ZoneDef) => void;
+  /** Wird zu Beginn jedes Levels aufgerufen (Welt, Level 1..10). */
+  onStageStart: (world: WorldDef, levelIndex: number) => void;
   onAnnounce: (kicker: string, title: string, subtitle: string, variant: AnnounceVariant) => void;
-  onBossSpawn?: () => void;
+  /** Level geschafft (vor dem automatischen Weiterschalten). */
+  onStageCleared?: (world: WorldDef, levelIndex: number, kind: StageKind) => void;
+  /** Alle 100 Level abgeschlossen. */
+  onCampaignComplete?: () => void;
 }
 
 interface ScheduledSpawn {
@@ -16,58 +28,111 @@ interface ScheduledSpawn {
   run: () => void;
 }
 
-function pad(value: number, length: number): string {
-  return Math.max(0, value).toString().padStart(length, '0');
+function pad(v: number): string {
+  return v.toString().padStart(2, '0');
 }
 
 /**
- * Wellen-Direktor: baut für jede Welle einen zeitgestempelten Spawn-Plan
- * (V-Formationen, Lancer-Paare, Manta-Schwadronen) und alle vier Wellen einen
- * Bosskampf. Jeder Zyklus spielt in einer anderen Zone (Xenon-Stadt,
- * Asteroidengürtel, Alienwelt XEN-7) mit eigenen Gegnern und Gefahren.
- * Schwierigkeit skaliert über den Zyklus (HP, Tempo, Score).
+ * Kampagnen-Direktor: 10 Welten × 10 Level (100 Level).
+ *  - Level 1–4 & 6–9: lange reguläre Level (60–80 s) mit mehreren Angriffswellen
+ *  - Level 5: Zwischenboss (2 Phasen)
+ *  - Level 10: Welt-Endboss (3 Phasen)
+ * Nach Level 10 geht es automatisch in der nächsten Welt weiter; nach Level 100
+ * ist die Kampagne abgeschlossen.
  */
 export class WaveDirector {
-  wave = 1;
-  state: 'idle' | 'spawning' | 'clearing' | 'boss' = 'idle';
+  worldIndex = 0;
+  levelIndex = 1;
+  state: 'idle' | 'spawning' | 'boss' | 'clearing' | 'cleared' = 'idle';
+  bossKind: 'miniboss' | 'boss' | null = null;
+  bossName = '';
+  stageDuration = 60;
 
   private queue: ScheduledSpawn[] = [];
-  private waveTime = 0;
+  private levelTime = 0;
   private clearDelay = 0;
+  private clearedNotified = false;
 
   constructor(
     private readonly enemies: EnemySystem,
     private readonly events: WaveEvents,
   ) {}
 
-  begin(): void {
-    this.wave = 1;
-    this.startWave(1);
+  begin(worldIndex = 0, levelIndex = 1): void {
+    const stage = clampStage(worldIndex, levelIndex);
+    this.startStage(stage.world, stage.level);
   }
 
-  /** Direkt zu einer Welle springen (Debug/Smoke-Test). */
-  jumpTo(wave: number): void {
-    this.startWave(Math.max(1, Math.floor(wave)));
+  /** Direkt zu Welt/Level springen (Debug, Weltenauswahl, Tests). */
+  jumpTo(worldIndex: number, levelIndex: number): void {
+    const stage = clampStage(worldIndex, levelIndex);
+    this.startStage(stage.world, stage.level);
+  }
+
+  get wave(): number {
+    return levelNumber(this.worldIndex, this.levelIndex);
+  }
+
+  get cycle(): number {
+    return this.worldIndex;
+  }
+
+  get variant(): number {
+    return this.levelIndex - 1;
+  }
+
+  get zone(): WorldDef {
+    return getWorld(this.worldIndex);
+  }
+
+  get levelKind(): StageKind {
+    return stageKind(this.levelIndex);
+  }
+
+  get isBossLevel(): boolean {
+    return this.levelKind !== 'normal';
   }
 
   update(dt: number): void {
-    if (this.state === 'idle') return;
-    this.waveTime += dt;
+    if (this.state === 'idle' || this.state === 'cleared') return;
+    this.levelTime += dt;
 
-    while (this.queue.length > 0 && this.queue[0].at <= this.waveTime) {
+    while (this.queue.length > 0 && this.queue[0].at <= this.levelTime) {
       const next = this.queue.shift();
       next?.run();
     }
 
     if (this.state === 'spawning' && this.queue.length === 0 && this.enemies.aliveCount === 0) {
-      this.state = 'clearing';
-      this.clearDelay = 1.45;
+      this.beginClearing();
     }
 
     if (this.state === 'clearing') {
       this.clearDelay -= dt;
-      if (this.clearDelay <= 0) this.startWave(this.wave + 1);
+      if (this.clearDelay <= 0) this.advance();
     }
+  }
+
+  get elapsed(): number {
+    return this.levelTime;
+  }
+
+  /** Debug/Smoke: Boss eines Boss-Levels sofort erscheinen lassen. */
+  debugSkipToBoss(): void {
+    const kind = stageKind(this.levelIndex);
+    if (kind === 'normal' || this.state === 'boss' || this.state === 'clearing' || this.state === 'cleared') return;
+    this.queue = [];
+    this.levelTime = this.stageDuration;
+    this.spawnStageBoss(this.zone, kind);
+  }
+
+  /** Debug/Smoke: aktuelles Level sofort abschließen. */
+  debugFinishStage(): void {
+    if (this.state === 'idle' || this.state === 'cleared') return;
+    this.queue = [];
+    this.levelTime = Math.max(this.levelTime, this.stageDuration);
+    this.state = 'clearing';
+    this.clearDelay = 0.08;
+    this.notifyCleared();
   }
 
   /** Wird von Game aufgerufen, sobald der Boss endgültig explodiert ist. */
@@ -75,83 +140,112 @@ export class WaveDirector {
     if (this.state !== 'boss') return;
     this.queue = [];
     this.state = 'clearing';
-    this.clearDelay = 2.9;
+    this.clearDelay = this.bossKind === 'boss' ? 3.0 : 2.2;
+    this.notifyCleared();
   }
 
-  get cycle(): number {
-    return Math.floor((this.wave - 1) / BOSS_EVERY);
+  private notifyCleared(): void {
+    if (this.clearedNotified) return;
+    this.clearedNotified = true;
+    this.events.onStageCleared?.(this.zone, this.levelIndex, this.levelKind);
   }
 
-  get variant(): number {
-    return (this.wave - 1) % BOSS_EVERY;
+  private beginClearing(): void {
+    this.state = 'clearing';
+    // Letztes Level einer Welt: etwas länger für die Welten-Ansage
+    this.clearDelay = this.levelIndex === LEVELS_PER_WORLD ? 3.0 : 1.75;
+    this.notifyCleared();
   }
 
-  get zone(): ZoneDef {
-    return zoneForCycle(this.cycle);
-  }
-
-  private startWave(wave: number): void {
-    this.wave = wave;
-    this.waveTime = 0;
-    this.queue = [];
-    this.state = 'spawning';
-    const cycle = Math.floor((wave - 1) / BOSS_EVERY);
-    const variant = (wave - 1) % BOSS_EVERY;
-    const zone = zoneForCycle(cycle);
-
-    this.events.onWaveStart(wave, zone);
-
-    if (variant === 3) {
-      this.state = 'boss';
-      this.events.onAnnounce(
-        `WARNUNG // SEKTOR ${pad(cycle + 1, 2)} // ${zone.name}`,
-        zone.bossTitle,
-        zone.bossSubtitle,
-        'danger',
-      );
-      this.schedule(1.75, () => {
-        this.enemies.spawn({
-          kind: 'boss',
-          x: 0,
-          hpMul: 1 + cycle * 0.45,
-          bulletSpeedMul: 1 + cycle * 0.07,
-          scoreMul: 1 + cycle * 0.35,
-          cycle,
-        });
-        this.events.onBossSpawn?.();
-      });
+  private advance(): void {
+    const campaignDone = this.worldIndex === TOTAL_WORLDS - 1 && this.levelIndex === LEVELS_PER_WORLD;
+    if (campaignDone) {
+      this.state = 'cleared';
+      this.events.onCampaignComplete?.();
       return;
     }
+    if (this.levelIndex >= LEVELS_PER_WORLD) this.startStage(this.worldIndex + 1, 1);
+    else this.startStage(this.worldIndex, this.levelIndex + 1);
+  }
 
+  private durationFor(world: WorldDef, levelIndex: number, kind: StageKind): number {
+    if (kind === 'miniboss') return 30 + world.index * 2;
+    if (kind === 'boss') return 36 + world.index * 2;
+    return 56 + world.index * 2 + ((levelIndex - 1) % 5) * 2;
+  }
+
+  private diffFor(world: WorldDef, levelIndex: number): { hpMul: number; fireMul: number; speedMul: number; scoreMul: number } {
+    return {
+      hpMul: world.hpMul * (1 + (levelIndex - 1) * 0.035),
+      fireMul: world.fireMul * (1 + (levelIndex - 1) * 0.014),
+      speedMul: world.speedMul * (1 + (levelIndex - 1) * 0.008),
+      scoreMul: 1 + world.index * 0.28 + (levelIndex - 1) * 0.06,
+    };
+  }
+
+  private startStage(worldIndex: number, levelIndex: number): void {
+    const stage = clampStage(worldIndex, levelIndex);
+    this.worldIndex = stage.world;
+    this.levelIndex = stage.level;
+    const world = getWorld(this.worldIndex);
+    const kind = stageKind(this.levelIndex);
+    this.levelTime = 0;
+    this.queue = [];
+    this.state = 'spawning';
+    this.bossKind = null;
+    this.bossName = '';
+    this.clearedNotified = false;
+    this.stageDuration = this.durationFor(world, this.levelIndex, kind);
+
+    this.events.onStageStart(world, this.levelIndex);
     this.events.onAnnounce(
-      `SEKTOR ${pad(cycle + 1, 2)} // ${zone.name} // WELLE ${pad(wave, 2)}`,
-      zone.waveTitles[variant],
-      zone.waveSubtitles[variant],
+      `WELT ${pad(world.index + 1)} // ${world.name}`,
+      `${kind === 'normal' ? 'LEVEL' : kind === 'miniboss' ? 'ZWISCHENBOSS' : 'ENDBOSS'} ${pad(this.levelIndex)}`,
+      world.levels[this.levelIndex - 1] ?? world.subtitle,
       'normal',
     );
 
-    if (variant === 0) this.buildSwarmWave(cycle);
-    else if (variant === 1) this.buildLancerWave(cycle);
-    else this.buildMantaWave(cycle);
-    this.addZoneHazards(zone, cycle, variant);
+    const diff = this.diffFor(world, this.levelIndex);
+    this.scheduleLevel(world, this.levelIndex, kind, this.stageDuration, diff);
 
+    if (kind !== 'normal') {
+      this.schedule(this.stageDuration, () => this.spawnStageBoss(world, kind));
+    }
     this.queue.sort((a, b) => a.at - b.at);
+  }
+
+  private spawnStageBoss(world: WorldDef, kind: StageKind): void {
+    const mini = kind === 'miniboss';
+    const name = mini ? world.miniBossName : world.bossName;
+    this.bossKind = mini ? 'miniboss' : 'boss';
+    this.bossName = name;
+    this.state = 'boss';
+    this.queue = [];
+    const hpMul = mini ? 0.6 + world.index * 0.06 : 0.9 + world.index * 0.16;
+    const scoreMul = mini ? 0.45 + world.index * 0.12 : 1 + world.index * 0.4;
+    this.events.onAnnounce(
+      `WARNUNG // WELT ${pad(world.index + 1)} // ${world.name}`,
+      name,
+      mini ? 'Zwischenboss – 2 Phasen' : 'Endgegner der Welt – 3 Phasen',
+      'danger',
+    );
+    this.enemies.spawn({
+      kind: 'boss',
+      x: 0,
+      hpMul,
+      bulletSpeedMul: world.fireMul,
+      scoreMul,
+      cycle: world.index,
+      mini,
+      bossName: name,
+    });
   }
 
   private schedule(at: number, run: () => void): void {
     this.queue.push({ at, run });
   }
 
-  private difficulty(cycle: number): { hpMul: number; bulletSpeedMul: number; scoreMul: number } {
-    return {
-      hpMul: 1 + cycle * 0.22,
-      bulletSpeedMul: 1 + cycle * 0.08,
-      scoreMul: 1 + cycle * 0.18,
-    };
-  }
-
-  private spawnWasp(at: number, x: number, zOffset: number, cycle: number, extra: Partial<SpawnOptions> = {}): void {
-    const diff = this.difficulty(cycle);
+  private addWasp(at: number, x: number, zOffset: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
     this.schedule(at, () => {
       this.enemies.spawn({
         kind: 'wasp',
@@ -160,227 +254,167 @@ export class WaveDirector {
         amplitude: 0.75,
         freq: 2.25,
         hpMul: diff.hpMul,
-        bulletSpeedMul: diff.bulletSpeedMul,
+        bulletSpeedMul: diff.fireMul,
         scoreMul: diff.scoreMul,
-        cycle,
+        cycle: world.index,
         ...extra,
       });
     });
   }
 
-  private spawnAsteroid(at: number, x: number, zOffset: number, cycle: number, extra: Partial<SpawnOptions> = {}): void {
-    const diff = this.difficulty(cycle);
+  private addLancer(at: number, x: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
     this.schedule(at, () => {
       this.enemies.spawn({
-        kind: 'asteroid',
+        kind: 'lancer',
         x,
-        z: WORLD.spawnZ - 1.4 + zOffset,
-        amplitude: 0.85,
-        freq: 0.62,
-        hpMul: diff.hpMul,
+        hoverZ: -13.5 + Math.random() * 3.2,
+        hoverTime: 3.8 + Math.random() * 1.0,
+        strafeAmp: 2.4 + Math.random() * 1.2,
+        strafeFreq: 0.85 + Math.random() * 0.25,
+        hpMul: diff.hpMul * 0.92,
+        bulletSpeedMul: diff.fireMul,
         scoreMul: diff.scoreMul,
-        cycle,
+        cycle: world.index,
         ...extra,
       });
     });
   }
 
-  private spawnSaucer(at: number, x: number, hoverZ: number, hoverTime: number, cycle: number, extra: Partial<SpawnOptions> = {}): void {
-    const diff = this.difficulty(cycle);
+  private addManta(at: number, x: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
+    this.schedule(at, () => {
+      this.enemies.spawn({
+        kind: 'manta',
+        x,
+        amplitude: 1.8 + Math.random() * 0.8,
+        freq: 1.25 + Math.random() * 0.35,
+        hpMul: diff.hpMul * 0.95,
+        bulletSpeedMul: diff.fireMul,
+        scoreMul: diff.scoreMul,
+        cycle: world.index,
+        ...extra,
+      });
+    });
+  }
+
+  private addSaucer(at: number, x: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
     this.schedule(at, () => {
       this.enemies.spawn({
         kind: 'saucer',
         x,
-        hoverZ,
-        hoverTime,
-        strafeAmp: 3.0,
-        strafeFreq: 0.95,
-        hpMul: diff.hpMul,
-        bulletSpeedMul: diff.bulletSpeedMul,
+        hoverZ: -13.0 + Math.random() * 2.5,
+        hoverTime: 3.8 + Math.random() * 0.9,
+        strafeAmp: 2.3 + Math.random() * 1.1,
+        strafeFreq: 0.88 + Math.random() * 0.24,
+        hpMul: diff.hpMul * 0.9,
+        bulletSpeedMul: diff.fireMul,
         scoreMul: diff.scoreMul,
-        cycle,
+        cycle: world.index,
         ...extra,
       });
     });
   }
 
-  /** Zonenspezifische Gegner und Hindernisse, die sich in den Wellenplan mischen. */
-  private addZoneHazards(zone: ZoneDef, cycle: number, variant: number): void {
-    if (zone.id === 'asteroid') {
-      const lanes = [-6.8, 5.2, -3.2, 7.4, 1.6, -5.2, 6.4, -1.2];
-      const count = 4 + Math.min(3, cycle);
-      for (let i = 0; i < count; i++) {
-        const x = lanes[(i + variant * 2) % lanes.length];
-        const size = 0.74 + ((i * 37 + variant * 11 + cycle * 13) % 58) / 100;
-        this.spawnAsteroid(
-          0.8 + i * 1.16 + (variant === 2 ? 0.35 : 0),
-          x,
-          -2.2 + (i % 3) * 2.1,
-          cycle,
-          {
-            scaleMul: size,
-            amplitude: 0.55 + (i % 4) * 0.28,
-            freq: 0.52 + (i % 3) * 0.16,
-            phase: i * 1.7 + variant,
-            y: 5.2 + (i % 3) * 0.55,
-            drop: i === 0 && variant === 2 ? 'repair' : undefined,
-          },
-        );
-      }
-      if (cycle >= 2 && variant === 1) {
-        this.spawnSaucer(3.2, 4.6, -12.8, 4.0, cycle, { strafeAmp: 2.4 });
-      }
-      return;
-    }
-
-    if (zone.id === 'planet') {
-      const saucerCount = 1 + (cycle >= 1 ? 1 : 0) + (variant === 2 ? 1 : 0);
-      const positions = [-5.2, 5.2, 0];
-      for (let i = 0; i < saucerCount; i++) {
-        this.spawnSaucer(
-          1.0 + i * 2.25 + (variant === 1 ? 0.7 : 0),
-          positions[i % positions.length],
-          i % 2 === 0 ? -13.0 : -11.8,
-          4.1 + (i % 2) * 0.35,
-          cycle,
-          {
-            strafeAmp: i === 2 ? 3.8 : 2.8,
-            strafeFreq: 0.9 + i * 0.08,
-            phase: i * 2.1 + variant,
-            drop: i === 0 && variant === 2 ? 'repair' : undefined,
-          },
-        );
-      }
-      return;
-    }
-
-    // Xenon-Stadt: in späteren Zyklen tauchen vereinzelt Trümmer und ein Saucer auf.
-    if (cycle >= 1) {
-      this.spawnAsteroid(1.4, cycle % 2 === 0 ? -5.8 : 5.8, -1.5, cycle, { scaleMul: 0.95 });
-      this.spawnAsteroid(3.6, cycle % 2 === 0 ? 4.6 : -4.6, 0.4, cycle, { scaleMul: 0.78 });
-      if (variant === 2) this.spawnSaucer(2.6, 4.4, -12.6, 3.9, cycle, { strafeAmp: 2.6 });
-    }
-  }
-
-  private spawnFormation(at: number, centerX: number, count: number, cycle: number, drop: PickupKind | null = null): void {
-    const diff = this.difficulty(cycle);
-    const half = (count - 1) / 2;
+  private addAsteroids(at: number, count: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
     for (let i = 0; i < count; i++) {
-      const offset = i - half;
-      this.schedule(at, () => {
+      const x = (Math.random() * 2 - 1) * 7.8;
+      const scaleMul = Math.min(1.15, 0.72 + Math.random() * 0.5);
+      this.schedule(at + i * 0.13, () => {
         this.enemies.spawn({
-          kind: 'wasp',
-          x: centerX + offset * 1.85,
-          z: WORLD.spawnZ - Math.abs(offset) * 1.75,
-          amplitude: 0.7,
-          freq: 2.2,
-          phase: offset * 0.9,
-          hpMul: diff.hpMul,
-          bulletSpeedMul: diff.bulletSpeedMul,
-          scoreMul: diff.scoreMul,
-          cycle,
-          drop: drop && i === Math.floor(count / 2) ? drop : undefined,
-        });
-      });
-    }
-  }
-
-  private buildSwarmWave(cycle: number): void {
-    const count = 5 + Math.min(4, cycle);
-    this.spawnFormation(0.0, 0, count, cycle, 'upgrade');
-    this.spawnFormation(2.05, cycle % 2 === 0 ? -2.4 : 2.4, count, cycle);
-
-    // Seitliche Kettchen
-    for (const side of [-1, 1]) {
-      for (let k = 0; k < 3; k++) {
-        this.spawnWasp(3.75 + k * 0.24 + (side > 0 ? 0.1 : 0), side * 10.3, -4 + k * 1.7, cycle, {
-          amplitude: 0.45,
-          freq: 2.6,
-          phase: side * 1.2 + k * 0.5,
-        });
-      }
-    }
-
-    if (cycle >= 1) {
-      this.spawnFormation(5.7, 0, count, cycle, 'repair');
-      for (const side of [-1, 1]) {
-        this.spawnWasp(7.0, side * 9.5, 0, cycle, { amplitude: 0.8, freq: 2.4 });
-      }
-    }
-  }
-
-  private buildLancerWave(cycle: number): void {
-    const diff = this.difficulty(cycle);
-    const lancer = (at: number, x: number, hoverZ: number, hoverTime: number, drop: PickupKind | null, phase: number): void => {
-      this.schedule(at, () => {
-        this.enemies.spawn({
-          kind: 'lancer',
+          kind: 'asteroid',
           x,
-          hoverZ,
-          hoverTime,
-          strafeAmp: 2.9,
-          strafeFreq: 1.05,
-          phase,
-          hpMul: diff.hpMul,
-          bulletSpeedMul: diff.bulletSpeedMul,
+          z: WORLD.spawnZ - 1.4 - (i % 3) * 1.6,
+          amplitude: 0.7 + Math.random() * 0.8,
+          freq: 0.55 + Math.random() * 0.35,
+          phase: i * 1.7 + Math.random() * 2,
+          hpMul: diff.hpMul * (0.85 + world.index * 0.05),
           scoreMul: diff.scoreMul,
-          cycle,
-          drop: drop ?? undefined,
-        });
-      });
-    };
-
-    lancer(0.0, -6.2, -13.6, 4.3, 'upgrade', 0.2);
-    lancer(1.0, 6.2, -11.6, 4.5, 'repair', 2.1);
-    if (cycle >= 1) lancer(2.0, 0.0, -15.0, 4.1, null, 4.0);
-
-    this.spawnFormation(2.45, 0, 5 + Math.min(3, cycle * 2), cycle);
-    for (const side of [-1, 1]) {
-      for (let k = 0; k < 2; k++) {
-        this.spawnWasp(4.0 + k * 0.28 + (side > 0 ? 0.12 : 0), side * 10.4, -2 + k * 2.0, cycle, {
-          amplitude: 0.5,
-          freq: 2.55,
-        });
-      }
-    }
-
-    lancer(5.5, -4.7, -12.4, 4.2, cycle >= 1 ? 'upgrade' : null, 1.4);
-    lancer(6.3, 4.7, -12.0, 4.3, null, 3.3);
-  }
-
-  private buildMantaWave(cycle: number): void {
-    const diff = this.difficulty(cycle);
-    const manta = (at: number, x: number, extra: Partial<SpawnOptions>): void => {
-      this.schedule(at, () => {
-        this.enemies.spawn({
-          kind: 'manta',
-          x,
-          hpMul: diff.hpMul,
-          bulletSpeedMul: diff.bulletSpeedMul,
-          scoreMul: diff.scoreMul,
-          cycle,
+          scaleMul,
+          cycle: world.index,
           ...extra,
         });
       });
+    }
+  }
+
+  /**
+   * Baut den langen Level-Zeitplan: über die gesamte Levelzeit werden
+   * abwechslungsreiche Schwärme, Lancer-Paare, Mantas, Saucer und Asteroiden
+   * aus dem Roster der jeweiligen Welt gemischt. Die zweite Levelhälfte wird
+   * dichter, Elite-Wellen (später) verlangen mehr Ausweichen.
+   */
+  private scheduleLevel(world: WorldDef, levelIndex: number, kind: StageKind, duration: number, diff: ReturnType<WaveDirector['diffFor']>): void {
+    const roster = world.roster;
+    const totalWeight = roster.dart + roster.lancer + roster.manta + roster.saucer + roster.asteroid;
+    const bossLead = kind !== 'normal';
+    let t = bossLead ? 1.4 : 1.2;
+    let beat = 0;
+    const endTime = duration - (bossLead ? 1.2 : 1.8);
+
+    const pickPattern = (roll: number): string => {
+      let r = roll * totalWeight;
+      if ((r -= roster.dart) < 0) return 'darts';
+      if ((r -= roster.lancer) < 0) return 'lancer';
+      if ((r -= roster.manta) < 0) return 'manta';
+      if ((r -= roster.saucer) < 0) return 'saucer';
+      return 'asteroid';
     };
 
-    manta(0.0, -4.6, { amplitude: 3.1, freq: 0.78, phase: 0.0, y: 6.9, drop: 'upgrade' });
-    manta(0.45, 4.6, { amplitude: 3.1, freq: 0.82, phase: Math.PI, y: 7.2, drop: 'repair' });
-    this.spawnFormation(1.5, 0, 5 + Math.min(3, cycle), cycle);
-    manta(2.7, 0, { amplitude: 4.3, freq: 0.72, phase: Math.PI / 2, y: 7.4, drop: cycle >= 1 ? 'upgrade' : undefined });
+    while (t < endTime) {
+      const progress = t / duration;
+      const late = progress > 0.62;
+      const veryLate = progress > 0.84;
+      let pattern = pickPattern(Math.random());
+      // Frühe Beats etwas sanfter beginnen, späte Beats dichter mischen
+      if (beat === 0 && world.index === 0) pattern = 'darts';
+      if (beat === 1 && world.index === 0) pattern = 'lancer';
 
-    this.spawnFormation(3.9, -1.5, 5 + Math.min(3, cycle), cycle);
-    for (const side of [-1, 1]) {
-      for (let k = 0; k < 2; k++) {
-        this.spawnWasp(4.9 + k * 0.26 + (side > 0 ? 0.12 : 0), side * 10.2, -3 + k * 2.2, cycle, {
-          amplitude: 0.55,
-          freq: 2.5,
-        });
+      if (pattern === 'darts') {
+        const count = (bossLead ? 3 : 3) + Math.floor(Math.random() * 3) + (late ? 1 : 0);
+        const center = (Math.random() * 2 - 1) * Math.min(8.2, this.enemies.fieldHalfWidth - 2.5);
+        const spacing = 1.55 + Math.random() * 0.35;
+        for (let i = 0; i < count; i++) {
+          this.addWasp(t + i * 0.16, center + (i - (count - 1) / 2) * spacing, -i * 0.45, world, diff, {
+            amplitude: 0.6 + Math.random() * 0.35,
+            freq: 2.0 + Math.random() * 0.5,
+          });
+        }
+        if (veryLate && Math.random() < 0.65) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          for (let i = 0; i < 3; i++) this.addWasp(t + 0.85 + i * 0.14, side * (5.4 + i * 0.9), -2 - i, world, diff);
+        }
+      } else if (pattern === 'lancer') {
+        const count = 1 + (Math.random() < (late ? 0.42 : 0.2) ? 1 : 0);
+        const side = Math.random() < 0.5 ? 1 : -1;
+        for (let i = 0; i < count; i++) this.addLancer(t + i * 0.38, side * (2.6 + i * 2.8), world, diff);
+        if (late && Math.random() < 0.5) {
+          this.addWasp(t + 0.2, -5.2, -1.5, world, diff);
+          this.addWasp(t + 0.34, 5.2, -1.5, world, diff);
+        }
+      } else if (pattern === 'manta') {
+        const count = 1 + (Math.random() < (veryLate ? 0.38 : late ? 0.14 : 0.05) ? 1 : 0);
+        for (let i = 0; i < count; i++) this.addManta(t + i * 0.5, (count === 1 ? 1 : i === 0 ? -1 : 1) * (1.6 + Math.random() * 3.4), world, diff);
+        if (Math.random() < 0.55) {
+          this.addWasp(t + 0.15, -4.6, -2, world, diff);
+          this.addWasp(t + 0.27, 4.6, -2, world, diff);
+        }
+      } else if (pattern === 'saucer') {
+        const count = 1 + (Math.random() < (late ? 0.25 : 0.08) ? 1 : 0);
+        for (let i = 0; i < count; i++) this.addSaucer(t + i * 0.55, (i === 0 ? -1 : 1) * (3.8 + Math.random() * 2.2), world, diff);
+      } else {
+        const count = 3 + Math.floor(Math.random() * 2) + (late ? 1 : 0);
+        this.addAsteroids(t, Math.min(5, count), world, diff);
       }
-    }
-    if (cycle >= 1) {
-      manta(5.9, -3.4, { amplitude: 3.4, freq: 0.86, phase: 1.1, y: 6.8 });
-      manta(6.4, 3.4, { amplitude: 3.4, freq: 0.8, phase: 4.0, y: 7.1 });
+
+      // Ab Level 4 gelegentliche Elite-Begleitung: Lancer + Saucer gemischt
+      if (levelIndex >= 4 && veryLate && beat % 3 === 1) {
+        this.addLancer(t + 0.9, -4.4, world, diff, { hpMul: diff.hpMul * 1.15 });
+        this.addLancer(t + 0.9, 4.4, world, diff, { hpMul: diff.hpMul * 1.15 });
+      }
+
+      const baseInterval = 2.55 - world.index * 0.03 - (levelIndex - 1) * 0.02 - (bossLead ? 0.1 : 0);
+      const interval = Math.max(1.55, baseInterval * (late ? 0.84 : 1) * (0.92 + Math.random() * 0.16));
+      t += interval;
+      beat++;
     }
   }
 }

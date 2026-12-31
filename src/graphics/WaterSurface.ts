@@ -58,11 +58,14 @@ const WATER_FRAGMENT = /* glsl */ `
     vec2 ruv = vReflectCoord.xy / vReflectCoord.w;
     ruv += g * 0.075;
     ruv = clamp(ruv, vec2(0.002), vec2(0.998));
-    vec3 reflected = texture2D(tReflection, ruv).rgb;
     // Auf Low-End-Geräten wird die teure Planarreflexion durch einen
-    // prozeduralen Tiefen-/Farbverlauf ersetzt.
+    // prozeduralen Tiefen-/Farbverlauf ersetzt (Texture-Fetch wird übersprungen).
     vec3 procedural = uDeepColor * 2.4 + uLaneColor * 0.35;
-    vec3 reflection = mix(procedural, reflected, uReflectionAmount);
+    vec3 reflection = procedural;
+    if (uReflectionAmount > 0.001) {
+      vec3 reflected = texture2D(tReflection, ruv).rgb;
+      reflection = mix(procedural, reflected, uReflectionAmount);
+    }
 
     // Tiefes, kaltes "Ionenmeer" unter der Reflexion
     float depthWave = 0.5 + 0.5 * sin(w.x * 0.35 + w.y * 0.11 + t * 0.4);

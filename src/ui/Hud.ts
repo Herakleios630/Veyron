@@ -1,6 +1,21 @@
 ﻿import type { GameMode } from '../game/constants';
 import type { AnnounceVariant } from '../game/WaveDirector';
-import type { UpgradeChoice } from '../game/weapons';
+import {
+  SECONDARIES,
+  SECONDARY_IDS,
+  WEAPONS,
+  WEAPON_IDS,
+  roman,
+  type SecondaryId,
+  type UpgradeChoice,
+  type WeaponId,
+} from '../game/weapons';
+import {
+  LEVELS_PER_WORLD,
+  WORLDS_LIST,
+  stageKind,
+  type WorldDef,
+} from '../game/campaign';
 
 export interface HudCallbacks {
   onStart: () => void;
@@ -12,6 +27,9 @@ export interface HudCallbacks {
   onToggleMute: () => void;
   onCycleQuality: () => void;
   onChooseUpgrade: (index: number) => void;
+  onSelectPrimary: (slot: number) => void;
+  onApplyLoadout: (primaries: WeaponId[], secondaries: SecondaryId[]) => void;
+  onSelectWorldLevel: (worldIndex: number, levelIndex: number) => void;
 }
 
 export interface GameOverStats {
@@ -69,6 +87,18 @@ export class Hud {
   private readonly btnPauseMute = el<HTMLButtonElement>('btn-pause-mute');
   private readonly btnPauseQuality = el<HTMLButtonElement>('btn-pause-quality');
   private readonly titleOverlay = el('overlay-title');
+  private readonly worldsOverlay = el('overlay-worlds');
+  private readonly loadoutOverlay = el('overlay-loadout');
+  private readonly worldList = el('world-list');
+  private readonly loadoutPrimariesEl = el('loadout-primaries');
+  private readonly loadoutSecondariesEl = el('loadout-secondaries');
+  private readonly loadoutPrimaryCount = el('loadout-primary-count');
+  private readonly loadoutSecondaryCount = el('loadout-secondary-count');
+  private readonly btnLoadoutApply = el<HTMLButtonElement>('btn-loadout-apply');
+  private readonly titleProgress = el('title-progress');
+  private readonly titleLoadoutSummary = el('title-loadout-summary');
+  private readonly primaryDock = el('primary-dock');
+  private readonly secondaryDock = el('secondary-dock');
   private readonly pauseOverlay = el('overlay-pause');
   private readonly gameoverOverlay = el('overlay-gameover');
   private readonly upgradeOverlay = el('overlay-upgrade');
@@ -83,7 +113,11 @@ export class Hud {
   private announceTimer = 0;
   private upgradeFocusTimer = 0;
   private lastScore = -1;
+  private lastBestShown = -1;
+  private lastTitleBestShown = -1;
   private lastWave = -1;
+  private lastBossKey = '';
+  private lastBossWidth = -1;
   private lastHullKey = '';
   private lastLives = -1;
   private lastWeapon = '';
@@ -92,8 +126,20 @@ export class Hud {
   private lastShield = '';
   private lastBonus = '';
   private lastCombo = -1;
+  private lastStageKey = '';
+  private lastDockKey = '';
+  private lastProgressKey = '';
+  private callbacks: HudCallbacks;
+  private progressWorld = 0;
+  private progressLevel = 1;
+  private loadoutPrimaries: WeaponId[] = ['pulse', 'scatter', 'lance'];
+  private loadoutSecondaries: SecondaryId[] = ['missile', 'drone', 'shield'];
+  private draftPrimaries: WeaponId[] = [];
+  private draftSecondaries: SecondaryId[] = [];
+  private dockBuilt = false;
 
   constructor(callbacks: HudCallbacks) {
+    this.callbacks = callbacks;
     const bind = (id: string, fn: () => void): void => {
       const btn = el<HTMLButtonElement>(id);
       btn.addEventListener('click', () => {
@@ -110,6 +156,20 @@ export class Hud {
     bind('btn-gameover-title', callbacks.onBackToTitle);
     bind('btn-pause-mute', callbacks.onToggleMute);
     bind('btn-pause-quality', callbacks.onCycleQuality);
+    bind('btn-worlds', () => this.openWorldSelect());
+    bind('btn-loadout', () => this.openLoadout());
+    bind('btn-worlds-back', () => this.closeSelectOverlays());
+    bind('btn-loadout-back', () => this.closeSelectOverlays());
+    bind('btn-loadout-apply', () => this.applyLoadoutDraft());
+
+    this.primaryDock.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.primary-slot') : null;
+      if (!target) return;
+      const slot = Number(target.dataset.slot ?? '-1');
+      target.blur();
+      if (slot >= 0) callbacks.onSelectPrimary(slot);
+    });
+    this.buildDock();
 
     this.upgradeCards.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.upgrade-card') : null;
@@ -138,6 +198,7 @@ export class Hud {
     const show = (node: HTMLElement, visible: boolean): void => {
       node.classList.toggle('is-hidden', !visible);
     };
+    if (mode !== 'title') this.closeSelectOverlays();
     show(this.titleOverlay, mode === 'title');
     show(this.pauseOverlay, mode === 'paused');
     show(this.upgradeOverlay, mode === 'upgrade');
@@ -147,13 +208,280 @@ export class Hud {
     if (mode !== 'playing') this.combo.classList.add('is-hidden');
   }
 
+  closeSelectOverlays(): void {
+    this.worldsOverlay.classList.add('is-hidden');
+    this.loadoutOverlay.classList.add('is-hidden');
+  }
+
+  setProgress(worldIndex: number, levelIndex: number, primaries: WeaponId[], secondaries: SecondaryId[]): void {
+    this.progressWorld = Math.max(0, Math.min(WORLDS_LIST.length - 1, Math.floor(worldIndex)));
+    this.progressLevel = Math.max(1, Math.min(LEVELS_PER_WORLD, Math.floor(levelIndex)));
+    this.loadoutPrimaries = [...primaries];
+    this.loadoutSecondaries = [...secondaries];
+    const key = `${this.progressWorld}:${this.progressLevel}:${primaries.join(',')}:${secondaries.join(',')}`;
+    if (key === this.lastProgressKey) return;
+    this.lastProgressKey = key;
+    const world = WORLDS_LIST[this.progressWorld];
+    this.titleProgress.textContent = `WELT ${(this.progressWorld + 1).toString().padStart(2, '0')} // ${world.name} · LEVEL ${this.progressLevel.toString().padStart(2, '0')}`;
+    this.titleLoadoutSummary.textContent = `${primaries.map((id) => WEAPONS[id].short).join(' / ')}  ·  ${secondaries.map((id) => SECONDARIES[id].short).join(' / ')}`;
+  }
+
+  setStage(world: WorldDef, levelIndex: number): void {
+    this.zoneValue.textContent = world.name;
+    const key = `${world.id}:${levelIndex}`;
+    if (key === this.lastStageKey) return;
+    this.lastStageKey = key;
+    this.waveValue.textContent = `WELT ${(world.index + 1).toString().padStart(2, '0')} · LEVEL ${levelIndex.toString().padStart(2, '0')}`;
+    this.pips.forEach((pip, index) => {
+      pip.classList.toggle('is-done', index < levelIndex - 1);
+      pip.classList.toggle('is-active', index === levelIndex - 1);
+      pip.classList.toggle('is-miniboss', index === 4);
+      pip.classList.toggle('is-boss', index === LEVELS_PER_WORLD - 1);
+    });
+  }
+
+  private buildDock(): void {
+    if (this.dockBuilt) return;
+    this.dockBuilt = true;
+    this.primaryDock.replaceChildren();
+    for (let i = 0; i < 3; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'primary-slot';
+      btn.dataset.slot = String(i);
+      for (const cls of ['slot-key', 'slot-glyph', 'slot-name', 'slot-level']) {
+        const span = document.createElement('span');
+        span.className = cls;
+        btn.appendChild(span);
+      }
+      this.primaryDock.appendChild(btn);
+    }
+    this.secondaryDock.replaceChildren();
+    for (let i = 0; i < 3; i++) {
+      const chip = document.createElement('span');
+      chip.className = 'secondary-chip';
+      chip.dataset.slot = String(i);
+      for (const cls of ['slot-glyph', 'slot-name', 'slot-level']) {
+        const span = document.createElement('span');
+        span.className = cls;
+        chip.appendChild(span);
+      }
+      this.secondaryDock.appendChild(chip);
+    }
+  }
+
+  setDock(
+    primaries: readonly WeaponId[],
+    weaponLevels: Record<WeaponId, number>,
+    activeSlot: number,
+    secondaries: readonly SecondaryId[],
+    secondaryLevels: Record<SecondaryId, number>,
+  ): void {
+    this.buildDock();
+    const key = `${primaries.join(',')}|${primaries.map((id) => weaponLevels[id] ?? 0).join(',')}|${activeSlot}|${secondaries.join(',')}|${secondaries.map((id) => secondaryLevels[id] ?? 0).join(',')}`;
+    if (key === this.lastDockKey) return;
+    this.lastDockKey = key;
+    const primaryButtons = Array.from(this.primaryDock.querySelectorAll<HTMLButtonElement>('.primary-slot'));
+    primaryButtons.forEach((btn, i) => {
+      const id = primaries[i] ?? 'pulse';
+      const meta = WEAPONS[id];
+      const lvl = Math.max(1, weaponLevels[id] ?? 1);
+      btn.style.setProperty('--slot-accent', meta.accent);
+      btn.classList.toggle('is-active', i === activeSlot);
+      btn.setAttribute('aria-label', `Primärwaffe ${i + 1}: ${meta.name} ${roman(lvl)}`);
+      btn.querySelector('.slot-key')!.textContent = String(i + 1);
+      btn.querySelector('.slot-glyph')!.textContent = meta.glyph;
+      btn.querySelector('.slot-name')!.textContent = meta.short;
+      btn.querySelector('.slot-level')!.textContent = roman(lvl);
+    });
+    const secondaryChips = Array.from(this.secondaryDock.querySelectorAll<HTMLElement>('.secondary-chip'));
+    secondaryChips.forEach((chip, i) => {
+      const id = secondaries[i] ?? 'missile';
+      const meta = SECONDARIES[id];
+      const lvl = secondaryLevels[id] ?? 0;
+      chip.style.setProperty('--slot-accent', meta.accent);
+      chip.classList.toggle('is-inactive', lvl <= 0);
+      chip.setAttribute('aria-label', `Sekundärwaffe ${i + 1}: ${meta.name} ${lvl > 0 ? roman(lvl) : 'inaktiv'}`);
+      chip.querySelector('.slot-glyph')!.textContent = meta.glyph;
+      chip.querySelector('.slot-name')!.textContent = meta.short;
+      chip.querySelector('.slot-level')!.textContent = lvl > 0 ? roman(lvl) : '–';
+    });
+  }
+
+  private openWorldSelect(): void {
+    this.loadoutOverlay.classList.add('is-hidden');
+    this.worldList.replaceChildren();
+    WORLDS_LIST.forEach((world) => {
+      const card = document.createElement('div');
+      card.className = 'world-card';
+      const accent = world.city.highlight;
+      card.style.setProperty('--world-accent', `rgb(${Math.round(accent[0] * 255)}, ${Math.round(accent[1] * 255)}, ${Math.round(accent[2] * 255)})`);
+      const head = document.createElement('div');
+      head.className = 'world-head';
+      const idx = document.createElement('span');
+      idx.className = 'world-index';
+      idx.textContent = (world.index + 1).toString().padStart(2, '0');
+      const names = document.createElement('div');
+      names.className = 'world-names';
+      const title = document.createElement('strong');
+      title.textContent = world.name;
+      const sub = document.createElement('span');
+      sub.textContent = world.subtitle;
+      names.append(title, sub);
+      head.append(idx, names);
+      const bosses = document.createElement('p');
+      bosses.className = 'world-bosses';
+      bosses.textContent = `Level 05: ${world.miniBossName}  ·  Level 10: ${world.bossName}`;
+      const levels = document.createElement('div');
+      levels.className = 'world-levels';
+      for (let lvl = 1; lvl <= LEVELS_PER_WORLD; lvl++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'world-level-btn';
+        const kind = stageKind(lvl);
+        if (kind === 'miniboss') btn.classList.add('is-miniboss');
+        if (kind === 'boss') btn.classList.add('is-boss');
+        if (world.index === this.progressWorld && lvl === this.progressLevel) btn.classList.add('is-current');
+        btn.textContent = lvl.toString().padStart(2, '0');
+        btn.title = `${world.name} · Level ${lvl}: ${world.levels[lvl - 1]}`;
+        btn.setAttribute('aria-label', `${world.name}, Level ${lvl}: ${world.levels[lvl - 1]}`);
+        btn.addEventListener('click', () => {
+          btn.blur();
+          this.callbacks.onSelectWorldLevel(world.index, lvl);
+          this.closeSelectOverlays();
+        });
+        levels.appendChild(btn);
+      }
+      card.append(head, bosses, levels);
+      this.worldList.appendChild(card);
+    });
+    this.worldsOverlay.classList.remove('is-hidden');
+    this.worldsOverlay.scrollTop = 0;
+  }
+
+  private openLoadout(): void {
+    this.worldsOverlay.classList.add('is-hidden');
+    this.draftPrimaries = [...this.loadoutPrimaries];
+    this.draftSecondaries = [...this.loadoutSecondaries];
+    this.loadoutPrimariesEl.replaceChildren();
+    this.loadoutSecondariesEl.replaceChildren();
+    for (const id of WEAPON_IDS) {
+      const meta = WEAPONS[id];
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'loadout-card';
+      card.dataset.id = id;
+      card.dataset.group = 'primary';
+      card.style.setProperty('--card-accent', meta.accent);
+      const glyph = document.createElement('span');
+      glyph.className = 'loadout-glyph';
+      glyph.textContent = meta.glyph;
+      const body = document.createElement('span');
+      body.className = 'loadout-body';
+      const name = document.createElement('strong');
+      name.textContent = meta.name;
+      const desc = document.createElement('span');
+      desc.textContent = meta.description;
+      const stat = document.createElement('em');
+      stat.textContent = `${meta.trait(1)} · MK I–${roman(10)}`;
+      body.append(name, desc, stat);
+      const check = document.createElement('span');
+      check.className = 'loadout-check';
+      check.textContent = '✓';
+      card.append(glyph, body, check);
+      card.addEventListener('click', () => {
+        card.blur();
+        this.toggleDraft('primary', id);
+      });
+      this.loadoutPrimariesEl.appendChild(card);
+    }
+    for (const id of SECONDARY_IDS) {
+      const meta = SECONDARIES[id];
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'loadout-card';
+      card.dataset.id = id;
+      card.dataset.group = 'secondary';
+      card.style.setProperty('--card-accent', meta.accent);
+      const glyph = document.createElement('span');
+      glyph.className = 'loadout-glyph';
+      glyph.textContent = meta.glyph;
+      const body = document.createElement('span');
+      body.className = 'loadout-body';
+      const name = document.createElement('strong');
+      name.textContent = meta.name;
+      const desc = document.createElement('span');
+      desc.textContent = meta.description;
+      body.append(name, desc);
+      const check = document.createElement('span');
+      check.className = 'loadout-check';
+      check.textContent = '✓';
+      card.append(glyph, body, check);
+      card.addEventListener('click', () => {
+        card.blur();
+        this.toggleDraft('secondary', id);
+      });
+      this.loadoutSecondariesEl.appendChild(card);
+    }
+    this.renderLoadoutDraft();
+    this.loadoutOverlay.classList.remove('is-hidden');
+    this.loadoutOverlay.scrollTop = 0;
+  }
+
+  private toggleDraft(group: 'primary' | 'secondary', id: string): void {
+    if (group === 'primary') {
+      const arr = this.draftPrimaries;
+      const idx = arr.indexOf(id as WeaponId);
+      if (idx >= 0) arr.splice(idx, 1);
+      else {
+        if (arr.length >= 3) arr.shift();
+        arr.push(id as WeaponId);
+      }
+    } else {
+      const arr = this.draftSecondaries;
+      const idx = arr.indexOf(id as SecondaryId);
+      if (idx >= 0) arr.splice(idx, 1);
+      else {
+        if (arr.length >= 3) arr.shift();
+        arr.push(id as SecondaryId);
+      }
+    }
+    this.renderLoadoutDraft();
+  }
+
+  private renderLoadoutDraft(): void {
+    const mark = (container: HTMLElement, draft: readonly string[]): void => {
+      container.querySelectorAll<HTMLElement>('.loadout-card').forEach((card) => {
+        card.classList.toggle('is-selected', draft.includes(card.dataset.id ?? ''));
+      });
+    };
+    mark(this.loadoutPrimariesEl, this.draftPrimaries);
+    mark(this.loadoutSecondariesEl, this.draftSecondaries);
+    this.loadoutPrimaryCount.textContent = `${this.draftPrimaries.length}/3`;
+    this.loadoutSecondaryCount.textContent = `${this.draftSecondaries.length}/3`;
+    this.btnLoadoutApply.disabled = this.draftPrimaries.length !== 3 || this.draftSecondaries.length !== 3;
+  }
+
+  private applyLoadoutDraft(): void {
+    if (this.draftPrimaries.length !== 3 || this.draftSecondaries.length !== 3) return;
+    this.callbacks.onApplyLoadout([...this.draftPrimaries], [...this.draftSecondaries]);
+    this.closeSelectOverlays();
+  }
+
   setScore(score: number, highscore: number): void {
     if (score !== this.lastScore) {
       this.lastScore = score;
       this.scoreValue.textContent = padScore(score);
     }
-    this.highscoreValue.textContent = padScore(Math.max(highscore, score));
-    this.titleHighscore.textContent = padScore(highscore);
+    const best = Math.max(highscore, score);
+    if (best !== this.lastBestShown) {
+      this.lastBestShown = best;
+      this.highscoreValue.textContent = padScore(best);
+    }
+    if (highscore !== this.lastTitleBestShown) {
+      this.lastTitleBestShown = highscore;
+      this.titleHighscore.textContent = padScore(highscore);
+    }
   }
 
   setWave(wave: number, variant: number, zoneName = ''): void {
@@ -243,24 +571,38 @@ export class Hud {
       this.lastCombo = combo;
       this.comboValue.textContent = `×${combo}`;
       this.comboLabel!.textContent = `COMBO · SCORE ×${multiplier.toFixed(1)}`;
-      if (bump) {
-        this.combo.classList.remove('is-bump');
-        void this.combo.offsetWidth;
-        this.combo.classList.add('is-bump');
+      if (bump && typeof this.combo.animate === 'function') {
+        this.combo.animate(
+          [
+            { transform: 'translateY(-50%) scale(1.08)' },
+            { transform: 'translateY(-50%) scale(1)' },
+          ],
+          { duration: 180, easing: 'ease-out' },
+        );
       }
     }
     this.comboFill.style.transform = `scaleX(${Math.max(0, Math.min(1, timeFrac)).toFixed(3)})`;
   }
 
-  setBoss(boss: { hpFrac: number; phase: number; cycle: number } | null): void {
+  setBoss(boss: { hpFrac: number; phase: number; cycle: number; name?: string } | null): void {
     if (!boss) {
-      this.bossBar.classList.add('is-hidden');
+      if (!this.bossBar.classList.contains('is-hidden')) this.bossBar.classList.add('is-hidden');
+      this.lastBossKey = '';
+      this.lastBossWidth = -1;
       return;
     }
     this.bossBar.classList.remove('is-hidden');
-    this.bossName.textContent = `VEYRON-KERN // ZYKLUS ${boss.cycle + 1}`;
-    this.bossPhase.textContent = boss.phase <= 1 ? 'PHASE I' : boss.phase === 2 ? 'PHASE II' : 'PHASE III';
-    this.bossFill.style.width = `${(Math.max(0, Math.min(1, boss.hpFrac)) * 100).toFixed(1)}%`;
+    const key = `${boss.name ?? 'VEYRON-KERN'}:${boss.phase}:${boss.cycle}`;
+    if (key !== this.lastBossKey) {
+      this.lastBossKey = key;
+      this.bossName.textContent = boss.name ?? `VEYRON-KERN // ZYKLUS ${boss.cycle + 1}`;
+      this.bossPhase.textContent = boss.phase <= 1 ? 'PHASE I' : boss.phase === 2 ? 'PHASE II' : 'PHASE III';
+    }
+    const width = Math.round(Math.max(0, Math.min(1, boss.hpFrac)) * 1000) / 10;
+    if (width !== this.lastBossWidth) {
+      this.lastBossWidth = width;
+      this.bossFill.style.width = `${width}%`;
+    }
   }
 
   announce(kicker: string, title: string, subtitle: string, variant: AnnounceVariant = 'normal', duration = 2.3): void {
@@ -294,7 +636,8 @@ export class Hud {
       card.className = 'upgrade-card';
       card.dataset.index = String(index);
       card.dataset.kind = choice.kind;
-      if (choice.weapon) card.dataset.weapon = choice.weapon;
+      const upgradeId = choice.primaryId ?? choice.secondaryId;
+      if (upgradeId) card.dataset.weapon = upgradeId;
       card.style.setProperty('--accent', choice.accent);
       card.style.setProperty('--accent-soft', `${choice.accent}1f`);
       card.style.setProperty('--accent-line', `${choice.accent}66`);
@@ -366,15 +709,19 @@ export class Hud {
   }
 
   flashDamage(): void {
-    this.fxDamage.classList.remove('is-active');
-    void this.fxDamage.offsetWidth;
-    this.fxDamage.classList.add('is-active');
+    if (typeof this.fxDamage.animate === 'function') {
+      this.fxDamage.animate([{ opacity: 0.92 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+    } else {
+      this.fxDamage.classList.add('is-active');
+    }
   }
 
   flashPickup(): void {
-    this.fxPickup.classList.remove('is-active');
-    void this.fxPickup.offsetWidth;
-    this.fxPickup.classList.add('is-active');
+    if (typeof this.fxPickup.animate === 'function') {
+      this.fxPickup.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 360, easing: 'ease-out' });
+    } else {
+      this.fxPickup.classList.add('is-active');
+    }
   }
 
   setMuted(muted: boolean): void {

@@ -30,11 +30,11 @@
           </section>
 
           <section class="hud-block hud-wave">
-            <span class="eyebrow">SEKTOR</span>
-            <strong id="wave-value" class="wave-value">WELLE 01</strong>
-            <span id="zone-value" class="zone-value">XENON-STADT</span>
+            <span class="eyebrow">KAMPAGNE</span>
+            <strong id="wave-value" class="wave-value">WELT 01 · LEVEL 01</strong>
+            <span id="zone-value" class="zone-value">IRON FRONTIER</span>
             <div class="cycle-pips" aria-hidden="true">
-              <i class="pip"></i><i class="pip"></i><i class="pip"></i><i class="pip is-boss"></i>
+              <i class="pip"></i><i class="pip"></i><i class="pip"></i><i class="pip"></i><i class="pip is-miniboss"></i><i class="pip"></i><i class="pip"></i><i class="pip"></i><i class="pip"></i><i class="pip is-boss"></i>
             </div>
           </section>
 
@@ -57,6 +57,12 @@
               <span>BONUS <b id="bonus-value">+0 %</b></span>
             </div>
           </section>
+
+          <div id="loadout-dock" class="loadout-dock" aria-label="Ausrüstung">
+            <div id="primary-dock" class="slot-group primary-dock" role="group" aria-label="Primärwaffen (1, 2, 3 zum Wechseln)"></div>
+            <span class="dock-sep" aria-hidden="true"></span>
+            <div id="secondary-dock" class="slot-group secondary-dock" role="group" aria-label="Sekundärwaffen (immer aktiv)"></div>
+          </div>
 
           <div id="boss-bar" class="boss-bar is-hidden">
             <div class="boss-head">
@@ -115,18 +121,19 @@
           <h1 class="title-logo" data-text="VEYRON">VEYRON</h1>
           <p class="title-sub">RECLAMATION</p>
           <p class="title-copy">
-            Die Xenon-Stadt ist gefallen. Über dem blauen Plattenmeer erhebt sich der Veyron-Kern.
-            Steuere deinen Interceptor durch das Sperrfeuer, sammle Upgrade-Kapseln und wähle zwischen
-            sechs Primärwaffen, Zielraketen, Drohnen und Schildern – dann brenne den Kern aus.
+            Zehn Welten, hundert Level: Die Xenon-Stadt ist nur der Anfang. Kämpfe dich durch Wüsten,
+            Neonmetropolen, Giftwelten, Eis, Ozeane und die Void Armada bis zu Omega Prime. Wähle drei
+            Primärwaffen (jederzeit wechselbar) und drei immer aktive Sekundärsysteme – und spare dir
+            deine seltenen Upgrades für die richtigen Momente auf.
           </p>
 
           <ul class="feature-chips" aria-label="Grafiktechniken">
-            <li>PROZEDURALES INSTANCING</li>
+            <li>10 WELTEN · 100 LEVEL</li>
+            <li>10 ZWISCHEN- &amp; ENDBOSSE</li>
+            <li>3+3 WAFFEN-SLOTS</li>
             <li>PBR-TEXTUREN</li>
             <li>PLANARE REFLEXION</li>
-            <li>EMISSIVES BLOOM</li>
-            <li>VOLUMETRISCHES LICHT</li>
-            <li>COLOR GRADING</li>
+            <li>ADAPTIVE QUALITÄT</li>
           </ul>
 
           <div class="controls-grid controls-desktop">
@@ -139,8 +146,8 @@
               <span>Feuern (halten)</span>
             </div>
             <div class="control-card">
-              <div class="keys"><kbd class="wide">SHIFT</kbd></div>
-              <span>Präzisionsflug</span>
+              <div class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span class="or">/</span><kbd>Q</kbd><kbd>E</kbd></div>
+              <span>Primärwaffe wechseln</span>
             </div>
             <div class="control-card">
               <div class="keys"><kbd>P</kbd><kbd>M</kbd></div>
@@ -171,12 +178,49 @@
               <span>EINSATZ STARTEN</span>
               <kbd>ENTER</kbd>
             </button>
+            <div class="title-menu-buttons">
+              <button id="btn-worlds" class="btn btn-ghost" type="button">WELT WÄHLEN</button>
+              <button id="btn-loadout" class="btn btn-ghost" type="button">AUSRÜSTUNG</button>
+            </div>
             <p class="title-best">REKORD <b id="title-highscore">000000</b></p>
           </div>
+          <p id="title-progress" class="title-progress">WELT 01 // IRON FRONTIER · LEVEL 01</p>
+          <p id="title-loadout-summary" class="title-loadout-summary">PULS / STREU / LANZE · RAK / DRN / SCHILD</p>
           <p class="title-note title-note-desktop">Maus oder Touch: gedrückt halten &amp; ziehen, um zu steuern und zu feuern.</p>
           <p class="title-note title-note-touch">Touch: links Joystick, rechts Feuerknopf (halten) – Upgrade-Karten antippen.</p>
         </div>
         <p class="title-credit">Inspiriert von <b>XENON</b> (The Bitmap Brothers, 1988) · Eigenständige Neuinterpretation als <b>VEYRON</b>, keine Original-Assets</p>
+      </section>
+
+      <section id="overlay-worlds" class="overlay overlay-select is-hidden" aria-label="Welt und Level wählen">
+        <div class="select-panel">
+          <p class="title-kicker"><span class="kicker-dot"></span>KAMPAGNE · 10 WELTEN · 100 LEVEL</p>
+          <h2 class="select-title">WELT WÄHLEN</h2>
+          <p class="select-hint">Wähle eine Welt und ein Level. Level 05 ist der Zwischenboss, Level 10 der Endboss jeder Welt.</p>
+          <div id="world-list" class="world-list"></div>
+          <div class="mini-actions select-actions">
+            <button id="btn-worlds-back" class="btn btn-ghost" type="button">ZURÜCK</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="overlay-loadout" class="overlay overlay-select is-hidden" aria-label="Ausrüstung wählen">
+        <div class="select-panel">
+          <p class="title-kicker"><span class="kicker-dot"></span>AUSRÜSTUNG · 3 PRIMÄR · 3 SEKUNDÄR</p>
+          <h2 class="select-title">LOADOUT</h2>
+          <div class="loadout-section">
+            <h3 class="loadout-heading">PRIMÄRWAFFEN <span id="loadout-primary-count">3/3</span><em>1/2/3 zum Wechseln im Einsatz</em></h3>
+            <div id="loadout-primaries" class="loadout-grid"></div>
+          </div>
+          <div class="loadout-section">
+            <h3 class="loadout-heading">SEKUNDÄRWAFFEN <span id="loadout-secondary-count">3/3</span><em>alle drei immer aktiv</em></h3>
+            <div id="loadout-secondaries" class="loadout-grid"></div>
+          </div>
+          <div class="mini-actions select-actions">
+            <button id="btn-loadout-apply" class="btn btn-primary" type="button">ÜBERNEHMEN</button>
+            <button id="btn-loadout-back" class="btn btn-ghost" type="button">ZURÜCK</button>
+          </div>
+        </div>
       </section>
 
       <section id="overlay-upgrade" class="overlay overlay-upgrade is-hidden" aria-label="Upgrade wählen">
@@ -222,7 +266,7 @@
               <strong id="stat-best">000000</strong>
             </div>
             <div class="stat">
-              <span>WELLE</span>
+              <span>LEVEL</span>
               <strong id="stat-wave">01</strong>
             </div>
             <div class="stat">

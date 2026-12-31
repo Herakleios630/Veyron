@@ -4,14 +4,14 @@ export type WeaponId = 'pulse' | 'scatter' | 'lance' | 'nova' | 'arc' | 'rail';
 
 export const WEAPON_IDS: readonly WeaponId[] = ['pulse', 'scatter', 'lance', 'nova', 'arc', 'rail'];
 export const WEAPON_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'] as const;
-export const MAX_WEAPON_LEVEL = WEAPON_ROMAN.length;
-export const MAX_MISSILE_LEVEL = 8;
-export const MAX_OVERDRIVE_LEVEL = 8;
+export const MAX_WEAPON_LEVEL = 10;
+export const MAX_MISSILE_LEVEL = 6;
+export const MAX_OVERDRIVE_LEVEL = 5;
 export const MAX_ARMOR_LEVEL = 4;
 export const MAX_WING_LEVEL = 3;
 export const MAX_SHIELD_LEVEL = 3;
-export const OVERDRIVE_DAMAGE_STEP = 0.08;
-export const OVERDRIVE_RATE_FACTOR = 0.95;
+export const OVERDRIVE_DAMAGE_STEP = 0.06;
+export const OVERDRIVE_RATE_FACTOR = 0.96;
 
 export function roman(level: number): string {
   return WEAPON_ROMAN[Math.max(1, Math.round(level)) - 1] ?? String(level);
@@ -77,56 +77,49 @@ function extendLevels(base: WeaponLevelSpec[], extend: (level: number) => Weapon
 
 function pulseBoltCount(level: number): number {
   if (level <= 4) return level;
-  return Math.min(9, 4 + Math.floor((level - 3) / 2));
+  return 4;
 }
 
 function pulseExtend(level: number): WeaponLevelSpec {
   const k = level - 4;
   return spec({
-    interval: Math.max(0.08, 0.125 * Math.pow(0.97, k)),
-    damage: 12.5 * Math.pow(1.065, k),
-    speed: 82 + k * 1.6,
-    scale: 0.98 + Math.min(0.16, k * 0.02),
+    interval: Math.max(0.13, 0.145 * Math.pow(0.99, k)),
+    damage: 11 * Math.pow(1.04, k),
+    speed: 82 + k,
+    scale: 0.98 + Math.min(0.1, k * 0.015),
     pierce: level >= 10 ? 1 : 0,
-    splash: level >= 8 ? 0.7 : 0,
-    pattern: fan(pulseBoltCount(level), 0.42, 0.14 + k * 0.012),
+    splash: level >= 8 ? 0.8 : 0,
+    pattern: fan(pulseBoltCount(level), 0.42, 0.14 + k * 0.008),
   });
 }
 
 // --- Streufeuer --------------------------------------------------------------
 
 function scatterBoltCount(level: number): number {
-  return level <= 4 ? [3, 5, 7, 9][level - 1] : 9 + (level - 4);
+  return level <= 4 ? [3, 5, 7, 9][level - 1] : Math.min(12, 9 + Math.floor((level - 4) / 2));
 }
 
 function scatterExtend(level: number): WeaponLevelSpec {
   const k = level - 4;
   return spec({
-    interval: Math.max(0.12, 0.205 * Math.pow(0.97, k)),
-    damage: 10.5 * Math.pow(1.06, k),
-    speed: 74 + k,
+    interval: Math.max(0.18, 0.22 * Math.pow(0.99, k)),
+    damage: 8 * Math.pow(1.035, k),
+    speed: 74 + k * 0.6,
     scale: 0.86,
-    life: Math.min(1.12, 0.96 + k * 0.015),
+    life: Math.min(1.05, 0.96 + k * 0.008),
     pierce: level >= 9 ? 1 : 0,
-    pattern: fan(scatterBoltCount(level), 0.26, 0.6 + k * 0.025),
+    pattern: fan(scatterBoltCount(level), 0.26, 0.6 + k * 0.012),
   });
 }
 
 // --- Laser-Lanze -------------------------------------------------------------
 
 function lanceBoltCount(level: number): number {
-  if (level <= 2) return 1;
-  if (level <= 5) return 2;
-  if (level <= 9) return 3;
-  return 4;
+  return level <= 2 ? 1 : 2;
 }
 
 function lancePierce(level: number): number {
-  if (level === 1) return 1;
-  if (level === 2) return 2;
-  if (level === 3) return 2;
-  if (level === 4) return 3;
-  return Math.min(9, 3 + Math.floor((level - 3) / 2));
+  return [1, 1, 2, 2, 2, 3, 3, 3, 4, 4][Math.max(1, Math.min(10, level)) - 1];
 }
 
 function lancePattern(level: number): BoltSpec[] {
@@ -138,10 +131,10 @@ function lancePattern(level: number): BoltSpec[] {
 function lanceExtend(level: number): WeaponLevelSpec {
   const k = level - 4;
   return spec({
-    interval: Math.max(0.13, 0.28 * Math.pow(0.97, k)),
-    damage: 39 * Math.pow(1.07, k),
-    speed: 114 + k * 2,
-    scale: 1.35 + Math.min(0.24, k * 0.025),
+    interval: Math.max(0.24, 0.3 * Math.pow(0.992, k)),
+    damage: 33 * Math.pow(1.035, k),
+    speed: 114 + k * 1.2,
+    scale: 1.35 + Math.min(0.15, k * 0.02),
     pierce: lancePierce(level),
     pattern: lancePattern(level),
   });
@@ -150,71 +143,69 @@ function lanceExtend(level: number): WeaponLevelSpec {
 // --- Nova-Werfer -------------------------------------------------------------
 
 function novaBoltCount(level: number): number {
-  return level <= 4 ? [1, 1, 2, 3][level - 1] : Math.min(7, 3 + Math.ceil((level - 4) / 2));
+  return level <= 4 ? [1, 1, 2, 2][level - 1] : 2;
 }
 
 function novaSplash(level: number): number {
   if (level <= 4) return [1.9, 2.2, 2.2, 2.4][level - 1];
-  return Math.min(3.2, 2.4 + (level - 4) * 0.1);
+  return Math.min(3.0, 2.4 + (level - 4) * 0.1);
 }
 
 function novaExtend(level: number): WeaponLevelSpec {
   const k = level - 4;
   return spec({
-    interval: Math.max(0.17, 0.37 * Math.pow(0.975, k)),
-    damage: 42 * Math.pow(1.065, k),
-    speed: 64 + k * 1.2,
-    scale: 1.6 + Math.min(0.25, k * 0.03),
+    interval: Math.max(0.28, 0.38 * Math.pow(0.99, k)),
+    damage: 38 * Math.pow(1.04, k),
+    speed: 64 + k * 0.8,
+    scale: 1.6 + Math.min(0.18, k * 0.02),
     splash: novaSplash(level),
-    pattern: fan(novaBoltCount(level), 0.46, 0.04 + k * 0.012),
+    pattern: fan(novaBoltCount(level), 0.8, 0.04 + k * 0.012),
   });
 }
 
 // --- Kettenblitz -------------------------------------------------------------
 
 function arcBoltCount(level: number): number {
-  return Math.min(6, 1 + Math.floor((level - 1) / 2));
+  return Math.min(3, 1 + Math.floor((level - 1) / 4));
 }
 
 function arcJumps(level: number): number {
-  return 1 + Math.floor((level - 1) / 2);
+  return Math.min(4, 1 + Math.floor((level - 1) / 3));
 }
 
 function arcSpec(level: number): WeaponLevelSpec {
   return spec({
-    interval: Math.max(0.11, 0.24 * Math.pow(0.975, level - 1)),
-    damage: 8.5 * Math.pow(1.06, level - 1),
-    speed: 90 + level,
-    scale: 0.9 + Math.min(0.15, level * 0.012),
+    interval: Math.max(0.19, 0.24 * Math.pow(0.992, level - 1)),
+    damage: 8.5 * Math.pow(1.03, level - 1),
+    speed: 90 + level * 0.6,
+    scale: 0.9 + Math.min(0.13, level * 0.012),
     life: 1.25,
     chain: arcJumps(level),
-    chainRange: 4.7 + level * 0.12,
-    pattern: fan(arcBoltCount(level), 0.5, 0.12 + level * 0.01),
+    chainRange: 4.7 + level * 0.08,
+    pattern: fan(arcBoltCount(level), 0.5, 0.12 + level * 0.008),
   });
 }
 
 // --- Massentreiber -----------------------------------------------------------
 
 function railBoltCount(level: number): number {
-  if (level <= 4) return 1;
-  if (level <= 8) return 2;
-  return 3;
+  return level <= 6 ? 1 : 2;
 }
 
 function railPierce(level: number): number {
-  return Math.min(9, 2 + Math.floor((level - 1) / 2));
+  return Math.min(5, 2 + Math.floor((level - 1) / 3));
 }
 
 function railSpec(level: number): WeaponLevelSpec {
   const count = railBoltCount(level);
   return spec({
-    interval: Math.max(0.3, 0.64 * Math.pow(0.97, level - 1)),
-    damage: 82 * Math.pow(1.075, level - 1),
-    speed: 154 + level * 2,
-    scale: 1.75 + Math.min(0.35, level * 0.03),
+    interval: Math.max(0.48, 0.64 * Math.pow(0.99, level - 1)),
+    damage: 82 * Math.pow(1.04, level - 1),
+    speed: 154 + level * 1.2,
+    scale: 1.75 + Math.min(0.25, level * 0.02),
     pierce: railPierce(level),
     life: 1.3,
-    pattern: fan(count, count === 2 ? 0.72 : 0.52, 0),
+    pattern: fan(count, 0.72, 0),
   });
 }
 
@@ -238,18 +229,18 @@ export const WEAPONS: Record<WeaponId, WeaponMeta> = {
       [
         spec({ interval: 0.16, damage: 15, speed: 80, scale: 1.15, pattern: [{ x: 0, vx: 0 }] }),
         spec({
-          interval: 0.15,
-          damage: 13,
+          interval: 0.155,
+          damage: 12,
           speed: 80,
-          scale: 1.05,
+          scale: 1.02,
           pattern: [
             { x: -0.42, vx: 0 },
             { x: 0.42, vx: 0 },
           ],
         }),
         spec({
-          interval: 0.14,
-          damage: 12,
+          interval: 0.15,
+          damage: 11,
           speed: 80,
           scale: 1.0,
           pattern: [
@@ -259,8 +250,8 @@ export const WEAPONS: Record<WeaponId, WeaponMeta> = {
           ],
         }),
         spec({
-          interval: 0.125,
-          damage: 12,
+          interval: 0.145,
+          damage: 11,
           speed: 82,
           scale: 0.98,
           pattern: [
@@ -287,9 +278,9 @@ export const WEAPONS: Record<WeaponId, WeaponMeta> = {
     levels: extendLevels(
       [
         spec({ interval: 0.25, damage: 9, speed: 70, scale: 0.92, life: 0.95, pattern: fan(3, 0.34, 0.18) }),
-        spec({ interval: 0.24, damage: 9, speed: 70, scale: 0.9, life: 0.95, pattern: fan(5, 0.34, 0.36) }),
-        spec({ interval: 0.225, damage: 10, speed: 72, scale: 0.88, life: 0.95, pattern: fan(7, 0.32, 0.48) }),
-        spec({ interval: 0.205, damage: 10, speed: 74, scale: 0.86, life: 0.96, pattern: fan(9, 0.3, 0.6) }),
+        spec({ interval: 0.24, damage: 8, speed: 70, scale: 0.9, life: 0.95, pattern: fan(5, 0.34, 0.36) }),
+        spec({ interval: 0.23, damage: 8, speed: 72, scale: 0.88, life: 0.95, pattern: fan(7, 0.32, 0.48) }),
+        spec({ interval: 0.22, damage: 8, speed: 74, scale: 0.86, life: 0.96, pattern: fan(9, 0.3, 0.6) }),
       ],
       scatterExtend,
     ),
@@ -306,10 +297,10 @@ export const WEAPONS: Record<WeaponId, WeaponMeta> = {
     levels: extendLevels(
       [
         spec({ interval: 0.34, damage: 27, speed: 112, scale: 1.35, pierce: 1, life: 1.05, pattern: [{ x: 0, vx: 0 }] }),
-        spec({ interval: 0.3, damage: 35, speed: 112, scale: 1.4, pierce: 2, life: 1.05, pattern: [{ x: 0, vx: 0 }] }),
+        spec({ interval: 0.32, damage: 32, speed: 112, scale: 1.4, pierce: 1, life: 1.05, pattern: [{ x: 0, vx: 0 }] }),
         spec({
-          interval: 0.31,
-          damage: 31,
+          interval: 0.32,
+          damage: 28,
           speed: 112,
           scale: 1.3,
           pierce: 2,
@@ -320,11 +311,11 @@ export const WEAPONS: Record<WeaponId, WeaponMeta> = {
           ],
         }),
         spec({
-          interval: 0.28,
-          damage: 39,
+          interval: 0.30,
+          damage: 33,
           speed: 114,
           scale: 1.35,
-          pierce: 3,
+          pierce: 2,
           life: 1.05,
           pattern: [
             { x: -0.34, vx: 0 },
@@ -347,12 +338,12 @@ export const WEAPONS: Record<WeaponId, WeaponMeta> = {
     levels: extendLevels(
       [
         spec({ interval: 0.42, damage: 36, speed: 60, scale: 1.55, splash: 1.9, pattern: [{ x: 0, vx: 0 }] }),
-        spec({ interval: 0.38, damage: 44, speed: 62, scale: 1.65, splash: 2.2, pattern: [{ x: 0, vx: 0 }] }),
+        spec({ interval: 0.40, damage: 40, speed: 62, scale: 1.65, splash: 2.2, pattern: [{ x: 0, vx: 0 }] }),
         spec({
-          interval: 0.4,
-          damage: 40,
+          interval: 0.40,
+          damage: 36,
           speed: 62,
-          scale: 1.55,
+          scale: 1.6,
           splash: 2.2,
           pattern: [
             { x: -0.4, vx: 0 },
@@ -360,15 +351,14 @@ export const WEAPONS: Record<WeaponId, WeaponMeta> = {
           ],
         }),
         spec({
-          interval: 0.37,
-          damage: 42,
+          interval: 0.38,
+          damage: 38,
           speed: 64,
           scale: 1.6,
           splash: 2.4,
           pattern: [
-            { x: -0.55, vx: 0 },
-            { x: 0, vx: 0 },
-            { x: 0.55, vx: 0 },
+            { x: -0.4, vx: 0 },
+            { x: 0.4, vx: 0 },
           ],
         }),
       ],
@@ -410,24 +400,136 @@ export interface MissileLevelSpec {
 }
 
 export const MISSILE_LEVELS: MissileLevelSpec[] = [
-  { interval: 1.7, salvo: 1, damage: 32, splash: 2.2, speed: 42, turnRate: 5.2 },
-  { interval: 1.35, salvo: 1, damage: 40, splash: 2.5, speed: 44, turnRate: 5.6 },
-  { interval: 1.35, salvo: 2, damage: 42, splash: 2.8, speed: 46, turnRate: 6.0 },
-  { interval: 1.05, salvo: 2, damage: 50, splash: 3.1, speed: 50, turnRate: 6.6 },
-  { interval: 0.95, salvo: 3, damage: 56, splash: 3.3, speed: 52, turnRate: 7.0 },
-  { interval: 0.9, salvo: 3, damage: 64, splash: 3.5, speed: 54, turnRate: 7.4 },
-  { interval: 0.8, salvo: 4, damage: 70, splash: 3.8, speed: 56, turnRate: 7.8 },
-  { interval: 0.7, salvo: 4, damage: 82, splash: 4.1, speed: 60, turnRate: 8.4 },
+  { interval: 1.95, salvo: 1, damage: 26, splash: 2.0, speed: 42, turnRate: 5.2 },
+  { interval: 1.7, salvo: 1, damage: 32, splash: 2.2, speed: 44, turnRate: 5.6 },
+  { interval: 1.5, salvo: 2, damage: 32, splash: 2.4, speed: 46, turnRate: 6.0 },
+  { interval: 1.3, salvo: 2, damage: 38, splash: 2.6, speed: 48, turnRate: 6.4 },
+  { interval: 1.15, salvo: 3, damage: 38, splash: 2.8, speed: 50, turnRate: 6.9 },
+  { interval: 1.1, salvo: 3, damage: 42, splash: 3.0, speed: 52, turnRate: 7.4 },
 ];
 
 export const MISSILE_COLOR: Rgb = [2.6, 1.35, 0.5];
 export const MISSILE_ACCENT = '#ffb84d';
 
-export type UpgradeKind = 'weapon' | 'missile' | 'wing' | 'shield' | 'overdrive' | 'armor' | 'repair' | 'bonus';
+export type SecondaryId = 'missile' | 'flak' | 'drone' | 'shield' | 'nano' | 'emp';
+export const SECONDARY_IDS: readonly SecondaryId[] = ['missile', 'flak', 'drone', 'shield', 'nano', 'emp'];
+export const MAX_SECONDARY_LEVELS: Record<SecondaryId, number> = { missile: 6, flak: 6, drone: 3, shield: 3, nano: 6, emp: 6 };
+
+export interface SecondaryMeta {
+  id: SecondaryId;
+  name: string;
+  short: string;
+  glyph: string;
+  accent: string;
+  description: string;
+}
+
+export const SECONDARIES: Record<SecondaryId, SecondaryMeta> = {
+  missile: {
+    id: 'missile',
+    name: 'ZIELRAKETEN',
+    short: 'RAK',
+    glyph: '➤',
+    accent: MISSILE_ACCENT,
+    description: 'Zielsuchende Raketen mit Flächenschaden. Feuern automatisch auf das nächste Ziel.',
+  },
+  flak: {
+    id: 'flak',
+    name: 'FLAK-GESCHÜTZ',
+    short: 'FLAK',
+    glyph: '✹',
+    accent: '#ffd166',
+    description: 'Automatisches Flakgeschütz: Granaten detonieren mit Flächenschaden über gegnerischen Formationen.',
+  },
+  drone: {
+    id: 'drone',
+    name: 'BEGLEITDROHNEN',
+    short: 'DRN',
+    glyph: '◈',
+    accent: '#6ff4ff',
+    description: 'Autonome Drohnen kreisen um den Interceptor und beschießen Ziele mit Cyan-Bolzen.',
+  },
+  shield: {
+    id: 'shield',
+    name: 'PHASENSCHILD',
+    short: 'SCHILD',
+    glyph: '◉',
+    accent: '#70d8ff',
+    description: 'Energetische Schildladungen absorbieren Treffer und laden sich nach einiger Zeit wieder auf.',
+  },
+  nano: {
+    id: 'nano',
+    name: 'NANO-REPARATUR',
+    short: 'NANO',
+    glyph: '✚',
+    accent: '#72ffc4',
+    description: 'Reparatur-Naniten flicken die Hülle kontinuierlich, solange der Interceptor lebt.',
+  },
+  emp: {
+    id: 'emp',
+    name: 'EMP-IMPULS',
+    short: 'EMP',
+    glyph: '◎',
+    accent: '#9fe8ff',
+    description: 'Periodischer elektromagnetischer Impuls: löscht feindliche Projektile im Umkreis und beschädigt nahe Gegner.',
+  },
+};
+
+export const FLAK_LEVELS = [
+  { interval: 1.5, count: 2, damage: 9, radius: 1.8 },
+  { interval: 1.38, count: 2, damage: 11, radius: 1.95 },
+  { interval: 1.28, count: 3, damage: 13, radius: 2.1 },
+  { interval: 1.18, count: 3, damage: 15, radius: 2.25 },
+  { interval: 1.08, count: 4, damage: 17, radius: 2.4 },
+  { interval: 0.98, count: 4, damage: 20, radius: 2.55 },
+];
+export const DRONE_DAMAGE = [0, 4.5, 5.5, 7.0];
+export const DRONE_INTERVAL = 0.55;
+export const EMP_LEVELS = [
+  { interval: 9.5, radius: 4.0, damage: 16 },
+  { interval: 8.8, radius: 4.3, damage: 22 },
+  { interval: 8.0, radius: 4.6, damage: 29 },
+  { interval: 7.2, radius: 4.9, damage: 37 },
+  { interval: 6.5, radius: 5.2, damage: 46 },
+  { interval: 5.8, radius: 5.5, damage: 58 },
+];
+export const SHIELD_RECHARGE_TIMES = [16, 14, 12];
+export const NANO_REGEN_PER_SECOND = [0, 0.5, 0.75, 1.0, 1.3, 1.6, 2.0];
+
+export function secondaryLabel(_id: SecondaryId, level: number): string {
+  return level > 0 ? `${roman(level)}` : '–';
+}
+
+export function secondaryTrait(id: SecondaryId, level: number): string {
+  const lvl = Math.max(1, Math.min(MAX_SECONDARY_LEVELS[id], level));
+  switch (id) {
+    case 'missile': {
+      const m = MISSILE_LEVELS[lvl - 1];
+      return `Salve ${m.salvo} · ${m.damage} Schaden · Radius ${m.splash.toFixed(1)} m`;
+    }
+    case 'flak': {
+      const f = FLAK_LEVELS[lvl - 1];
+      return `${f.count} Granaten · ${f.damage} Schaden · Radius ${f.radius.toFixed(1)} m`;
+    }
+    case 'drone':
+      return `${lvl} Drohne${lvl > 1 ? 'n' : ''} · ${DRONE_DAMAGE[lvl].toFixed(1)} Schaden pro Bolzen`;
+    case 'shield':
+      return `${lvl} Schildladung${lvl > 1 ? 'en' : ''} · Nachladen alle ${SHIELD_RECHARGE_TIMES[lvl - 1]} s`;
+    case 'nano':
+      return `+${NANO_REGEN_PER_SECOND[lvl].toFixed(1)} Hülle pro Sekunde`;
+    case 'emp': {
+      const e = EMP_LEVELS[lvl - 1];
+      return `Alle ${e.interval.toFixed(1)} s · Radius ${e.radius.toFixed(1)} m · ${e.damage} Schaden`;
+    }
+  }
+}
+
+export type UpgradeKind = 'primary' | 'secondary' | 'overdrive' | 'armor' | 'repair' | 'bonus';
 
 export interface UpgradeChoice {
   kind: UpgradeKind;
-  weapon?: WeaponId;
+  primaryId?: WeaponId;
+  secondaryId?: SecondaryId;
   level: number;
   title: string;
   category: string;
@@ -439,10 +541,11 @@ export interface UpgradeChoice {
 
 export interface BuildSnapshot {
   activeWeapon: WeaponId;
+  activeSlot: number;
+  primarySlots: WeaponId[];
   weaponLevels: Record<WeaponId, number>;
-  missileLevel: number;
-  wingLevel: number;
-  shieldLevel: number;
+  secondarySlots: SecondaryId[];
+  secondaryLevels: Record<SecondaryId, number>;
   shieldCharges: number;
   overdriveLevel: number;
   armorLevel: number;
@@ -450,79 +553,42 @@ export interface BuildSnapshot {
   hullMax: number;
 }
 
-function weaponCard(id: WeaponId, level: number, mode: 'upgrade' | 'switch'): UpgradeChoice {
+function primaryCard(id: WeaponId, level: number, slotIndex: number, mode: 'upgrade' | 'other'): UpgradeChoice {
   const meta = WEAPONS[id];
-  const s = meta.levels[level - 1];
+  const s = meta.levels[Math.min(level, MAX_WEAPON_LEVEL) - 1];
   const extras: string[] = [];
   if (s.pierce > 0) extras.push('Durchschlag');
   if (s.splash > 0) extras.push('Splash');
   if (s.chain > 0) extras.push('Kettenblitz');
   return {
-    kind: 'weapon',
-    weapon: id,
+    kind: 'primary',
+    primaryId: id,
     level,
     title: `${meta.name} ${roman(level)}`,
-    category: mode === 'upgrade' ? 'PRIMÄRWAFFE // UPGRADE' : 'PRIMÄRWAFFE // WECHSEL',
+    category: mode === 'upgrade' ? `PRIMÄRWAFFE ${slotIndex + 1} // UPGRADE` : `PRIMÄRWAFFE ${slotIndex + 1} // AUSBAU`,
     description: meta.description,
     stats: [
       `${s.pattern.length} Bolzen · ${Math.round(s.damage)} Schaden${extras.length > 0 ? ` · ${extras.join(' + ')}` : ''}`,
       `Feuerrate ${(1 / s.interval).toFixed(1)}/s · Tempo ${Math.round(s.speed)}`,
-      meta.trait(level),
+      `${meta.trait(level)} · Stufe ${level}/${MAX_WEAPON_LEVEL}`,
     ],
     accent: meta.accent,
     glyph: meta.glyph,
   };
 }
 
-function missileCard(level: number): UpgradeChoice {
-  const s = MISSILE_LEVELS[level - 1];
+function secondaryCard(id: SecondaryId, level: number): UpgradeChoice {
+  const meta = SECONDARIES[id];
   return {
-    kind: 'missile',
+    kind: 'secondary',
+    secondaryId: id,
     level,
-    title: `ZIELRAKETEN ${roman(level)}`,
-    category: 'SEKUNDÄRWAFFE',
-    description: 'Automatische, zielsuchende Raketen mit Flächenschaden. Feuern unabhängig von der Primärwaffe.',
-    stats: [
-      `Salve: ${s.salvo} Rakete${s.salvo > 1 ? 'n' : ''} · ${s.damage} Schaden`,
-      `Flächenschaden ${Math.round(s.damage * 0.5)} · Radius ${s.splash.toFixed(1)} m`,
-      `Nachladen alle ${s.interval.toFixed(2)} s · Stufe ${level}/${MAX_MISSILE_LEVEL}`,
-    ],
-    accent: MISSILE_ACCENT,
-    glyph: '➤',
-  };
-}
-
-function wingCard(level: number): UpgradeChoice {
-  return {
-    kind: 'wing',
-    level,
-    title: `BEGLEITDROHNEN ${roman(level)}`,
-    category: 'SEKUNDÄRWAFFE // DROHNEN',
-    description: 'Autonome Drohnen kreisen um den Interzeptor und beschießen Ziele mit Cyan-Bolzen.',
-    stats: [
-      `+1 Drohne · insgesamt ${level} im Orbit`,
-      'Feuert autonom im 0,42-s-Takt',
-      `Stufe ${level} von ${MAX_WING_LEVEL}`,
-    ],
-    accent: '#6ff4ff',
-    glyph: '◈',
-  };
-}
-
-function shieldCard(level: number, charges: number): UpgradeChoice {
-  return {
-    kind: 'shield',
-    level,
-    title: `PHASENSCHILD ${roman(level)}`,
-    category: 'DEFENSIVE // SCHILD',
-    description: 'Ein energetischer Schild absorbiert den nächsten Treffer und lädt sich danach wieder auf.',
-    stats: [
-      `Schildladungen: ${charges} → ${level} (max. ${level})`,
-      'Absorbiert einen Treffer vollständig',
-      `Lädt alle 9 s eine Ladung nach · Stufe ${level}/${MAX_SHIELD_LEVEL}`,
-    ],
-    accent: '#70d8ff',
-    glyph: '◉',
+    title: `${meta.name} ${roman(level)}`,
+    category: `SEKUNDÄRWAFFE // ${meta.short}`,
+    description: meta.description,
+    stats: [secondaryTrait(id, level), `Stufe ${level} von ${MAX_SECONDARY_LEVELS[id]}`, 'Immer aktiv – belegt einen Sekundär-Slot'],
+    accent: meta.accent,
+    glyph: meta.glyph,
   };
 }
 
@@ -536,7 +602,7 @@ function overdriveCard(level: number): UpgradeChoice {
     description: 'Verbessert Schaden und Feuerrate aller Primärwaffen dauerhaft.',
     stats: [
       `Schaden +${Math.round(level * OVERDRIVE_DAMAGE_STEP * 100)} % · Feuerrate +${rate} %`,
-      'Gilt für alle Primärwaffen und Drohnen',
+      'Gilt für Primärwaffen, Raketen, Flak, Drohnen und EMP',
       `Stufe ${level} von ${MAX_OVERDRIVE_LEVEL}`,
     ],
     accent: '#ffd36b',
@@ -550,8 +616,8 @@ function armorCard(level: number, hullMax: number): UpgradeChoice {
     level,
     title: `HÜLLENPANZERUNG ${roman(level)}`,
     category: 'DEFENSIVE // PANZERUNG',
-    description: 'Erhöht die maximale Hülle und repariert den Interzeptor sofort.',
-    stats: [`Max. Hülle: ${hullMax} → ${hullMax + 25}`, 'Sofortreparatur +25 Hülle', `Stufe ${level} von ${MAX_ARMOR_LEVEL}`],
+    description: 'Erhöht die maximale Hülle und repariert den Interceptor sofort.',
+    stats: [`Max. Hülle: ${hullMax} → ${hullMax + 20}`, 'Sofortreparatur +20 Hülle', `Stufe ${level} von ${MAX_ARMOR_LEVEL}`],
     accent: '#72ffc4',
     glyph: '⬢',
   };
@@ -563,8 +629,8 @@ function repairCard(): UpgradeChoice {
     level: 1,
     title: 'NOTREPARATUR',
     category: 'DEFENSIVE // REPARATUR',
-    description: 'Repariert die Hülle sofort um 50 Punkte.',
-    stats: ['Hülle +50', 'Sofort einsatzbereit'],
+    description: 'Repariert die Hülle sofort um 30 Punkte.',
+    stats: ['Hülle +30', 'Sofort einsatzbereit'],
     accent: '#72ffc4',
     glyph: '✚',
   };
@@ -577,7 +643,7 @@ function bonusCard(): UpgradeChoice {
     title: 'SEKTOR-BONUS',
     category: 'BONUS',
     description: 'Sofortige Gutschrift auf das Punktekonto.',
-    stats: ['+750 Punkte', 'Kein Modul verbaut'],
+    stats: ['+500 Punkte', 'Kein Modul verbaut'],
     accent: '#ffe08a',
     glyph: '◆',
   };
@@ -593,52 +659,58 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
 }
 
 /**
- * Rollt drei Upgrade-Karten für die Auswahl:
- *  - bevorzugt ein Primärwaffen-Upgrade (oder einen Waffenwechsel),
- *  - garantiert ein Nicht-Waffen-Modul (Raketen, Drohnen, Schild, Feuerleitung, Panzerung, Reparatur),
- *  - füllt die dritte Karte zufällig aus dem Restpool auf.
+ * Rollt drei Upgrade-Karten:
+ *  1. Ausbau der aktiven Primärwaffe (bzw. einer anderen Slot-Waffe, falls max),
+ *  2. Ausbau einer ausgerüsteten Sekundärwaffe (garantiert, solange ausbaubar),
+ *  3. zufällig aus weiteren Primär-/Sekundär-Upgrades, Feuerleitung, Panzerung, Reparatur.
  */
 export function rollUpgradeChoices(build: BuildSnapshot, random: () => number = Math.random): UpgradeChoice[] {
-  const active = build.activeWeapon;
-  const activeLevel = build.weaponLevels[active];
-
-  const weaponCards: UpgradeChoice[] = [];
-  if (activeLevel < MAX_WEAPON_LEVEL) {
-    weaponCards.push(weaponCard(active, activeLevel + 1, 'upgrade'));
-  }
-  const switchable = shuffle(
-    WEAPON_IDS.filter((id) => id !== active && build.weaponLevels[id] < MAX_WEAPON_LEVEL),
-    random,
-  );
-  for (const id of switchable) weaponCards.push(weaponCard(id, build.weaponLevels[id] + 1, 'switch'));
-
-  const nonWeapon: UpgradeChoice[] = [];
-  if (build.missileLevel < MAX_MISSILE_LEVEL) nonWeapon.push(missileCard(build.missileLevel + 1));
-  if (build.wingLevel < MAX_WING_LEVEL) nonWeapon.push(wingCard(build.wingLevel + 1));
-  if (build.shieldLevel < MAX_SHIELD_LEVEL) nonWeapon.push(shieldCard(build.shieldLevel + 1, build.shieldCharges));
-  if (build.overdriveLevel < MAX_OVERDRIVE_LEVEL) nonWeapon.push(overdriveCard(build.overdriveLevel + 1));
-  if (build.armorLevel < MAX_ARMOR_LEVEL) nonWeapon.push(armorCard(build.armorLevel + 1, build.hullMax));
-  if (build.hull < build.hullMax) nonWeapon.push(repairCard());
+  const slots = build.primarySlots;
+  const activeSlot = Math.max(0, Math.min(slots.length - 1, build.activeSlot));
+  const active = slots[activeSlot] ?? build.activeWeapon;
 
   const picks: UpgradeChoice[] = [];
-  if (weaponCards.length > 0) picks.push(weaponCards[0]);
-  if (nonWeapon.length > 0) picks.push(nonWeapon[0]);
-
-  const pool = shuffle([...weaponCards.slice(1), ...nonWeapon.slice(1)], random);
-  while (picks.length < 3 && pool.length > 0) picks.push(pool.shift() as UpgradeChoice);
-
-  if (picks.length < 3) {
-    const maxedOthers = shuffle(
-      WEAPON_IDS.filter((id) => id !== active && build.weaponLevels[id] >= MAX_WEAPON_LEVEL),
-      random,
-    );
-    for (const id of maxedOthers) {
-      if (picks.length >= 3) break;
-      picks.push(weaponCard(id, MAX_WEAPON_LEVEL, 'switch'));
-    }
+  const primaryCandidates: UpgradeChoice[] = [];
+  const addPrimary = (id: WeaponId, slotIndex: number): void => {
+    const lvl = build.weaponLevels[id] ?? 1;
+    if (lvl < MAX_WEAPON_LEVEL) primaryCandidates.push(primaryCard(id, lvl + 1, slotIndex, slotIndex === activeSlot ? 'upgrade' : 'other'));
+  };
+  addPrimary(active, activeSlot);
+  for (let i = 0; i < slots.length; i++) {
+    if (i !== activeSlot) addPrimary(slots[i], i);
   }
-  while (picks.length < 3) picks.push(bonusCard());
+  if (primaryCandidates.length > 0) {
+    // Gewichtete Auswahl: aktive Waffe 50 %, jede andere ausgerüstete Waffe 25 %
+    const weights = primaryCandidates.map((c) => (c.category.includes('// UPGRADE') ? 2 : 1));
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
+    let roll = random() * totalWeight;
+    let chosen = 0;
+    for (let i = 0; i < weights.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) {
+        chosen = i;
+        break;
+      }
+    }
+    picks.push(primaryCandidates.splice(chosen, 1)[0]);
+  }
 
+  const secondaryCandidates = shuffle(
+    build.secondarySlots
+      .filter((id) => (build.secondaryLevels[id] ?? 0) > 0 && (build.secondaryLevels[id] ?? 0) < MAX_SECONDARY_LEVELS[id])
+      .map((id) => secondaryCard(id, (build.secondaryLevels[id] ?? 0) + 1)),
+    random,
+  );
+  if (secondaryCandidates.length > 0) picks.push(secondaryCandidates.shift() as UpgradeChoice);
+
+  const pool: UpgradeChoice[] = [...primaryCandidates, ...secondaryCandidates];
+  if (build.overdriveLevel < MAX_OVERDRIVE_LEVEL) pool.push(overdriveCard(build.overdriveLevel + 1));
+  if (build.armorLevel < MAX_ARMOR_LEVEL) pool.push(armorCard(build.armorLevel + 1, build.hullMax));
+  if (build.hull < build.hullMax) pool.push(repairCard());
+
+  const shuffled = shuffle(pool, random);
+  while (picks.length < 3 && shuffled.length > 0) picks.push(shuffled.shift() as UpgradeChoice);
+  while (picks.length < 3) picks.push(bonusCard());
   return picks.slice(0, 3);
 }
 

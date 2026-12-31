@@ -127,9 +127,11 @@ export function createBeamMesh(options: BeamOptions): THREE.Mesh {
   return mesh;
 }
 
+const AIM_DIR = new THREE.Vector3();
+
 /** Richtet einen Kegel so aus, dass seine Spitze auf `apex` liegt und die Achse auf `target` zeigt. */
 export function aimBeam(mesh: THREE.Mesh, apex: THREE.Vector3, target: THREE.Vector3, radius: number): void {
-  const dir = target.clone().sub(apex);
+  const dir = AIM_DIR.copy(target).sub(apex);
   const length = Math.max(0.001, dir.length());
   mesh.position.copy(apex);
   mesh.quaternion.setFromUnitVectors(DOWN, dir.multiplyScalar(1 / length));

@@ -24,6 +24,7 @@ const CITY_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform float uScroll;
   uniform float uReflectionAmount;
+  uniform float uDetail;
   uniform vec3 uTileColorA;
   uniform vec3 uTileColorB;
   uniform vec3 uSeamColor;
@@ -91,26 +92,33 @@ const CITY_FRAGMENT = /* glsl */ `
     col = mix(col, uSeamColor * 0.72, rivet * 0.88);
     col += uHighlightColor * rivetHi * 0.55;
 
-    // Dezente Verschmutzung / Maserung
-    float grime = valueNoise(pp * 0.34) * 0.6 + valueNoise(pp * 1.1) * 0.4;
-    col *= 0.88 + grime * 0.2;
-    float streak = smoothstep(0.62, 0.95, valueNoise(vec2(pp.x * 0.9, pp.y * 0.22) + 3.7));
-    col *= 1.0 - streak * 0.14;
+    // Dezente Verschmutzung / Maserung (auf NIEDRIG übersprungen)
+    if (uDetail > 0.5) {
+      float grime = valueNoise(pp * 0.34) * 0.6 + valueNoise(pp * 1.1) * 0.4;
+      col *= 0.88 + grime * 0.2;
+      float streak = smoothstep(0.62, 0.95, valueNoise(vec2(pp.x * 0.9, pp.y * 0.22) + 3.7));
+      col *= 1.0 - streak * 0.14;
+    }
 
-    // Planare Spiegelung (nur bei aktiver Qualitätsstufe)
-    vec2 ruv = vReflectCoord.xy / vReflectCoord.w;
-    ruv += vec2(sin(pp.y * 0.35 + t * 0.8), cos(pp.x * 0.28 - t * 0.6)) * 0.0022;
-    ruv = clamp(ruv, vec2(0.002), vec2(0.998));
-    vec3 reflected = texture2D(tReflection, ruv).rgb;
-    vec3 v = normalize(cameraPosition - vWorldPos);
-    float ndv = clamp(v.y, 0.0, 1.0);
-    float fresnel = mix(0.1, 0.42, pow(1.0 - ndv, 2.0));
-    vec3 sheen = reflected * fresnel * (1.0 - seam * 0.7) * uReflectionAmount;
-    col += sheen * vec3(0.85, 0.95, 1.08);
+    // Planare Spiegelung (nur bei aktiver Qualitätsstufe; auf NIEDRIG wird der
+    // teure Reflection-Texture-Fetch komplett übersprungen)
+    if (uReflectionAmount > 0.001) {
+      vec2 ruv = vReflectCoord.xy / vReflectCoord.w;
+      ruv += vec2(sin(pp.y * 0.35 + t * 0.8), cos(pp.x * 0.28 - t * 0.6)) * 0.0022;
+      ruv = clamp(ruv, vec2(0.002), vec2(0.998));
+      vec3 reflected = texture2D(tReflection, ruv).rgb;
+      vec3 v = normalize(cameraPosition - vWorldPos);
+      float ndv = clamp(v.y, 0.0, 1.0);
+      float fresnel = mix(0.1, 0.42, pow(1.0 - ndv, 2.0));
+      vec3 sheen = reflected * fresnel * (1.0 - seam * 0.7) * uReflectionAmount;
+      col += sheen * vec3(0.85, 0.95, 1.08);
+    }
 
     // Wanderndes Glanzband wie auf lackiertem Metall
-    float gloss = pow(max(0.0, 0.5 + 0.5 * sin(pp.x * 0.2 + pp.y * 0.08 + t * 0.25)), 18.0);
-    col += uHighlightColor * gloss * 0.08 * (1.0 - seam);
+    if (uDetail > 0.5) {
+      float gloss = pow(max(0.0, 0.5 + 0.5 * sin(pp.x * 0.2 + pp.y * 0.08 + t * 0.25)), 18.0);
+      col += uHighlightColor * gloss * 0.08 * (1.0 - seam);
+    }
 
     // Exponentielles Distanz-Fog
     float dist = distance(cameraPosition, vWorldPos);
@@ -137,6 +145,7 @@ export class CitySurface {
         uTime: { value: 0 },
         uScroll: { value: 0 },
         uReflectionAmount: { value: 1 },
+        uDetail: { value: 1 },
         uTileColorA: { value: new THREE.Color(0.026, 0.125, 0.42) },
         uTileColorB: { value: new THREE.Color(0.07, 0.285, 0.82) },
         uSeamColor: { value: new THREE.Color(0.006, 0.018, 0.055) },
@@ -164,6 +173,18 @@ export class CitySurface {
 
   setReflectionAmount(amount: number): void {
     this.material.uniforms.uReflectionAmount.value = Math.max(0, Math.min(1, amount));
+  }
+
+  setDetail(detail: number): void {
+    this.material.uniforms.uDetail.value = detail > 0.5 ? 1 : 0;
+  }
+
+  setColors(theme: { tileA: Rgb; tileB: Rgb; seam: Rgb; highlight: Rgb }): void {
+    const u = this.material.uniforms;
+    (u.uTileColorA.value as THREE.Color).setRGB(theme.tileA[0], theme.tileA[1], theme.tileA[2]);
+    (u.uTileColorB.value as THREE.Color).setRGB(theme.tileB[0], theme.tileB[1], theme.tileB[2]);
+    (u.uSeamColor.value as THREE.Color).setRGB(theme.seam[0], theme.seam[1], theme.seam[2]);
+    (u.uHighlightColor.value as THREE.Color).setRGB(theme.highlight[0], theme.highlight[1], theme.highlight[2]);
   }
 
   setTheme(theme: { fogColor: number; fogDensity: number; tint?: Rgb }): void {

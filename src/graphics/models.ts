@@ -684,7 +684,7 @@ export interface BossModel {
   refs: BossRefs;
 }
 
-export function createBossModel(lib: MaterialLibrary): BossModel {
+export function createBossModel(lib: MaterialLibrary, light: THREE.PointLight): BossModel {
   const group = new THREE.Group();
   group.name = 'VeyronCore';
 
@@ -806,10 +806,8 @@ export function createBossModel(lib: MaterialLibrary): BossModel {
   }
   group.add(ringB);
 
-  const light = new THREE.PointLight(0xff6ab4, 55, 34, 2);
-  light.position.set(0, 0.9, 2.6);
-  group.add(light);
-
+  // Das Punktlicht wird vom EnemySystem dauerhaft in der Szene gehalten,
+  // damit beim Boss-Spawn keine Lichtanzahl-Änderung (Shader-Recompile) entsteht.
   group.scale.setScalar(1.08);
   return { group, refs: { ringA, ringB, eye, light } };
 }

@@ -107,6 +107,17 @@ export class RenderPipeline {
   }
 
   setQuality(profile: QualityProfile): void {
+    this.applyQuality(profile, this.renderScale);
+  }
+
+  /** Setzt Qualitätsprofil und Render-Skalierung in einem Schritt (nur ein Resize). */
+  applyQuality(profile: QualityProfile, renderScale = 1): void {
+    const nextScale = THREE.MathUtils.clamp(renderScale, 0.5, 1);
+    const levelChanged = profile.level !== this.quality.level;
+    if (!levelChanged) {
+      this.setRenderScale(nextScale);
+      return;
+    }
     this.quality = profile;
     for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
       target.samples = profile.msaa;
@@ -116,7 +127,8 @@ export class RenderPipeline {
     this.scatterPass.enabled = profile.scatter;
     this.reflection.setResolutionScale(profile.reflectionScale);
     this.frameIndex = 0;
-    if (this.width > 1 && this.height > 1) this.setSize(this.width, this.height);
+    this.renderScale = nextScale;
+    if (this.width > 1 && this.height > 1) this.setSize(this.width, this.height, true);
   }
 
   setRenderScale(scale: number): void {
@@ -126,23 +138,31 @@ export class RenderPipeline {
     if (this.width > 1 && this.height > 1) this.setSize(this.width, this.height);
   }
 
-  setSize(width: number, height: number): void {
-    this.width = Math.max(1, Math.round(width));
-    this.height = Math.max(1, Math.round(height));
+  setSize(width: number, height: number, force = false): void {
+    const w = Math.max(1, Math.round(width));
+    const h = Math.max(1, Math.round(height));
     const pixelRatio = Math.max(
       0.5,
       Math.min(window.devicePixelRatio || 1, this.quality.pixelRatioCap) * this.renderScale,
     );
+    const dimChanged = force || w !== this.width || h !== this.height;
+    const ratioChanged = force || Math.abs(pixelRatio - this.effectivePixelRatio) > 0.001;
+    if (!dimChanged && !ratioChanged) return;
+    this.width = w;
+    this.height = h;
     this.effectivePixelRatio = pixelRatio;
-    this.renderer.setPixelRatio(pixelRatio);
-    this.renderer.setSize(this.width, this.height, false);
+
+    // Nur das ändern, was sich wirklich geändert hat: adaptive Auflösung
+    // ändert meist nur die Pixeldichte, nicht die CSS-Dimension.
+    if (ratioChanged) this.renderer.setPixelRatio(pixelRatio);
+    if (dimChanged) this.renderer.setSize(w, h, false);
     if (!this.quality.direct) {
-      this.composer.setPixelRatio(pixelRatio);
-      this.composer.setSize(this.width, this.height);
+      if (ratioChanged) this.composer.setPixelRatio(pixelRatio);
+      if (dimChanged) this.composer.setSize(w, h);
     }
     if (this.quality.reflection) {
-      const effectiveW = Math.round(this.width * pixelRatio);
-      const effectiveH = Math.round(this.height * pixelRatio);
+      const effectiveW = Math.round(w * pixelRatio);
+      const effectiveH = Math.round(h * pixelRatio);
       this.reflection.setSize(effectiveW, effectiveH);
     }
   }

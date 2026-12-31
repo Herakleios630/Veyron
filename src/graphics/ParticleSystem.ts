@@ -1,23 +1,6 @@
 import * as THREE from 'three';
 import type { Rgb } from '../game/constants';
 
-interface Particle {
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  life: number;
-  maxLife: number;
-  size: number;
-  r: number;
-  g: number;
-  b: number;
-  drag: number;
-  gravity: number;
-}
-
 export interface ParticleOptions {
   x: number;
   y: number;
@@ -70,16 +53,32 @@ const PARTICLE_FRAGMENT = /* glsl */ `
 `;
 
 /**
- * GPU-instanzierte additive Partikel: billboardete Quads, deren Positionen,
- * Farben, Größen und Lebensdauern pro Frame in InstancedBufferAttributes
- * geschrieben werden. Wird in die planare Reflexion mit hineingerendert.
+ * GPU-instanzierte additive Partikel als Structure-of-Arrays:
+ * keine JS-Objekte pro Partikel, keine GC-Allokationen im Hot-Path,
+ * inkrementelle Buffer-Uploads nur für den aktiven Bereich.
  */
 export class ParticleSystem {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly capacity: number;
 
   private readonly geometry: THREE.InstancedBufferGeometry;
-  private readonly particles: Particle[] = [];
+  private count = 0;
+
+  private readonly px: Float32Array;
+  private readonly py: Float32Array;
+  private readonly pz: Float32Array;
+  private readonly vx: Float32Array;
+  private readonly vy: Float32Array;
+  private readonly vz: Float32Array;
+  private readonly life: Float32Array;
+  private readonly maxLife: Float32Array;
+  private readonly size: Float32Array;
+  private readonly cr: Float32Array;
+  private readonly cg: Float32Array;
+  private readonly cb: Float32Array;
+  private readonly drag: Float32Array;
+  private readonly gravity: Float32Array;
+
   private readonly posData: Float32Array;
   private readonly colorData: Float32Array;
   private readonly sizeData: Float32Array;
@@ -89,13 +88,28 @@ export class ParticleSystem {
   private readonly sizeAttr: THREE.InstancedBufferAttribute;
   private readonly fadeAttr: THREE.InstancedBufferAttribute;
 
-  constructor(capacity = 2400) {
+  constructor(capacity = 2200) {
     this.capacity = capacity;
     const quad = new THREE.PlaneGeometry(1, 1);
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.index = quad.index;
     geometry.setAttribute('position', quad.getAttribute('position'));
     geometry.setAttribute('uv', quad.getAttribute('uv'));
+
+    this.px = new Float32Array(capacity);
+    this.py = new Float32Array(capacity);
+    this.pz = new Float32Array(capacity);
+    this.vx = new Float32Array(capacity);
+    this.vy = new Float32Array(capacity);
+    this.vz = new Float32Array(capacity);
+    this.life = new Float32Array(capacity);
+    this.maxLife = new Float32Array(capacity);
+    this.size = new Float32Array(capacity);
+    this.cr = new Float32Array(capacity);
+    this.cg = new Float32Array(capacity);
+    this.cb = new Float32Array(capacity);
+    this.drag = new Float32Array(capacity);
+    this.gravity = new Float32Array(capacity);
 
     this.posData = new Float32Array(capacity * 3);
     this.colorData = new Float32Array(capacity * 3);
@@ -128,74 +142,134 @@ export class ParticleSystem {
     this.mesh.renderOrder = 26;
   }
 
+  /** Direkte Variante ohne Options-Objekt (für heiße Pfade). */
+  emitRaw(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    size: number,
+    r: number,
+    g: number,
+    b: number,
+    drag: number,
+    gravity: number,
+  ): void {
+    if (this.count >= this.capacity) return;
+    const i = this.count++;
+    this.px[i] = x;
+    this.py[i] = y;
+    this.pz[i] = z;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.vz[i] = vz;
+    this.life[i] = life;
+    this.maxLife[i] = life;
+    this.size[i] = size;
+    this.cr[i] = r;
+    this.cg[i] = g;
+    this.cb[i] = b;
+    this.drag[i] = drag;
+    this.gravity[i] = gravity;
+  }
+
   emit(options: ParticleOptions): void {
-    if (this.particles.length >= this.capacity) return;
+    if (this.count >= this.capacity) return;
+    const i = this.count++;
     const brightness = options.brightness ?? 1;
     const life = options.life ?? 0.6;
-    this.particles.push({
-      x: options.x,
-      y: options.y,
-      z: options.z,
-      vx: options.vx ?? 0,
-      vy: options.vy ?? 0,
-      vz: options.vz ?? 0,
-      life,
-      maxLife: life,
-      size: options.size ?? 0.45,
-      r: options.color[0] * brightness,
-      g: options.color[1] * brightness,
-      b: options.color[2] * brightness,
-      drag: options.drag ?? 1.8,
-      gravity: options.gravity ?? 0,
-    });
+    this.px[i] = options.x;
+    this.py[i] = options.y;
+    this.pz[i] = options.z;
+    this.vx[i] = options.vx ?? 0;
+    this.vy[i] = options.vy ?? 0;
+    this.vz[i] = options.vz ?? 0;
+    this.life[i] = life;
+    this.maxLife[i] = life;
+    this.size[i] = options.size ?? 0.45;
+    this.cr[i] = options.color[0] * brightness;
+    this.cg[i] = options.color[1] * brightness;
+    this.cb[i] = options.color[2] * brightness;
+    this.drag[i] = options.drag ?? 1.8;
+    this.gravity[i] = options.gravity ?? 0;
   }
 
   update(dt: number): void {
+    const count = this.count;
     let write = 0;
-    for (let i = 0; i < this.particles.length; i++) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) continue;
-
-      const dragFactor = Math.exp(-p.drag * dt);
-      p.vx *= dragFactor;
-      p.vy *= dragFactor;
-      p.vz *= dragFactor;
-      p.vy -= p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-      if (p.y < 0.08) {
-        p.y = 0.08;
-        p.vy = Math.abs(p.vy) * 0.25;
+    for (let i = 0; i < count; i++) {
+      let l = this.life[i] - dt;
+      if (l <= 0) continue;
+      const drag = this.drag[i];
+      const dragFactor = Math.exp(-drag * dt);
+      let vx = this.vx[i] * dragFactor;
+      let vy = this.vy[i] * dragFactor;
+      let vz = this.vz[i] * dragFactor;
+      vy -= this.gravity[i] * dt;
+      let x = this.px[i] + vx * dt;
+      let y = this.py[i] + vy * dt;
+      let z = this.pz[i] + vz * dt;
+      if (y < 0.08) {
+        y = 0.08;
+        vy = Math.abs(vy) * 0.25;
       }
-
-      this.particles[write] = p;
-      const t = p.life / p.maxLife;
+      if (write !== i) {
+        this.px[write] = x;
+        this.py[write] = y;
+        this.pz[write] = z;
+        this.vx[write] = vx;
+        this.vy[write] = vy;
+        this.vz[write] = vz;
+        this.life[write] = l;
+        this.maxLife[write] = this.maxLife[i];
+        this.size[write] = this.size[i];
+        this.cr[write] = this.cr[i];
+        this.cg[write] = this.cg[i];
+        this.cb[write] = this.cb[i];
+        this.drag[write] = drag;
+        this.gravity[write] = this.gravity[i];
+      } else {
+        this.px[i] = x;
+        this.py[i] = y;
+        this.pz[i] = z;
+        this.vx[i] = vx;
+        this.vy[i] = vy;
+        this.vz[i] = vz;
+        this.life[i] = l;
+      }
+      const t = l / this.maxLife[write];
       const fade = Math.pow(t, 0.7) * Math.min(1, (1 - t) * 14 + 0.25);
-      this.posData[write * 3] = p.x;
-      this.posData[write * 3 + 1] = p.y;
-      this.posData[write * 3 + 2] = p.z;
-      this.colorData[write * 3] = p.r;
-      this.colorData[write * 3 + 1] = p.g;
-      this.colorData[write * 3 + 2] = p.b;
-      this.sizeData[write] = p.size * (0.45 + 0.55 * t);
+      const w3 = write * 3;
+      this.posData[w3] = x;
+      this.posData[w3 + 1] = y;
+      this.posData[w3 + 2] = z;
+      this.colorData[w3] = this.cr[write];
+      this.colorData[w3 + 1] = this.cg[write];
+      this.colorData[w3 + 2] = this.cb[write];
+      this.sizeData[write] = this.size[write] * (0.45 + 0.55 * t);
       this.fadeData[write] = fade;
       write++;
     }
-    this.particles.length = write;
-
+    this.count = write;
     this.geometry.instanceCount = write;
     if (write > 0) {
-      this.posAttr.needsUpdate = true;
-      this.colorAttr.needsUpdate = true;
-      this.sizeAttr.needsUpdate = true;
-      this.fadeAttr.needsUpdate = true;
+      const upload = (attr: THREE.InstancedBufferAttribute, items: number): void => {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, items);
+        attr.needsUpdate = true;
+      };
+      upload(this.posAttr, write * 3);
+      upload(this.colorAttr, write * 3);
+      upload(this.sizeAttr, write);
+      upload(this.fadeAttr, write);
     }
   }
 
   clear(): void {
-    this.particles.length = 0;
+    this.count = 0;
     this.geometry.instanceCount = 0;
   }
 }

@@ -1,0 +1,272 @@
+{
+  "sfx": {
+    "pulse": [
+      "audio/sfx/pulse_1.ogg",
+      "audio/sfx/pulse_2.ogg",
+      "audio/sfx/pulse_3.ogg",
+      "audio/sfx/pulse_4.ogg"
+    ],
+    "scatter": [
+      "audio/sfx/scatter_1.ogg",
+      "audio/sfx/scatter_2.ogg",
+      "audio/sfx/scatter_3.ogg",
+      "audio/sfx/scatter_4.ogg"
+    ],
+    "lance": [
+      "audio/sfx/lance_1.ogg",
+      "audio/sfx/lance_2.ogg",
+      "audio/sfx/lance_3.ogg",
+      "audio/sfx/lance_4.ogg"
+    ],
+    "nova": [
+      "audio/sfx/nova_1.ogg",
+      "audio/sfx/nova_2.ogg",
+      "audio/sfx/nova_3.ogg",
+      "audio/sfx/nova_4.ogg"
+    ],
+    "arc": [
+      "audio/sfx/arc_1.ogg",
+      "audio/sfx/arc_2.ogg",
+      "audio/sfx/arc_3.ogg",
+      "audio/sfx/arc_4.ogg"
+    ],
+    "rail": [
+      "audio/sfx/rail_1.ogg",
+      "audio/sfx/rail_2.ogg",
+      "audio/sfx/rail_3.ogg",
+      "audio/sfx/rail_4.ogg"
+    ],
+    "enemyShoot": [
+      "audio/sfx/enemyShoot_1.ogg",
+      "audio/sfx/enemyShoot_2.ogg",
+      "audio/sfx/enemyShoot_3.ogg"
+    ],
+    "saucerShoot": [
+      "audio/sfx/saucerShoot_1.ogg",
+      "audio/sfx/saucerShoot_2.ogg",
+      "audio/sfx/saucerShoot_3.ogg"
+    ],
+    "bossShoot": [
+      "audio/sfx/bossShoot_1.ogg",
+      "audio/sfx/bossShoot_2.ogg",
+      "audio/sfx/bossShoot_3.ogg"
+    ],
+    "hit": [
+      "audio/sfx/hit_1.ogg",
+      "audio/sfx/hit_2.ogg",
+      "audio/sfx/hit_3.ogg",
+      "audio/sfx/hit_4.ogg",
+      "audio/sfx/hit_5.ogg",
+      "audio/sfx/hit_6.ogg"
+    ],
+    "shieldImpact": [
+      "audio/sfx/shieldImpact_1.ogg",
+      "audio/sfx/shieldImpact_2.ogg",
+      "audio/sfx/shieldImpact_3.ogg"
+    ],
+    "shieldBreak": [
+      "audio/sfx/shieldBreak_1.ogg",
+      "audio/sfx/shieldBreak_2.ogg"
+    ],
+    "shieldRestore": [
+      "audio/sfx/shieldRestore_1.ogg",
+      "audio/sfx/shieldRestore_2.ogg"
+    ],
+    "playerHit": [
+      "audio/sfx/playerHit_1.ogg",
+      "audio/sfx/playerHit_2.ogg"
+    ],
+    "hullCritical": [
+      "audio/sfx/hullCritical_1.ogg",
+      "audio/sfx/hullCritical_2.ogg"
+    ],
+    "asteroidBreak": [
+      "audio/sfx/asteroidBreak_1.ogg",
+      "audio/sfx/asteroidBreak_2.ogg",
+      "audio/sfx/asteroidBreak_3.ogg"
+    ],
+    "explodeSmall": [
+      "audio/sfx/explodeSmall_1.ogg",
+      "audio/sfx/explodeSmall_2.ogg",
+      "audio/sfx/explodeSmall_3.ogg",
+      "audio/sfx/explodeSmall_4.ogg"
+    ],
+    "explodeMedium": [
+      "audio/sfx/explodeMedium_1.ogg",
+      "audio/sfx/explodeMedium_2.ogg",
+      "audio/sfx/explodeMedium_3.ogg"
+    ],
+    "explodeLarge": [
+      "audio/sfx/explodeLarge_1.ogg",
+      "audio/sfx/explodeLarge_2.ogg",
+      "audio/sfx/explodeLarge_3.ogg"
+    ],
+    "explodeBoss": [
+      "audio/sfx/explodeBoss_1.ogg",
+      "audio/sfx/explodeBoss_2.ogg"
+    ],
+    "playerDeath": [
+      "audio/sfx/playerDeath_1.ogg",
+      "audio/sfx/playerDeath_2.ogg"
+    ],
+    "powerup": [
+      "audio/sfx/powerup_1.ogg",
+      "audio/sfx/powerup_2.ogg"
+    ],
+    "upgradeOpen": [
+      "audio/sfx/upgradeOpen_1.ogg",
+      "audio/sfx/upgradeOpen_2.ogg"
+    ],
+    "repair": [
+      "audio/sfx/repair_1.ogg",
+      "audio/sfx/repair_2.ogg"
+    ],
+    "click": [
+      "audio/sfx/click_1.ogg",
+      "audio/sfx/click_2.ogg",
+      "audio/sfx/click_3.ogg"
+    ],
+    "alarm": [
+      "audio/sfx/alarm_1.ogg",
+      "audio/sfx/alarm_2.ogg"
+    ],
+    "bossPhase": [
+      "audio/sfx/bossPhase_1.ogg",
+      "audio/sfx/bossPhase_2.ogg"
+    ],
+    "gameOver": [
+      "audio/sfx/gameOver_1.ogg",
+      "audio/sfx/gameOver_2.ogg"
+    ],
+    "cityClank": [
+      "audio/sfx/cityClank_1.ogg",
+      "audio/sfx/cityClank_2.ogg",
+      "audio/sfx/cityClank_3.ogg"
+    ],
+    "citySteam": [
+      "audio/sfx/citySteam_1.ogg",
+      "audio/sfx/citySteam_2.ogg"
+    ],
+    "citySpark": [
+      "audio/sfx/citySpark_1.ogg",
+      "audio/sfx/citySpark_2.ogg",
+      "audio/sfx/citySpark_3.ogg"
+    ],
+    "cityHorn": [
+      "audio/sfx/cityHorn_1.ogg",
+      "audio/sfx/cityHorn_2.ogg"
+    ],
+    "asteroidCreak": [
+      "audio/sfx/asteroidCreak_1.ogg",
+      "audio/sfx/asteroidCreak_2.ogg"
+    ],
+    "asteroidRumble": [
+      "audio/sfx/asteroidRumble_1.ogg",
+      "audio/sfx/asteroidRumble_2.ogg"
+    ],
+    "asteroidImpact": [
+      "audio/sfx/asteroidImpact_1.ogg",
+      "audio/sfx/asteroidImpact_2.ogg",
+      "audio/sfx/asteroidImpact_3.ogg"
+    ],
+    "asteroidWind": [
+      "audio/sfx/asteroidWind_1.ogg",
+      "audio/sfx/asteroidWind_2.ogg"
+    ],
+    "planetChime": [
+      "audio/sfx/planetChime_1.ogg",
+      "audio/sfx/planetChime_2.ogg",
+      "audio/sfx/planetChime_3.ogg"
+    ],
+    "planetCall": [
+      "audio/sfx/planetCall_1.ogg",
+      "audio/sfx/planetCall_2.ogg",
+      "audio/sfx/planetCall_3.ogg"
+    ],
+    "planetPulse": [
+      "audio/sfx/planetPulse_1.ogg",
+      "audio/sfx/planetPulse_2.ogg"
+    ],
+    "planetFlutter": [
+      "audio/sfx/planetFlutter_1.ogg",
+      "audio/sfx/planetFlutter_2.ogg",
+      "audio/sfx/planetFlutter_3.ogg"
+    ],
+    "flak": [
+      "audio/sfx/flak_1.ogg",
+      "audio/sfx/flak_2.ogg",
+      "audio/sfx/flak_3.ogg"
+    ],
+    "empPulse": [
+      "audio/sfx/empPulse_1.ogg",
+      "audio/sfx/empPulse_2.ogg"
+    ]
+  },
+  "loops": {
+    "amb_city": "audio/loops/amb_city.ogg",
+    "amb_asteroid": "audio/loops/amb_asteroid.ogg",
+    "amb_planet": "audio/loops/amb_planet.ogg",
+    "engine_idle": "audio/loops/engine_idle.ogg",
+    "engine_thrust": "audio/loops/engine_thrust.ogg",
+    "engine_boost": "audio/loops/engine_boost.ogg",
+    "hull_warning": "audio/loops/hull_warning.ogg",
+    "music_title": "audio/loops/music_title.ogg",
+    "music_city": "audio/loops/music_city.ogg",
+    "music_asteroid": "audio/loops/music_asteroid.ogg",
+    "music_planet": "audio/loops/music_planet.ogg",
+    "music_boss": "audio/loops/music_boss.ogg"
+  },
+  "info": {
+    "loops": {
+      "amb_city": {
+        "rms_target": -24.0,
+        "seconds": 20.0
+      },
+      "amb_asteroid": {
+        "rms_target": -25.0,
+        "seconds": 20.0
+      },
+      "amb_planet": {
+        "rms_target": -24.0,
+        "seconds": 20.0
+      },
+      "engine_idle": {
+        "rms_target": -21.0,
+        "seconds": 2.0
+      },
+      "engine_thrust": {
+        "rms_target": -19.0,
+        "seconds": 2.0
+      },
+      "engine_boost": {
+        "rms_target": -21.0,
+        "seconds": 1.5
+      },
+      "hull_warning": {
+        "rms_target": -21.0,
+        "seconds": 2.0
+      },
+      "music_title": {
+        "rms_target": -18.5,
+        "seconds": 22.857
+      },
+      "music_city": {
+        "rms_target": -14.2,
+        "seconds": 16.271
+      },
+      "music_asteroid": {
+        "rms_target": -14.6,
+        "seconds": 17.778
+      },
+      "music_planet": {
+        "rms_target": -15.5,
+        "seconds": 19.2
+      },
+      "music_boss": {
+        "rms_target": -13.3,
+        "seconds": 13.913
+      }
+    }
+  },
+  "version": 2
+}
