@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-val appVersionName = "1.0.0"
+val appVersionName = "1.0.3"
 
 kotlin {
     jvmToolchain(17)
@@ -16,7 +16,7 @@ android {
         applicationId = "de.veyron.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
+        versionCode = 10003
         versionName = appVersionName
     }
 

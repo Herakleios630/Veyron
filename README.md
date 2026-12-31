@@ -2,33 +2,37 @@
 
 **Veyron** ist eine moderne Neuinterpretation des C64-/PC-Klassikers **XENON** (The Bitmap Brothers, 1988) als vertikaler Shoot-’em-up – mit einer kompletten Kampagne aus **10 Welten × 10 Leveln = 100 Leveln**, einem **Zwischenboss in jedem Level 5**, einem **Welt-Endboss in jedem Level 10** und einem finalen Kampagnenboss. Die erste Welt – **Iron Frontier / Xenon-Stadt** – ist bewusst eine Retro-Hommage an das Original: blaue, genietete Metallplatten, graue Straßen und Octagon-Pads mit Kuppeln und Schächten, gelb-orange Dart-Jäger, graue Stahlgleiter, Chrom-Logo und ein Stahl-/Amber-HUD. Darunter steckt eine moderne Engine: PBR-Materialien, planare Reflexionen, Bloom, volumetrisches Licht, Color Grading und eine adaptive Qualitäts-/Performance-Pipeline.
 
-Spielerisch bietet Veyron **6 Primärwaffen bis MK X** und **6 Sekundärsysteme** (Zielraketen, Flak-Geschütz, Begleitdrohnen, Phasenschild, Nano-Reparatur, EMP-Impuls). Es gibt **keine Waffenauswahl im Titelmenü**: Jeder Run beginnt mit einem frisch ausgelosten **3+3-Loadout** – drei wechselbare Primär-Slots und drei immer aktive Sekundär-Slots. Weitere Waffen und Ausbaustufen kommen ausschließlich über **Upgrade-Kapseln** aus dem Spiel: Bei jeder Kapsel wählst du aus drei Karten, entweder einen Ausbau deiner Slot-Waffen oder eine neue Waffe, die einen Slot ersetzt. So bleibt jeder Run anders, ohne dass du vor dem Start etwas konfigurierst. Die Level-Auswahl erscheint im Menü erst, nachdem du Level freigeschaltet hast; beim ersten Start geht es zwingend mit **Welt 1, Level 1** los.
+Spielerisch bietet Veyron **6 Primärwaffen bis MK X** und **6 Sekundärsysteme** (Zielraketen, Flak-Geschütz, Begleitdrohnen, Phasenschild, Nano-Reparatur, EMP-Impuls). Es gibt **keine Waffenauswahl im Titelmenü**: Jeder Run beginnt mit **1 zufälligen Kern-Primärwaffe und 1 zufälligen Kern-Sekundärwaffe**; die übrigen Slots bis **3/3** sind frei. Waffen und Ausbaustufen kommen ausschließlich über **Upgrade-Kapseln** aus dem Spiel: Jede Kapsel bietet drei zufällige Karten – Ausbau einer Waffe (Waffenlevel +1) oder eine neue Waffe. Bei freien Slots wird die neue Waffe direkt angelegt; bist du bereits bei **3/3**, wird daraus ein **Waffentausch**: Du wählst aus, welche deiner drei alten Waffen (samt angezeigter Stufe) gegen die neue getauscht wird. So bleibt jeder Run anders, ohne dass du vor dem Start etwas konfigurierst. Die Level-Auswahl erscheint im Menü erst, nachdem du Level freigeschaltet hast; beim ersten Start geht es zwingend mit **Welt 1, Level 1** los.
 
-Das **HUD ist auf ein Minimum reduziert**: Score mit Kombo und Bestwert kompakt oben links, Welt/Level/Zone und zehn kleine Level-Pips oben mittig, Hülle/Schild/Leben und winzige Sekundär-Chips oben rechts; die drei Primär-Slots sitzen als kompakte Umschalter unten am Bildschirmrand (auf Touch oberhalb des Pause-Knopfs). Die Kombo ist in das Score-Feld integriert und verdeckt kein Spielfeld mehr. Dazu kommen lange Level (56–76 s im Normalbetrieb plus Bossphasen), seltene Pickups, Touch-Steuerung mit virtuellem Joystick + Feuerknopf, Hoch- und Querformat sowie eine komplett gebackene Audio-Engine mit 117 OGG-Soundclips und 12 Endlos-Loops.
+Das **HUD ist auf ein Minimum reduziert**: Score mit Kombo und Bestwert kompakt oben links, Welt/Level/Zone und zehn kleine Level-Pips oben mittig, Hülle/Schild/Leben und winzige Sekundär-Chips oben rechts; die drei Primär-Slots sitzen als kompakte Umschalter unten am Bildschirmrand (auf Touch oberhalb des Pause-Knopfs); freie Slots sind als `FREI` markiert, bis du sie per Kapsel füllst. Die Kombo ist in das Score-Feld integriert und verdeckt kein Spielfeld mehr. Dazu kommen lange Level (56–76 s im Normalbetrieb plus Bossphasen), seltene Pickups, Touch-Steuerung mit virtuellem Joystick + Feuerknopf, Hoch- und Querformat sowie eine komplett gebackene Audio-Engine mit 117 OGG-Soundclips und 12 Endlos-Loops.
 
 Gebaut mit **TypeScript**, **Three.js** und **Vite**. Alle Modelle und Texturen werden zur Laufzeit prozedural erzeugt; die Audio-Assets werden offline mit Python-DSP gebacken und als OGG Vorbis in die App gebündelt. Es werden keine Original-Assets des Klassikers verwendet. Repository: <https://github.com/Herakleios630/Veyron>
 
 ![Titelbild](docs/screenshots/title.png)
 
-| Gameplay (Welt 1, kompaktes HUD) | Upgrade-Kapsel: Ausbau oder neue Waffe |
+| Gameplay (Welt 1, Start mit 1/1 + freien Slots) | Waffentausch bei 3/3: alte Waffe wählen |
 | --- | --- |
-| ![Gameplay](docs/screenshots/action.png) | ![Upgrade](docs/screenshots/upgrade.png) |
+| ![Gameplay](docs/screenshots/action.png) | ![Waffentausch](docs/screenshots/swap.png) |
 
-| Welten-Auswahl (anfangs gesperrt) | Zwischenboss (Level 5) |
+| Upgrade-Kapsel: Ausbau oder neue Waffe | Zwischenboss (Level 5) |
 | --- | --- |
-| ![Welten](docs/screenshots/worlds.png) | ![Zwischenboss](docs/screenshots/miniboss.png) |
+| ![Upgrade](docs/screenshots/upgrade.png) | ![Zwischenboss](docs/screenshots/miniboss.png) |
 
-| Welt 2: Crimson Dunes | Touch: Gameplay (Querformat) |
+| Welten-Auswahl (anfangs gesperrt) | Welt 2: Crimson Dunes |
 | --- | --- |
-| ![Crimson Dunes](docs/screenshots/world2.png) | ![Touch-Gameplay](docs/screenshots/touch-landscape.png) |
+| ![Welten](docs/screenshots/worlds.png) | ![Crimson Dunes](docs/screenshots/world2.png) |
 
-| Touch: Bossleiste im Querformat | Hochformat: Titel |
+| Touch: Gameplay (Querformat) | Touch: Bossleiste im Querformat |
 | --- | --- |
-| ![Touch-Boss](docs/screenshots/touch-landscape-boss.png) | ![Portrait-Titel](docs/screenshots/portrait-title.png) |
+| ![Touch-Gameplay](docs/screenshots/touch-landscape.png) | ![Touch-Boss](docs/screenshots/touch-landscape-boss.png) |
 
-| Hochformat: Gameplay | Hochformat: Boss |
+| Hochformat: Titel | Hochformat: Gameplay |
 | --- | --- |
-| ![Portrait-Gameplay](docs/screenshots/portrait-action.png) | ![Portrait-Boss](docs/screenshots/portrait-boss.png) |
+| ![Portrait-Titel](docs/screenshots/portrait-title.png) | ![Portrait-Gameplay](docs/screenshots/portrait-action.png) |
+
+| Hochformat: Boss |
+| --- |
+| ![Portrait-Boss](docs/screenshots/portrait-boss.png) |
 
 | Android (Release-APK, frischer Start) | Android-Gameplay (Release-APK) |
 | --- | --- |
@@ -49,7 +53,7 @@ Weitere Skripte:
 npm run build           # TypeScript-Check + Produktions-Build nach dist/
 npm run preview         # Produktions-Build lokal ausliefern
 npm run typecheck       # nur tsc --noEmit
-npm run smoke           # E2E-Smoke-Test (126 Checks, startet eigenen Vite-Server)
+npm run smoke           # E2E-Smoke-Test (135 Checks, startet eigenen Vite-Server)
 npm run android:sync    # Web-Build + Sync der Assets ins Android-Projekt
 npm run android:debug   # ... und Debug-APK bauen
 npm run android:release # ... und Release-APK bauen
@@ -57,19 +61,27 @@ npm run android:release # ... und Release-APK bauen
 
 Der Smoke-Test benötigt einen lokalen Chrome, Chromium oder Edge. Der Pfad kann über `CHROME_PATH` gesetzt werden; mit `SMOKE_URL` kann ein bereits laufender Server verwendet werden.
 
+## Versionierung
+
+Aktueller Build: **1.0.3** (Anzeige im Pause-Menü unten, `debugState().version`, Android `versionName`).
+
+- **Single Source of Truth:** `package.json` (`version`) wird in `vite.config.ts` als `__APP_VERSION__` ins Bundle eingesetzt und in `src/main.ts` in alle `[data-build-version]`-Elemente geschrieben.
+- **Android:** `app/build.gradle.kts` nutzt `appVersionName` für `versionName` und die APK-Dateinamen (`Veyron-<version>-debug/release.apk`). `versionCode` folgt dem Schema `major * 10000 + minor * 100 + patch` (1.0.3 → `10003`), damit Updates monoton bleiben.
+- **Release-Ablauf:** Version in `package.json` und `app/build.gradle.kts` (`appVersionName`, `versionCode`) gemeinsam erhöhen, `npm run smoke`, APK bauen, `README.md`-Version aktualisieren, committen und Tag `v<version>` pushen.
+
 ## Android-Version
 
 Die Android-App ist ein schlanker, offlinefähiger WebView-Wrapper: Der Vite-Produktionsbuild wird nach `app/src/main/assets/www` gebündelt und über eine lokale virtuelle `https://appassets.androidplatform.net/`-Origin ausgeliefert. Die App deklariert **keine Internet-Berechtigung** und lädt keine externen Ressourcen.
 
 - **Hoch- & Querformat:** `sensor` – die App startet im Hochformat und wechselt beim Drehen live ins Querformat (bzw. zurück), ohne Neustart und ohne Zustandsverlust. Ausgeblendete Systemleisten, Keep-Screen-On und Padding für Display-Cutouts/Notches.
-- **Touch-Steuerung:** linker Bildschirmbereich = dynamischer **virtueller Joystick**, rechter Bereich = **Feuerknopf** (halten), Pause-Button mittig unten. Mehrfingergesten (Joystick + Feuer gleichzeitig) werden unterstützt; Primär-Slots, Overlays und Upgrade-Karten werden angetippt. Die Web-Oberfläche erkennt Touch-Geräte automatisch (`pointer: coarse`) und tauscht Tastatur-Hinweise gegen Touch-Karten aus.
-- **Kompaktes HUD:** oben Score + Bestwert (Kombo erscheint klein darunter, sobald sie läuft), mittig Welt/Level/Zone mit Level-Pips, rechts Hülle/Schild/Leben plus winzige Sekundär-Chips. Die drei Primär-Slots liegen als kompakte Schaltflächen unten mittig – im Querformat über dem Pause-Knopf, im Hochformat über Joystick/Feuerknopf, ohne diese zu überlappen. Die Bossleiste erscheint kompakt unter dem oberen HUD.
+- **Touch-Steuerung:** linker Bildschirmbereich = dynamischer **virtueller Joystick**, rechter Bereich = **Feuerknopf** (halten), Pause-Button mittig unten. Mehrfingergesten (Joystick + Feuer gleichzeitig) werden unterstützt; Primär-Slots, Overlays, Upgrade-Karten und die Zielauswahl beim Waffentausch werden angetippt. Die Web-Oberfläche erkennt Touch-Geräte automatisch (`pointer: coarse`) und tauscht Tastatur-Hinweise gegen Touch-Karten aus.
+- **Kompaktes HUD:** oben Score + Bestwert (Kombo erscheint klein darunter, sobald sie läuft), mittig Welt/Level/Zone mit Level-Pips, rechts Hülle/Schild/Leben plus winzige Sekundär-Chips. Die drei Primär-Slots liegen als kompakte Schaltflächen unten mittig – im Querformat über dem Pause-Knopf, im Hochformat über Joystick/Feuerknopf, ohne diese zu überlappen; anfangs ist nur einer belegt, die anderen zeigen `FREI`. Die Bossleiste erscheint kompakt unter dem oberen HUD.
 - **Performance:** Die App meldet über die Host-Bridge `isLowRamDevice()`; zusammen mit GPU-/Kern-/RAM-Heuristiken wählt das Spiel automatisch die Qualitätsstufe (auf dem Emulator `NIEDRIG` mit Direct-Render). Die Renderauflösung passt sich zur Laufzeit an; im Pause-Menü kann die Grafikstufe manuell umgeschaltet werden (`AUTO → HOCH → MITTEL → NIEDRIG`).
 - **Zurück-Taste:** im Spiel → Pause, in der Pause → Titel, im Game Over → Titel, im Titel → App beenden; im Upgrade-Menü wird sie bewusst ignoriert. Das Pause-Menü bietet zusätzlich „ZUM TITEL“.
 - **Lifecycle:** Bei Home/App-Wechsel pausiert das Spiel, der WebView wird angehalten und der WebAudio-Kontext suspendiert. Beim Zurückkehren wird der Ton wieder aufgenommen, das Spiel bleibt bewusst pausiert.
 - **Audio:** Volle Veyron-Audio-Engine auch im WebView: gebackene OGG-Assets (42 SFX-Banken, 117 Clips, 12 Endlos-Loops), Bus-Mixing, Ducking, Engine-/Warnungs-Layer, Zonen-Ambience und adaptive Musik (siehe „Audio-Engine“).
 - **App-Icon:** Adaptives Veyron-Emblem – Chrom-V mit orange glühendem Energie-Kern auf dunkelblauem, gerastertem Xenon-Plattenhintergrund (`app/src/main/res/drawable/ic_launcher_foreground.xml` + `ic_launcher_background.xml`).
-- **Paket:** `de.veyron.app`, App-Name **Veyron**, minSdk 26, targetSdk 37, Version 1.0.0.
+- **Paket:** `de.veyron.app`, App-Name **Veyron**, minSdk 26, targetSdk 37, Version **1.0.3** (versionCode 10003).
 - **Signierung:** Die Release-APK wird mit dem lokalen Debug-Keystore signiert und ist für Sideloading gedacht, nicht für eine Play-Store-Veröffentlichung.
 
 ### Android bauen & installieren
@@ -90,13 +102,13 @@ Alternativ nach dem Sync direkt mit Gradle (Windows):
 
 APK-Ausgabe:
 
-- `app/build/outputs/apk/debug/Veyron-1.0.0-debug.apk`
-- `app/build/outputs/apk/release/Veyron-1.0.0-release.apk`
+- `app/build/outputs/apk/debug/Veyron-1.0.3-debug.apk`
+- `app/build/outputs/apk/release/Veyron-1.0.3-release.apk`
 
 Installation auf einem Gerät mit USB-Debugging:
 
 ```bash
-adb install -r app/build/outputs/apk/release/Veyron-1.0.0-release.apk
+adb install -r app/build/outputs/apk/release/Veyron-1.0.3-release.apk
 ```
 
 Hinweis: Auf älteren Geräten im Pause-Menü unter „GRAFIK“ ggf. auf `NIEDRIG` stellen – `AUTO` erledigt das normalerweise selbst.
@@ -108,13 +120,15 @@ Hinweis: Auf älteren Geräten im Pause-Menü unter „GRAFIK“ ggf. auf `NIEDR
 | `W` `A` `S` `D` oder Pfeiltasten | Bewegen (X/Z-Ebene) |
 | `Leertaste` oder `J` halten | Feuern (aktive Primärwaffe) |
 | Maus: gedrückt halten und ziehen | Desktop-Maussteuerung: Schiff folgt dem Zeiger und feuert automatisch |
-| `1` `2` `3` im Spiel | Primär-Slot 1/2/3 direkt wechseln (auch per Klick/Tap auf das untere Dock) |
+| `1` `2` `3` im Spiel | Belegten Primär-Slot 1/2/3 direkt wechseln (auch per Klick/Tap auf das untere Dock; freie Slots sind gesperrt) |
 | `Q` / `E` | Primär-Slot nach links/rechts durchwechseln |
 | `Shift` halten | Präzisionsflug (langsamere, feinere Bewegung) |
 | Touch links: Joystick | Virtueller Joystick im linken Bildschirmbereich – bewegt das Schiff relativ |
 | Touch rechts: Feuerknopf (halten) | Feuert die aktive Primärwaffe; Multitouch mit Joystick |
 | Touch: unteres Primär-Dock / Karten antippen | Primär-Slot wechseln, Upgrade oder Level wählen |
 | `1` `2` `3` im Upgrade-Menü | Upgrade-Karte auswählen (alternativ Karte anklicken/antippen) |
+| `1` `2` `3` im Waffentausch-Dialog | Alte Waffe aus Slot 1/2/3 wählen, die gegen die neue getauscht wird |
+| `Esc` / `Backspace` im Waffentausch-Dialog | Tausch abbrechen und zu den 3 Karten zurückkehren |
 | `P`, `Esc` oder Pause-Button | Pause / Fortsetzen bzw. Pause-Menü (auf Touch mittig unten) |
 | Android-Zurück-Taste | Pause öffnen, aus Pause zum Titel, aus Game Over zum Titel, im Titel App beenden |
 | `M` | Ton an/aus (wird gespeichert) |
@@ -156,17 +170,19 @@ Jede Welt besteht aus 10 Leveln: Level 1–4 und 6–9 sind normale Level, **Lev
 - Schaden: 18 (Gegner-Bullet), 24 (Rumpf), 42 (Boss-Rumpf). Nach einem Hüllentreffer: 1,7 s Unverwundbarkeit. **Schildabsorb** gewährt 0,7 s Unverwundbarkeit; ein Schild-Ram zerstört Gegner **nicht** sofort, sondern verursacht nur 32 Schaden (gegen Manta/Lancer/Saucer also kein Instant-Kill).
 - Startwerte: 3 Leben, 100 Hülle. Respawn nach 1,35 s bei `(0, 2)` mit 3 s Unverwundbarkeit; nur die **aktive** Primärwaffe verliert eine Stufe (Minimum MK I), alle übrigen Werte bleiben.
 
-### Loadout: 3 Primär-Slots + 3 Sekundär-Slots (kein Menü-Loadout)
+### Loadout: Start 1+1, Ausbau bis 3/3, danach Waffentausch (kein Menü-Loadout)
 
-- **Run-Start:** Jeder Run lost 3 von 6 Primärwaffen und 3 von 6 Sekundärsystemen aus. Für Abwechslung sorgt eine garantierte Kernwaffe: eine von `Puls-Kanone / Streufeuer / Laser-Lanze` plus zwei zufällige weitere Primärwaffen, sowie eines von `Zielraketen / Begleitdrohnen / Phasenschild` plus zwei zufällige weitere Sekundärsysteme; die Slot-Reihenfolge wird gemischt. Das Startniveau folgt der Welt: Primär `min(10, 1 + Welt)`, Sekundär `min(Max, 1 + floor(Welt/2))`, Overdrive `min(5, floor((Welt+1)/2))`, Panzerung `min(4, floor(Welt/3))`. Beispiel Welt 1: alle ausgerüsteten Waffen Stufe 1, alle übrigen 0.
-- **Primär:** Drei Waffen sind ausgerüstet und behalten jeweils ihre eigene Stufe (MK I–X). Mit `1`/`2`/`3`, `Q`/`E` oder Klick/Tap auf das **untere Dock** wird jederzeit gewechselt – kein Austausch, kein Verlust.
-- **Sekundär:** Drei Systeme sind ausgerüstet und **immer aktiv**, jedes mit eigener Stufe. Raketen, Flak, EMP und Drohnen feuern automatisch; Schild und Nano wirken passiv. Die kleinen Chips oben rechts zeigen Symbol, Kürzel und Stufe.
-- **Upgrade-Kapsel (Kartenwahl):** Jede Kapsel zeigt drei Karten:
-  1. **Primärwahl:** entweder Ausbau einer ausgerüsteten Primärwaffe (aktive Waffe doppelt gewichtet) oder eine **neue/zurückgeholte Primärwaffe**, die die aktive Slot-Waffe ersetzt.
-  2. **Sekundärwahl:** entweder Ausbau eines ausgerüsteten Sekundärsystems oder ein **neues/zurückgeholtes System**, das die schwächste Sekundärstufe ersetzt.
-  3. Dritte Karte zufällig aus verbleibenden Waffen-Upgrades, Feuerleitung, Panzerung, Reparatur oder Bonus.
-- **Waffenwechsel-Karten:** Neue Waffen starten auf dem Welten-Baseline-Niveau (in Welt 1 also MK I). Eine bereits früher im Run genutzte, gerade gebenchte Waffe behält ihre Stufe und wird auf diesem Niveau zurückgeholt. Die ersetzte Waffe bleibt mit ihrer Stufe im Hintergrund erhalten (kein endgültiger Verlust) und kann später zurückgeholt werden. Ein Wechsel ersetzt genau einen Slot – es bleiben immer 3 Primär- und 3 Sekundär-Slots. Karten sind mit `NEUE PRIMÄRWAFFE / WAFFE ZURÜCKHOLEN / NEUE SEKUNDÄRWAFFE / SYSTEM ZURÜCKHOLEN` beschriftet und nennen die ersetzte Waffe samt Slot.
-- **Kein Snowball über Runs:** Es wird nur der Kampagnenfortschritt gespeichert, nie das Loadout oder der Build. Jeder neue Run startet mit frisch ausgelosten Slots und Welten-Baseline.
+- **Run-Start:** Jeder Run beginnt mit genau **1 Primärwaffe** (zufällig aus `Puls-Kanone / Streufeuer / Laser-Lanze`) und **1 Sekundärsystem** (zufällig aus `Zielraketen / Begleitdrohnen / Phasenschild`). Die übrigen zwei Primär- und zwei Sekundär-Slots sind frei (`FREI`) und werden im HUD gedimmt angezeigt. Das Startniveau folgt der Welt: Primär `min(10, 1 + Welt)`, Sekundär `min(Max, 1 + floor(Welt/2))`, Overdrive `min(5, floor((Welt+1)/2))`, Panzerung `min(4, floor(Welt/3))`. Beispiel Welt 1: beide Startwaffen Stufe 1, alles andere 0.
+- **Primär:** Insgesamt 3 Slots. Mit `1`/`2`/`3`, `Q`/`E` oder Klick/Tap auf das **untere Dock** wird zwischen belegten Slots gewechselt – kein Austausch, kein Verlust. Freie Slots sind deaktiviert und werden von `Q`/`E` übersprungen.
+- **Sekundär:** Insgesamt 3 Slots, alle belegten Systeme sind **immer aktiv** und behalten ihre eigene Stufe. Raketen, Flak, EMP und Drohnen feuern automatisch; Schild und Nano wirken passiv. Die kleinen Chips oben rechts zeigen Symbol, Kürzel und Stufe; freie Slots stehen als `FREI` da.
+- **Upgrade-Kapsel (Kartenwahl, zufällig):** Jede Kapsel zeigt drei Karten:
+  1. **Primärwahl:** zufällig gewichtet entweder Ausbau einer ausgerüsteten Primärwaffe (aktive Waffe doppelt gewichtet) oder eine **neue/zurückgeholte Primärwaffe**.
+  2. **Sekundärwahl:** analog für Sekundärsysteme (Ausbau oder neue/zurückgeholte Sekundärwaffe).
+  3. Dritte Karte zufällig aus verbleibenden Waffenkarten, Feuerleitung, Panzerung, Reparatur oder Bonus.
+  Ausbau-Karten erhöhen die Waffenstufe um 1 (bis MK X bzw. System-Maximum). Waffenkarten sind mit `NEUE PRIMÄRWAFFE / NEUE SEKUNDÄRWAFFE / WAFFE ZURÜCKHOLEN / SYSTEM ZURÜCKHOLEN` beschriftet.
+- **Freier Slot (< 3/3):** Eine neue Waffe wird direkt in den nächsten freien Slot gelegt; Primärwaffen werden dabei automatisch aktiv, damit du sie sofort ausprobieren kannst. Es gibt keinen Tauschdialog, solange ein Slot frei ist.
+- **3/3 → Waffentausch mit Zielauswahl:** Ist die Kategorie voll (3 Primär- bzw. 3 Sekundär-Slots belegt), wird eine neue Waffenkarte als `WAFFENTAUSCH` angeboten. Nach Auswahl der Karte öffnet sich der Tauschdialog: Er listet alle drei alten Waffen mit Symbol, Name und aktueller Stufe sowie die neue Waffe. Mit `1`/`2`/`3`, Klick oder Tap wählst du, welche alte Waffe gegen die neue getauscht wird; `Esc`/`Backspace` oder „ZURÜCK ZU DEN KARTEN“ bricht ab. Die neue Waffe übernimmt den gewählten Slot (bei Primär wird sie aktiv), die anderen Slots bleiben unverändert. Die ersetzte Waffe behält ihre Stufe im Hintergrund und kann später zurückgeholt werden; neue Waffen starten auf dem Welten-Baseline-Niveau, früher genutzte auf ihrer gespeicherten Stufe.
+- **Kein Snowball über Runs:** Es wird nur der Kampagnenfortschritt gespeichert, nie das Loadout oder der Build. Jeder neue Run startet mit 1+1 und Welten-Baseline.
 
 **Primärwaffen (6 × MK I–X, Auszug)**
 
@@ -196,7 +212,7 @@ Jede Welt besteht aus 10 Leveln: Level 1–4 und 6–9 sind normale Level, **Lev
 
 ### Drops & Wirtschaft
 
-- **Upgrade-Kapseln sind der einzige Weg zu Waffen und Upgrades.** Die Basischance pro normalem Abschuss liegt bei 0,8 % (Upgrade) bzw. 0,5 % (Reparatur), gewichtet nach Gegnertyp: Dart ×0,75, Asteroid ×0,8, Lancer ×1,6, Manta/Saucer ×2,4. Effektiv sind das ca. 0,6–1,9 % Upgrade- und 0,4–1,2 % Reparaturchance pro Abschuss – selten genug, um nicht zu snowballen, aber häufig genug, dass Elite-Gegner spürbar Kapseln liefern. Zusätzlich garantiert jeder Zwischenboss und jeder Welt-Endboss **1 Upgrade-Kapsel + 1 Reparaturkapsel** nahe beim Spieler (z ≈ 0,9 / 1,6).
+- **Upgrade-Kapseln sind der einzige Weg zu Waffen, neuen Slots und Ausbaustufen.** Die Basischance pro normalem Abschuss liegt bei 0,8 % (Upgrade) bzw. 0,5 % (Reparatur), gewichtet nach Gegnertyp: Dart ×0,75, Asteroid ×0,8, Lancer ×1,6, Manta/Saucer ×2,4. Effektiv sind das ca. 0,6–1,9 % Upgrade- und 0,4–1,2 % Reparaturchance pro Abschuss – selten genug, um nicht zu snowballen, aber häufig genug, dass Elite-Gegner spürbar Kapseln liefern. Zusätzlich garantiert jeder Zwischenboss und jeder Welt-Endboss **1 Upgrade-Kapsel + 1 Reparaturkapsel** nahe beim Spieler (z ≈ 0,9 / 1,6).
 - **Pickups:** Upgrade-Kapseln öffnen die Kartenwahl (pausiert das Spiel); Reparaturkapseln heilen 40 Hülle (bei voller Hülle +300 Punkte). Beide werden ab 5,2 Einheiten magnetisch angezogen und verschwinden am unteren Rand.
 
 ### Gegner
@@ -218,7 +234,7 @@ Die Gegner-Roster pro Welt gewichten Darts, Lancer, Mantas, Saucer und Asteroide
 - **Oben links (`hud-score`):** Score groß, Bestwert klein daneben; die **Kombo** erscheint direkt darunter als kompakte Zeile (`×Multiplikator`, Combo-Zähler, kleiner Timer-Balken) im selben Block – kein schwebendes Overlay mehr im Spielfeld.
 - **Oben mittig (`hud-wave`):** `WELT xx · LEVEL yy`, darunter der Weltname und zehn kurze Pips (Level 5 gelb als Zwischenboss, Level 10 magenta als Endboss, erledigte cyan, aktuelles hell).
 - **Oben rechts (`hud-status`):** Schildladungen (◆) und Hülle mit Hüllenbalken, Leben (◆ ◆ ◆), darunter drei winzige Sekundär-Chips (Symbol, Kürzel, Stufe). Die früheren Duplikate (Waffe, Raketen, Drohnen, Bonus) wurden entfernt – diese Infos stehen im unteren Dock bzw. in den Chips.
-- **Unten mittig (`loadout-dock`):** Drei kompakte Primär-Slots mit Tastennummer, Symbol, Kürzel und Stufe; der aktive Slot ist farbig hervorgehoben und per Klick/Tap oder Tasten `1/2/3`/`Q/E` wechselbar. Auf Desktop sitzt das Dock am unteren Rand, auf Touch oberhalb des Pause-Knopfs (im Hochformat über den Touch-Zonen, ohne Überlappung).
+- **Unten mittig (`loadout-dock`):** Drei kompakte Primär-Slots mit Tastennummer, Symbol, Kürzel und Stufe; der aktive Slot ist farbig hervorgehoben und per Klick/Tap oder Tasten `1/2/3`/`Q/E` wechselbar. Noch nicht freigespielte Slots zeigen `FREI` und sind deaktiviert. Auf Desktop sitzt das Dock am unteren Rand, auf Touch oberhalb des Pause-Knopfs (im Hochformat über den Touch-Zonen, ohne Überlappung).
 - **Bossleiste (`boss-bar`):** erscheint nur bei Bossen kompakt unter dem oberen HUD (im Hochformat in eigener Zeile darunter), mit Name, Phase und Hüllenbalken inkl. Phasenmarken.
 - Das HUD belegt damit im Desktop-Querformat ca. 7–8 % der Höhe oben (mit Bossleiste ca. 11 %), im Touch-Querformat ca. 15 % oben (Dock zusätzlich unten über dem Pause-Knopf), im Hochformat ca. 10 % oben; der Großteil des Bildschirms bleibt Spielfeld.
 
@@ -317,7 +333,7 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
 │  ├─ build_sfx.py             erzeugt 42 SFX-Banken / 117 Clips
 │  └─ build_loops.py           erzeugt 12 Endlos-Loops
 ├─ scripts/
-│  ├─ smoke.mjs                E2E-Smoke-Test (126 Checks, Desktop/Touch/Portrait)
+│  ├─ smoke.mjs                E2E-Smoke-Test (135 Checks, Desktop/Touch/Portrait)
 │  └─ android-build.mjs        Web-Build → Asset-Sync → Gradle (debug/release/sync)
 ├─ docs/screenshots/           Screenshots für dieses README
 └─ src/
@@ -331,11 +347,11 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
    │  ├─ Input.ts              Tastatur/Maus + Multitouch (linker Joystick, rechter Feuerknopf)
    │  ├─ AudioSystem.ts        OGG-Runtime: Banken, LoopVoice, Busse, Ducking, Engine/Warnung, Ambience, Musik, debugInfo
    │  ├─ Effects.ts            Explosionen, Funken, Trails, Flash-Licht, Shake (emitRaw)
-   │  ├─ weapons.ts            6 Primärwaffen MK I–X, 6 Sekundärsysteme, gewichtete Kartenwahl inkl. Waffenwechsel-Karten
+   │  ├─ weapons.ts            6 Primärwaffen MK I–X, 6 Sekundärsysteme, zufällige Kartenwahl (Ausbau, neue Waffe, Waffentausch)
    │  ├─ ProjectileSystem.ts   instanzierte Spieler-/Gegner-Projektile inkl. Pierce/Splash, Bullet-Clear-Radius
    │  ├─ MissileSystem.ts      zielsuchende Raketen (InstancedMesh, Homing, Partikelspur)
    │  ├─ PickupSystem.ts       Upgrade-/Repair-Kapseln inkl. Magnet & Pooling
-   │  ├─ Player.ts             3+3 Slots, Slot-Wechsel, Bewegung, Waffenlogik, Schild/Nano/Drohnen/Raketen, Progression
+   │  ├─ Player.ts             3+3 Slots mit freien Slots (Start 1+1), Acquire/Replace, Slot-Wechsel, Waffenlogik, Progression
    │  ├─ EnemySystem.ts        Gegner-KI, Mini-/Weltbosse (2/3 Phasen), Bosslicht, Pooling, Prewarm
    │  ├─ WaveDirector.ts       Kampagnen-Leveldirektor, Roster-Beats, Boss-Timing, Auto-Advance, Debug-Skip
    │  └─ Game.ts               Zustandsmaschine, Loop, Kollisionen, Flak/EMP, Drops, Freischaltung/Persistenz, Qualität, HUD-Sync, Debug-API
@@ -351,7 +367,7 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
 - **Zonen:** `WorldDef` bündelt Audio-Zone (`city`/`asteroid`/`planet`), Szenarie-Familie, Backdrop (Mond/Planet), Licht-/Wasser-/Stadtfarben, Gegner-Roster und Skalierung. `applyWorld()` schaltet `ScenerySystem`, `CitySurface`/`WaterSurface`, Lichter, Nebel, Audio-Ambience und HUD um.
 - **Zwei Ebenen:** Die X/Z-Ebene ist die Gameplay-Ebene; Y dient der Darstellung (Schiffshöhe, Bob, Türme, Lichtkegel).
 - **Pooling & Allokation:** Gegner (pro Typ), Pickups und Schockwellen werden gepoolt; Partikel und Projektile schreiben in vorallokierte Instanz-Buffer.
-- **Run-Loadout & Karten:** `Game.rollStarterLoadout()` lost pro Run 3+3 Slots samt Welten-Baseline aus. `rollUpgradeChoices()` garantiert je eine Primär- und Sekundärwahl (Ausbau oder Waffenwechsel) plus eine Zufallskarte; Waffenwechsel tragen `replaceSlot` und werden in `Player.swapPrimarySlot()` / `swapSecondarySlot()` angewendet. Gebenchte Waffen behalten ihre Stufe im Run; neue Waffen starten auf dem Welten-Baseline-Niveau; es gibt keine persistente Build-Datei.
+- **Run-Loadout & Karten:** `Game.rollStarterLoadout()` lost pro Run 1 Kern-Primärwaffe + 1 Kern-Sekundärwaffe samt Welten-Baseline aus; `Player.primarySlots/secondarySlots` führen drei Einträge mit `null` für freie Slots. `rollUpgradeChoices()` garantiert je eine Primär- und Sekundärwahl (Ausbau oder Acquire) plus eine Zufallskarte; Acquire-Karten tragen `acquire: true`. Bei freiem Slot legt `Player.acquirePrimary/acquireSecondary()` direkt an; bei 3/3 öffnet `Game.chooseUpgrade()` den Tauschdialog (`Hud.showSwapTarget()`), und `chooseSwapTarget(slot)` ersetzt den gewählten Slot. Gebenchte Waffen behalten ihre Stufe im Run; es gibt keine persistente Build-Datei.
 - **Freischaltung:** `Game.isStageUnlocked()` erlaubt alle Level vor der Freischaltungsfront sowie das aktuelle Front-Level; `handleStageCleared()` erhöht die Front (Level+1, bei Level 10 Welt+1 Level 1; Endboss schaltet Welt 10 komplett frei). `Hud.setProgress()` blendet `WELT WÄHLEN` erst ein, wenn `unlockedWorld > 0 || unlockedLevel > 1`; `openWorldSelect()` rendert gesperrte Level als `disabled` und markiert gesperrte Welten. Nach dem Kampagnensieg wird der Fortschritt auf Welt 1/Level 1 zurückgesetzt, die Freischaltung bleibt erhalten.
 - **Upgrade-Modal:** Der Modus `upgrade` friert die Simulation ein, zeigt das Karten-Overlay und wird über `1`/`2`/`3`, Klick/Touch oder Enter auf der fokussierten Karte beendet. Die Kartenlogik liegt in `rollUpgradeChoices()` (`weapons.ts`).
 - **Debug-API:** `window.__veyron` bietet u. a. `debugState()`, `debugJumpToWave(n)`, `debugJumpToStage(world, level)`, `debugStartRun(world, level)`, `debugSkipToBoss()`, `debugFinishStage()`, `debugSelectPrimary(slot)`, `debugSetLoadout(primaries, secondaries)`, `debugSetWeapon(id, level)`, `debugSetSecondary(id, level)`, `debugSetFlak/SetNano/SetEmp(level)`, `debugSetMissiles/Wings/Shield(level)`, `debugSetOverdrive/Armor`, `debugSetBossHpFraction(f)`, `debugSpawnEnemy(...)`, `debugSpawnPickup(kind, x)`, `debugSetQuality(...)`, `debugClearBullets()` und `debugGod`. `debugState()` liefert u. a. Welt/Level/Levelart/Leveldauer, Fortschritt und Freischaltung (`progressWorld`, `progressLevel`, `unlockedWorld`, `unlockedLevel`), Run-Baseline, Slots, Waffen-/Sekundärstufen, Bossname/-phase/-mini, Pickups, Qualitätsprofil, Render-Skalierung, Portrait-Flag und `fieldHalfWidth`; `audio.debugInfo()` meldet Engine-Typ, Banken/Clips/Loops, Voices, Failed, Zone, Ducking, Musik-/Ambience-Gain und Engine-Layer.
@@ -360,16 +376,16 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
 
 ## Tests & Verifikation
 
-`npm run smoke` prüft in einem echten Headless-Chrome-/Chromium-/Edge-Fenster (Desktop 1440×900, Touch-/Landscape-Emulation 914×411 und Touch-/Portrait-Emulation 411×914) **126 Checks** – aktuell **126/126 bestanden**:
+`npm run smoke` prüft in einem echten Headless-Chrome-/Chromium-/Edge-Fenster (Desktop 1440×900, Touch-/Landscape-Emulation 914×411 und Touch-/Portrait-Emulation 411×914) **135 Checks** – aktuell **135/135 bestanden**:
 
-1. Titel, VEYRON-Branding, Attract-Mode, kein Loadout-Menü (`#btn-loadout`/`#overlay-loadout`/`#title-loadout-summary` fehlen), keine Build-/Loadout-Keys, Level-Auswahl verborgen
+1. Titel, VEYRON-Branding, Build-Version 1.0.3, Attract-Mode, kein Loadout-Menü (`#btn-loadout`/`#overlay-loadout`/`#title-loadout-summary` fehlen), keine Build-/Loadout-Keys, Level-Auswahl verborgen
 2. Erster Start zwingend Welt 1/Level 1; Level 1 per Debug abschließen → Level 2 + Freischaltung in `localStorage`; Titel zeigt `WELT WÄHLEN`; Welten-Overlay mit 10 Welten/100 Leveln, aber nur 2 freigeschaltet und 98 gesperrt (9 gesperrte Weltkarten); Level 2 wählbar; zurück auf Level 1, Freischaltung bleibt
-3. Kompaktes HUD: oberes HUD < 16 % der Höhe, Primär-Dock unten am Rand, Kombo im Score-Feld (kein Overlay, bleibt bei Combo-Anzeige unter 16 %), Sekundär-Chips im Statusfeld; Run-Loadout 3+3 verschieden mit Kernwaffe, Baseline Stufe 1; Kombo-Anzeige im Score-Block; Schießen & Score; vier Runs verlosen unterschiedliche 3+3-Loadouts
-4. Bewegung (D/A), Slot-Wechsel per Taste `2` und Klick auf das untere Dock, Waffenstufen bleiben erhalten
-5. Upgrade-Kapsel: genau 3 Karten, Primär- & Sekundärwahl garantiert, Karten sind Ausbau oder Waffenwechsel; **Waffenwechsel** ersetzt Slot (weiterhin 3+3, alte Stufe bleibt erhalten bzw. neues System im Slot); **Ausbau** erhöht Stufe um 1 und aktualisiert ggf. das Dock; MK-X-Cap; kein persistenter Build/Loadout
+3. Kompaktes HUD: oberes HUD < 16 % der Höhe, Primär-Dock unten am Rand, Kombo im Score-Feld (kein Overlay, bleibt bei Combo-Anzeige unter 16 %), Sekundär-Chips im Statusfeld; HUD zeigt 1 belegten + 2 freie Primär-Slots und 1 belegtes + 2 freie Sekundär-Slots; Run startet mit 1 Kern-Primär- & 1 Kern-Sekundärwaffe, Baseline Stufe 1; Kombo-Anzeige im Score-Block; Schießen & Score; sechs Runs verlosen unterschiedliche 1+1-Startwaffen
+4. Bewegung (D/A), freie Slots sind gesperrt (Taste 2 wechselt nicht); mit 3 belegten Slots: Slot-Wechsel per Taste `2` und Klick auf das untere Dock, Waffenstufen bleiben erhalten
+5. Upgrade-Kapsel: genau 3 Karten, Primär- & Sekundärwahl garantiert, Karten sind Ausbau (Stufe+1) oder neue Waffe; bei 1/1 füllt eine neue Waffe den freien Slot direkt (kein Tauschdialog); **Ausbau** erhöht Stufe um 1 und aktualisiert ggf. das Dock; bei **3/3** öffnet eine neue Primärwaffe den **Waffentausch-Dialog** (alle 3 alten Waffen mit Stufe), Abbrechen führt zu den 3 Karten zurück, gewählter Slot 2 wird getauscht (andere Slots & alte Stufe bleiben, neue Waffe wird aktiv); Sekundär-Tausch per Taste `3` ersetzt gezielt Slot 3; MK-X-Cap; kein persistenter Build/Loadout
 6. Flak/EMP/Nano: Flak zerstört Gegner automatisch, EMP löscht Projektile, Nano heilt, Chips zeigen FLAK/EMP/NANO
 7. Schild, Drohnen & Respawn: Drohnen feuern autonom, Chips zeigen Stufe, Overdrive/HUD, Schildabsorb, **Schild-Ram zerstört Gegner nicht sofort**, Respawn-Downgrade der aktiven Waffe
-8. Qualitätsstufen HOCH/MITTEL/NIEDRIG inkl. Profilen und Pause-Grafikschalter
+8. Qualitätsstufen HOCH/MITTEL/NIEDRIG inkl. Profilen und Pause-Grafikschalter; Pause zeigt Build-Version 1.0.3
 9. Audio-Engine: gebackene OGG-Assets geladen (`baked-ogg`), 42 Banken / 117 Clips, 12 Loops (5 Musik, 3 Ambience, 3 Engine, Warnung), keine Fehler, Ducking, Musik-/Ambience-Loop, Engine-Layer reagiert auf Bewegung
 10. Zwischenboss Level 5: IRON CRUSHER (Mini, Phase I → II), kompakte Bossleiste unter dem oberen HUD, Übergang zu Level 6, Fortschritt in `localStorage`
 11. Welt-Endboss Level 10: STEEL TYRANT (3 Phasen), Übergang zu Welt 2 (CRIMSON DUNES) inkl. HUD, Audio-Zone `asteroid`, Fortschritt
@@ -379,24 +395,24 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
 15. Hochformat: Touch-Erkennung, kein horizontaler Überlauf, Portrait-Kamera & schmaleres Feld, oberes HUD < 14 % Höhe, Dock unten ohne Überlappung mit Joystick/Feuer/Pause, Portrait-Bossleiste, Joystick & Feuerknopf funktionieren
 16. Keine Console-Errors oder Page-Errors auf Desktop-, Touch- und Portrait-Seite
 
-Die Screenshots des Tests (`01-title.png`, `02-upgrade.png`, `03-worlds.png` … `11-portrait-boss.png`) landen unter `test-output/smoke/`; `results.json` enthält die Detailergebnisse.
+Die Screenshots des Tests (`01-title.png`, `02-upgrade.png`, `02b-swap-picker.png`, `03-worlds.png` … `11-portrait-boss.png`) landen unter `test-output/smoke/`; `results.json` enthält die Detailergebnisse.
 
 ### Balance-Prüfung
 
 - Primär-DPS L10 (ohne Pierce-/Splash-Gewichtung): Puls ~661, Streufeuer ~769, Laser-Lanze ~681, Nova ~470 (plus 50 % Splash), Kettenblitz ~149 pro Ziel (bis 4 Kettenziele), Massentreiber ~1098 (langsam, 2 Schüsse, Durchschlag 5).
 - Die früheren Ausreißer (z. B. Lancen-/Raketen-/Nova-Sprünge) wurden durch komprimierte Kurven geglättet; große Multiplikatoren gibt es nur noch bei klar definierten Meilensteinen (z. B. zweiter Schuss Massentreiber ab L7, dritter Kettenblitz-Bolzen ab L9).
-- Boss-HP steigt von 10.800 (Welt 1) auf 28.080 (Welt 10); mit MK-X-Waffen ergeben sich Boss-TTK von ca. 10–26 s (Massentreiber) bzw. 14–43 s (Puls/Streufeuer). Die Welten-Baseline hebt frisch ausgeloste Waffen mit der Welt an, ohne einen Build über Runs zu übertragen.
-- Welten-Hülle (`hpMul`) steigt von 1,0 auf 7,3, Feuer/Tempo auf 1,22. Drops sind selten und nach Gegnertyp gewichtet; Bosse liefern planbar 1 Upgrade + 1 Repair. Da Waffenwechsel Slots ersetzen und benchte Stufen nur innerhalb des Runs erhalten bleiben, entsteht kein dauerhafter Snowball.
+- Boss-HP steigt von 10.800 (Welt 1) auf 28.080 (Welt 10); mit MK-X-Waffen ergeben sich Boss-TTK von ca. 10–26 s (Massentreiber) bzw. 14–43 s (Puls/Streufeuer). Die Welten-Baseline hebt Start- und frisch angebotene Waffen mit der Welt an, ohne einen Build über Runs zu übertragen.
+- Welten-Hülle (`hpMul`) steigt von 1,0 auf 7,3, Feuer/Tempo auf 1,22. Drops sind selten und nach Gegnertyp gewichtet; Bosse liefern planbar 1 Upgrade + 1 Repair. Da jeder Run mit 1+1 Startwaffen beginnt, Waffentausch Slots ersetzt und Stufen nur innerhalb des Runs erhalten bleiben, entsteht kein dauerhafter Snowball.
 
 ### Android-Emulator-Test
 
 Geprüft im Emulator **Medium_Phone** (Android 17 / API 37, 1080×2400 @ 420 dpi, Software-Renderer SwiftShader) mit dem Paket **`de.veyron.app`** (App-Name „Veyron“, adaptives Chrom-V-Icon), zuletzt mit dem aktuellen Release-Build:
 
 - **Frischer Start:** Nach `pm clear` zeigt der Titel im Hochformat **nur** `EINSATZ STARTEN` (kein `WELT WÄHLEN`, kein Loadout-Menü), Fortschritt `WELT 01 // IRON FRONTIER · LEVEL 01` (Screenshot `docs/screenshots/android-title.png`).
-- **Gameplay:** Tippen auf `EINSATZ STARTEN` startet Welt 1/Level 1 mit zufälligem 3+3-Loadout; kompaktes HUD oben (Score/Best, Welt/Level, Hülle/Leben, winzige Sekundär-Chips), drei Primär-Slots unten über dem Pause-Knopf, keine Überlappung mit Joystick/Feuerknopf (Screenshot `docs/screenshots/android-action.png`). Keine `FATAL EXCEPTION`/`AndroidRuntime`-Fehler im Logcat.
+- **Gameplay:** Tippen auf `EINSATZ STARTEN` startet Welt 1/Level 1 mit 1 zufälligen Primär- und 1 zufälligen Sekundärwaffe; das HUD zeigt die freien Slots als `FREI`, kompakt oben (Score/Best, Welt/Level, Hülle/Leben, winzige Sekundär-Chips) und die drei Primär-Slots unten über dem Pause-Knopf ohne Überlappung mit Joystick/Feuerknopf (Screenshot `docs/screenshots/android-action.png`). Keine `FATAL EXCEPTION`/`AndroidRuntime`-Fehler im Logcat.
 - **Qualität:** SwiftShader wird als `NIEDRIG` erkannt (Direct-Render, keine Reflexion/Bloom/Scatter/Motes); die adaptive Auflösung regelt wie vorgesehen herunter.
 - **Touch, Pause, Zurück & Rotation:** Die Joystick-/Feuerknopf-Logik, Pause, Zurück-Kette und Live-Rotation wurden per CDP/Emulator verifiziert; die nativen Pfade in `MainActivity`/`Input` blieben unverändert.
-- **Release-APK:** Mit Debug-Keystore signiert, per `adb install -r` installiert und gestartet; Titel und Gameplay rendern, keine Crash-Logs.
+- **Release-APK (1.0.3):** Mit Debug-Keystore signiert, per `adb install -r` installiert und gestartet; Titel und Gameplay rendern, keine Crash-Logs.
 
 Hinweis: Ein physisches Altgerät stand nicht zur Verfügung. Die Low-/Auto-Stufe ist gezielt für solche Geräte ausgelegt; im Pause-Menü kann die Grafikstufe jederzeit manuell umgeschaltet werden. Eine akustische Hörprobe der gebackenen Audio-Assets auf einem realen Gerät steht noch aus (die technische Lade-/Loop-/Ducking-Kette ist per Smoke-Test und `audio.debugInfo()` verifiziert).
 

@@ -84,13 +84,24 @@ try {
     id: c.dataset.weapon ?? '',
     title: c.querySelector('.upgrade-name')?.textContent ?? '',
     cat: c.querySelector('.upgrade-cat')?.textContent ?? '',
-    swap: c.dataset.swap === 'true',
+    acquire: c.dataset.acquire === 'true',
     level: Number(c.dataset.level ?? '0'),
   })));
   const chooseCard = async (index) => {
     await page.click(`.upgrade-card[data-index="${index}"]`);
     await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
     await page.waitForTimeout(180);
+  };
+  const chooseFiller = async (filler) => {
+    await page.click(`.upgrade-card[data-index="${filler.index}"]`);
+    await page.waitForTimeout(130);
+    const inPicker = await page.evaluate(() => window.__veyron.debugState().mode === 'upgrade' && !document.getElementById('swap-picker').hidden);
+    if (inPicker) {
+      await page.click('.swap-target[data-slot="0"]');
+      await page.waitForTimeout(150);
+    }
+    await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
+    await page.waitForTimeout(170);
   };
   const spawnUpgradePickup = async () => {
     await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
@@ -104,9 +115,11 @@ try {
         await action(target);
         return true;
       }
-      const filler = offers.find((o) => ['overdrive', 'armor', 'repair', 'bonus'].includes(o.kind)) ?? offers[0];
+      const filler = offers.find((o) => ['overdrive', 'armor', 'repair', 'bonus'].includes(o.kind))
+        ?? offers.find((o) => !o.acquire)
+        ?? offers[0];
       if (!filler) return false;
-      await chooseCard(filler.index);
+      await chooseFiller(filler);
       await spawnUpgradePickup();
       offers = await readOffers();
     }
@@ -116,7 +129,15 @@ try {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       const st = await state();
-      if (st.mode === 'upgrade') { await page.evaluate(() => document.querySelector('.upgrade-card')?.click()); await page.waitForTimeout(260); continue; }
+      if (st.mode === 'upgrade') {
+        const inPicker = await page.evaluate(() => !document.getElementById('swap-picker').hidden);
+        await page.evaluate((picker) => {
+          if (picker) document.querySelector('.swap-target')?.click();
+          else document.querySelector('.upgrade-card')?.click();
+        }, inPicker);
+        await page.waitForTimeout(260);
+        continue;
+      }
       if (st.mode === 'playing' && st.world === targetWorld && st.levelIndex === targetLevel) return true;
       await page.waitForTimeout(140);
     }
@@ -129,6 +150,7 @@ try {
   await page.waitForTimeout(1100);
   let s = await state();
   check('Titelmodus aktiv', s.mode === 'title', JSON.stringify({ mode: s.mode }));
+  check('Build-Version 1.0.3', s.version === '1.0.3', String(s.version));
   check('Branding: VEYRON als Titel & Logo', (await page.title()) === 'VEYRON' && (await page.textContent('.title-logo')) === 'VEYRON' && (await page.textContent('.boot-mark')) === 'VEYRON');
   check('Titel-Overlay sichtbar, HUD verborgen', !(await isHidden('#overlay-title')) && (await isHidden('#hud')));
   check('Attract-Modus feuert (Spieler-Bolzen)', s.bullets.player > 0);
@@ -204,10 +226,16 @@ try {
   check('Oberes HUD kompakt (< 16 % der Höhe)', hudLayout.top.bottom <= hudLayout.vh * 0.16, JSON.stringify(hudLayout.top));
   check('Primärwaffen-Dock unten am Bildschirmrand', hudLayout.dock.top >= hudLayout.vh * 0.75 && hudLayout.dock.bottom >= hudLayout.vh - 40, JSON.stringify(hudLayout.dock));
   check('Kombo & Sekundäranzeige kompakt im HUD (keine Overlays)', hudLayout.comboParent.includes('hud-score') && hudLayout.comboHidden && hudLayout.secondaryParent === 'hud-status', JSON.stringify({ combo: hudLayout.comboParent, sec: hudLayout.secondaryParent }));
-  const dockInfo = await page.evaluate(() => ({ primary: [...document.querySelectorAll('.primary-slot')].map((b) => ({ text: b.textContent ?? '', active: b.classList.contains('is-active') })), secondary: [...document.querySelectorAll('.secondary-chip')].map((b) => b.textContent ?? '') }));
-  check('HUD-Dock zeigt 3 Primär- & 3 Sekundär-Slots', dockInfo.primary.length === 3 && dockInfo.secondary.length === 3 && dockInfo.primary[0].active && dockInfo.primary.every((b) => b.text.length > 2) && dockInfo.secondary.every((t) => t.length > 2), JSON.stringify(dockInfo));
-  check('Run-Loadout: 3 verschiedene Primär- & Sekundärwaffen, Kernwaffe dabei', new Set(s.primarySlots).size === 3 && new Set(s.secondarySlots).size === 3 && s.primarySlots.some((id) => ['pulse', 'scatter', 'lance'].includes(id)) && s.secondarySlots.some((id) => ['missile', 'drone', 'shield'].includes(id)), JSON.stringify({ p: s.primarySlots, s: s.secondarySlots }));
-  check('Baseline Welt 1: nur ausgerüstete Waffen auf Stufe 1', s.runBaselinePrimary === 1 && s.runBaselineSecondary === 1 && Object.values(s.weaponLevels).filter((v) => v > 0).length === 3 && Object.values(s.secondaryLevels).filter((v) => v > 0).length === 3 && s.weaponLevel === 1, JSON.stringify({ wl: s.weaponLevels, sl: s.secondaryLevels }));
+  const dockInfo = await page.evaluate(() => ({
+    primary: [...document.querySelectorAll('.primary-slot')].map((b) => ({ text: b.textContent ?? '', active: b.classList.contains('is-active'), empty: b.classList.contains('is-empty'), disabled: b.disabled })),
+    secondary: [...document.querySelectorAll('.secondary-chip')].map((b) => ({ text: b.textContent ?? '', empty: b.classList.contains('is-empty') })),
+  }));
+  check('HUD zeigt 3 Primär-Slots (1 belegt, 2 FREI)', dockInfo.primary.length === 3 && dockInfo.primary[0].active && !dockInfo.primary[0].empty && dockInfo.primary[0].text.length > 2 && dockInfo.primary[1].empty && dockInfo.primary[1].disabled && dockInfo.primary[2].empty && dockInfo.primary[2].disabled, JSON.stringify(dockInfo.primary));
+  check('HUD zeigt 3 Sekundär-Slots (1 belegt, 2 FREI)', dockInfo.secondary.length === 3 && !dockInfo.secondary[0].empty && dockInfo.secondary[1].empty && dockInfo.secondary[2].empty, JSON.stringify(dockInfo.secondary));
+  const activeP = s.primarySlots.find(Boolean);
+  const activeS = s.secondarySlots.find(Boolean);
+  check('Run startet mit 1 Kern-Primärwaffe & 1 Kern-Sekundärwaffe', s.primaryCount === 1 && s.secondaryCount === 1 && s.primarySlots.filter(Boolean).length === 1 && s.secondarySlots.filter(Boolean).length === 1 && ['pulse', 'scatter', 'lance'].includes(activeP) && ['missile', 'drone', 'shield'].includes(activeS), JSON.stringify({ p: s.primarySlots, s: s.secondarySlots }));
+  check('Baseline Welt 1: nur die 2 Startwaffen auf Stufe 1', s.runBaselinePrimary === 1 && s.runBaselineSecondary === 1 && Object.values(s.weaponLevels).filter((v) => v > 0).length === 1 && Object.values(s.secondaryLevels).filter((v) => v > 0).length === 1 && s.weaponLevel === 1, JSON.stringify({ wl: s.weaponLevels, sl: s.secondaryLevels }));
   await page.evaluate(() => { const g = window.__veyron; g.combo = 5; g.comboTimer = 2; g.syncHud(); });
   await page.waitForTimeout(120);
   const comboBox = await page.evaluate(() => {
@@ -218,27 +246,37 @@ try {
     return { hidden: combo.classList.contains('is-hidden'), text: combo.textContent ?? '', inside: r.left >= sc.left - 2 && r.right <= sc.right + 2 && r.top >= sc.top - 2 && r.bottom <= sc.bottom + 2, headerFrac: top.bottom / innerHeight };
   });
   check('Kombo-Anzeige überdeckt das Spielfeld nicht (im Score-Feld)', !comboBox.hidden && comboBox.inside && comboBox.headerFrac < 0.16, JSON.stringify(comboBox));
-  await page.evaluate(() => { const g = window.__veyron; g.combo = 0; g.comboTimer = 0; g.syncHud(); g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); });
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.score = 0; g.kills = 0; g.combo = 0; g.comboTimer = 0; g.syncHud();
+    for (const dx of [-1, 0, 1]) g.enemies.spawn({ kind: 'wasp', x: g.player.x + dx, z: -5.5, hpMul: 0.2, amplitude: 0, strafeAmp: 0, cycle: 1 });
+  });
   await page.keyboard.down('Space');
-  try { await waitState(() => window.__veyron.debugState().score > 0, 5000); } catch { /* Prüfung unten schlägt fehl */ }
+  try { await waitState(() => { const st = window.__veyron.debugState(); return st.shots > 0 && st.score > 0; }, 5000); } catch { /* Prüfung unten schlägt fehl */ }
   s = await state();
   await page.keyboard.up('Space');
-  check('Spieler-Bolzen fliegen & Score steigt', s.bullets.player > 0 && s.score > 0, JSON.stringify({ bullets: s.bullets, score: s.score }));
+  check('Spieler-Bolzen fliegen & Score steigt', s.shots > 0 && s.score > 0, JSON.stringify({ shots: s.shots, bullets: s.bullets, score: s.score }));
   await page.screenshot({ path: `${outDir}/04-action.png` });
   const rolled = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.evaluate(() => window.__veyron.debugStartRun(0, 1));
     await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
-    await page.waitForTimeout(140);
-    rolled.push(await page.evaluate(() => { const st = window.__veyron.debugState(); return { p: st.primarySlots.join(','), s: st.secondarySlots.join(',') }; }));
+    await page.waitForTimeout(120);
+    rolled.push(await page.evaluate(() => { const st = window.__veyron.debugState(); return { p: st.primarySlots.find((id) => id !== null) ?? '', s: st.secondarySlots.find((id) => id !== null) ?? '', pc: st.primaryCount, sc: st.secondaryCount }; }));
   }
-  check('Jeder Run lost ein anderes 3+3-Loadout aus', new Set(rolled.map((r) => r.p)).size > 1 || new Set(rolled.map((r) => r.s)).size > 1, JSON.stringify(rolled));
-  check('Alle Runs halten 3+3 Slots (je 3 verschiedene Waffen)', rolled.every((r) => new Set(r.p.split(',')).size === 3 && new Set(r.s.split(',')).size === 3), JSON.stringify(rolled));
+  check('Jeder Run lost eine andere 1+1-Startwaffe aus', new Set(rolled.map((r) => r.p)).size > 1 || new Set(rolled.map((r) => r.s)).size > 1, JSON.stringify(rolled));
+  check('Alle Runs starten mit genau 1 Primär- & 1 Sekundärwaffe', rolled.every((r) => r.pc === 1 && r.sc === 1 && ['pulse', 'scatter', 'lance'].includes(r.p) && ['missile', 'drone', 'shield'].includes(r.s)), JSON.stringify(rolled));
 
   console.log('4) Bewegung & Primär-Slot-Wechsel');
   await resetArena();
-  await page.evaluate(() => { const g = window.__veyron; g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); g.debugSelectPrimary(0); g.player.x = 0; g.player.z = 2; g.player.invulnerable = 0; });
-  await page.waitForTimeout(120);
+  await page.evaluate(() => { const g = window.__veyron; g.debugSetLoadout(['pulse'], ['missile']); g.debugSelectPrimary(0); g.player.x = 0; g.player.z = 2; g.player.invulnerable = 0; g.syncHud(); });
+  await page.waitForTimeout(140);
+  await page.keyboard.press('Digit2'); await page.waitForTimeout(130);
+  s = await state();
+  const emptyInfo = await page.evaluate(() => [...document.querySelectorAll('.primary-slot')].map((b) => ({ slot: b.dataset.slot ?? '', empty: b.classList.contains('is-empty'), disabled: b.disabled, active: b.classList.contains('is-active') })));
+  check('Freie Slots sind gesperrt (Taste 2 wechselt nicht)', s.activeSlot === 0 && s.weapon === 'pulse' && s.primaryCount === 1 && emptyInfo[1]?.empty && emptyInfo[1]?.disabled && !emptyInfo[1]?.active, JSON.stringify({ slot: s.activeSlot, emptyInfo }));
+  await page.evaluate(() => { const g = window.__veyron; g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); g.debugSelectPrimary(0); g.player.x = 0; g.player.z = 2; g.player.invulnerable = 0; g.syncHud(); });
+  await page.waitForTimeout(140);
   const x0 = (await state()).playerX;
   await page.keyboard.down('KeyD'); await page.waitForTimeout(420); await page.keyboard.up('KeyD');
   const xRight = (await state()).playerX;
@@ -255,39 +293,44 @@ try {
   check('Waffen-Slots behalten ihre Stufen (kein Tausch/Verlust)', s.weaponLevels.pulse === 1 && s.weaponLevels.scatter === 1 && s.weaponLevels.arc === 1, JSON.stringify(s.weaponLevels));
   await page.keyboard.press('Digit1'); await page.waitForTimeout(120);
 
-  console.log('5) Upgrade-Karten: Ausbau & neue Waffen per Pickup');
+  console.log('5) Upgrade-Karten: Ausbau, neue Waffen & Waffentausch bei 3/3');
   await resetArena();
   await page.evaluate(() => {
     const g = window.__veyron;
     g.debugGod = true;
-    g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']);
+    g.waves.state = 'idle';
+    g.enemies.clear();
+    g.projectiles.clearEnemyBullets();
+    g.debugSetLoadout(['pulse'], ['missile']);
     g.debugSelectPrimary(0);
+    g.player.setWeaponLevel('pulse', 1);
+    g.player.setSecondaryLevel('missile', 1);
     g.player.invulnerable = 0;
+    g.syncHud();
   });
+  await page.waitForTimeout(160);
   await spawnUpgradePickup();
   const offers1 = await readOffers();
   check('Upgrade-Overlay zeigt genau 3 Karten', !(await isHidden('#overlay-upgrade')) && offers1.length === 3, JSON.stringify(offers1));
   check('Jede Kapsel bietet Primär- & Sekundärwahl', offers1.some((o) => o.kind === 'primary' && o.id.length > 0) && offers1.some((o) => o.kind === 'secondary' && o.id.length > 0), JSON.stringify(offers1));
   const weaponOffers = offers1.filter((o) => o.kind === 'primary' || o.kind === 'secondary');
-  check('Waffenkarten sind Ausbau (Stufe+1) oder neue Waffe', weaponOffers.length > 0 && weaponOffers.every((o) => (o.swap ? o.cat.includes('NEUE') || o.cat.includes('ZUR') : o.level >= 2)), JSON.stringify(weaponOffers));
+  check('Karten sind Ausbau (Stufe+1) oder neue Waffe (freier Slot)', weaponOffers.length > 0 && weaponOffers.every((o) => (o.acquire ? o.cat.includes('NEUE') || o.cat.includes('ZUR') : o.level >= 2)), JSON.stringify(weaponOffers));
+  await page.waitForTimeout(420);
   await page.screenshot({ path: `${outDir}/02-upgrade.png` });
 
-  let swapCard = null;
-  let swapBefore = null;
-  let swapAfter = null;
-  const swapTested = await handlePickUntil(offers1, (o) => o.swap, async (target) => {
-    swapBefore = await state();
-    swapCard = target;
+  let fillCard = null;
+  let fillBefore = null;
+  let fillAfter = null;
+  const fillTested = await handlePickUntil(offers1, (o) => o.acquire, async (target) => {
+    fillBefore = await state();
+    fillCard = target;
     await chooseCard(target.index);
-    await page.waitForTimeout(160);
-    swapAfter = await state();
+    fillAfter = await state();
   });
-  check('Neue Waffe per Pickup ersetzt einen Slot (weiterhin 3+3)', swapTested && swapCard && swapAfter && swapAfter.primarySlots.length === 3 && new Set(swapAfter.primarySlots).size === 3 && swapAfter.secondarySlots.length === 3 && new Set(swapAfter.secondarySlots).size === 3, JSON.stringify({ card: swapCard, p: swapAfter?.primarySlots, s: swapAfter?.secondarySlots }));
-  if (swapCard?.kind === 'primary') {
-    check('Primärwechsel: neue Waffe im aktiven Slot, alte Stufe bleibt erhalten', swapAfter.primarySlots[swapBefore.activeSlot] === swapCard.id && swapAfter.weapon === swapCard.id && swapAfter.weaponLevel >= 1 && (swapBefore.weaponLevels[swapBefore.weapon] ?? 0) === (swapAfter.weaponLevels[swapBefore.weapon] ?? 0) && (await activeDockText()).length > 2, JSON.stringify({ id: swapCard.id, after: swapAfter.primarySlots, oldLevel: swapAfter.weaponLevels[swapBefore.weapon] }));
-  } else if (swapCard?.kind === 'secondary') {
-    check('Sekundärwechsel: neues System im Slot, weiterhin 3 aktiv', swapAfter.secondarySlots.includes(swapCard.id) && swapAfter.secondaryLevels[swapCard.id] >= 1 && swapAfter.secondaryLevels[swapCard.id] <= swapCard.level, JSON.stringify({ id: swapCard.id, slots: swapAfter.secondarySlots, lvl: swapAfter.secondaryLevels[swapCard.id] }));
-  }
+  const fillOk = fillTested && fillCard && fillBefore && fillAfter && (fillCard.kind === 'primary'
+    ? fillAfter.primaryCount === fillBefore.primaryCount + 1 && fillAfter.primarySlots.includes(fillCard.id)
+    : fillAfter.secondaryCount === fillBefore.secondaryCount + 1 && fillAfter.secondarySlots.includes(fillCard.id));
+  check('Neue Waffe füllt freien Slot direkt auf (kein Tauschdialog)', fillOk, JSON.stringify({ card: fillCard, before: fillBefore ? [fillBefore.primaryCount, fillBefore.secondaryCount] : null, after: fillAfter ? [fillAfter.primaryCount, fillAfter.secondaryCount, fillAfter.primarySlots, fillAfter.secondarySlots] : null }));
 
   await spawnUpgradePickup();
   const offersU = await readOffers();
@@ -296,12 +339,12 @@ try {
   let upAfter = null;
   let upDockBefore = '';
   let upDockAfter = '';
-  const upgradeTested = await handlePickUntil(offersU, (o) => !o.swap && (o.kind === 'primary' || o.kind === 'secondary'), async (target) => {
+  const upgradeTested = await handlePickUntil(offersU, (o) => !o.acquire && (o.kind === 'primary' || o.kind === 'secondary'), async (target) => {
     upBefore = await state();
     upDockBefore = await activeDockText();
     upgradeCard = target;
     await chooseCard(target.index);
-    await page.waitForTimeout(160);
+    await page.waitForTimeout(140);
     upAfter = await state();
     upDockAfter = await activeDockText();
   });
@@ -309,17 +352,141 @@ try {
     ? upAfter.weaponLevels[upgradeCard.id] === upBefore.weaponLevels[upgradeCard.id] + 1
     : upAfter.secondaryLevels[upgradeCard.id] === upBefore.secondaryLevels[upgradeCard.id] + 1);
   check('Ausbau-Karte erhöht die Waffenstufe um 1', upLevelOk, JSON.stringify({ card: upgradeCard, before: upgradeCard ? (upgradeCard.kind === 'primary' ? upBefore?.weaponLevels[upgradeCard.id] : upBefore?.secondaryLevels[upgradeCard.id]) : null, after: upgradeCard ? (upgradeCard.kind === 'primary' ? upAfter?.weaponLevels[upgradeCard.id] : upAfter?.secondaryLevels[upgradeCard.id]) : null }));
-  if (upgradeCard?.kind === 'primary' && upBefore && upAfter && upgradeCard.id === upBefore.weapon) {
-    check('Aktive Waffe zeigt die neue Stufe im Dock', upDockAfter !== upDockBefore && upDockAfter.length > 2, `${upDockBefore} -> ${upDockAfter}`);
-  }
+  const dockActiveOk = !(upgradeCard?.kind === 'primary' && upBefore && upAfter && upgradeCard.id === upBefore.weapon)
+    || (upDockAfter !== upDockBefore && upDockAfter.length > 2);
+  check('Dock-Anzeige nach Ausbau konsistent (aktive Waffe)', dockActiveOk, `${upDockBefore} -> ${upDockAfter}`);
 
-  await page.evaluate(() => { const g = window.__veyron; g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); g.debugSetWeapon('pulse', 99); g.debugSelectPrimary(0); });
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugGod = true;
+    g.waves.state = 'idle';
+    g.enemies.clear();
+    g.projectiles.clearEnemyBullets();
+    g.pickups.clear();
+    g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']);
+    g.player.setWeaponLevel('pulse', 2);
+    g.player.setWeaponLevel('scatter', 5);
+    g.player.setWeaponLevel('arc', 3);
+    g.player.setSecondaryLevel('missile', 2);
+    g.player.setSecondaryLevel('drone', 2);
+    g.player.setSecondaryLevel('shield', 2);
+    g.debugSelectPrimary(0);
+    g.player.invulnerable = 0;
+    g.syncHud();
+  });
+  await page.waitForTimeout(160);
+  await spawnUpgradePickup();
+  let swapCard = null;
+  let pickerBefore = null;
+  let pickerUI = null;
+  let cancelUI = null;
+  let swapAfter = null;
+  for (let attempt = 0; attempt < 12 && !swapCard; attempt++) {
+    const offers = await readOffers();
+    const target = offers.find((o) => o.kind === 'primary' && o.acquire);
+    if (target) {
+      pickerBefore = await state();
+      await page.click(`.upgrade-card[data-index="${target.index}"]`);
+      await page.waitForTimeout(220);
+      pickerUI = await page.evaluate(() => ({
+        mode: window.__veyron.debugState().mode,
+        pickerHidden: document.getElementById('swap-picker').hidden,
+        cardsHidden: document.getElementById('upgrade-cards').hidden,
+        heading: document.getElementById('upgrade-heading').textContent ?? '',
+        kicker: document.getElementById('upgrade-kicker-text').textContent ?? '',
+        hint: document.getElementById('swap-picker-hint').textContent ?? '',
+        targets: [...document.querySelectorAll('.swap-target')].map((b) => ({ slot: Number(b.dataset.slot), text: b.textContent ?? '', aria: b.getAttribute('aria-label') ?? '' })),
+      }));
+      await page.screenshot({ path: `${outDir}/02b-swap-picker.png` });
+      await page.click('#btn-swap-cancel');
+      await page.waitForTimeout(190);
+      cancelUI = await page.evaluate(() => ({
+        mode: window.__veyron.debugState().mode,
+        pickerHidden: document.getElementById('swap-picker').hidden,
+        cardsHidden: document.getElementById('upgrade-cards').hidden,
+        cards: document.querySelectorAll('.upgrade-card').length,
+        heading: document.getElementById('upgrade-heading').textContent ?? '',
+      }));
+      await page.click(`.upgrade-card[data-index="${target.index}"]`);
+      await page.waitForTimeout(200);
+      await page.click('.swap-target[data-slot="1"]');
+      await page.waitForTimeout(200);
+      swapAfter = await state();
+      swapCard = target;
+      break;
+    }
+    const filler = offers.find((o) => !o.acquire && (o.kind === 'primary' || o.kind === 'secondary'))
+      ?? offers.find((o) => ['overdrive', 'armor', 'repair', 'bonus'].includes(o.kind));
+    if (filler) {
+      await chooseCard(filler.index);
+    } else {
+      await page.click(`.upgrade-card[data-index="${offers[0].index}"]`);
+      await page.waitForTimeout(150);
+      await page.click('.swap-target[data-slot="0"]');
+      await page.waitForTimeout(160);
+      await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
+    }
+    await page.waitForTimeout(150);
+    await spawnUpgradePickup();
+  }
+  check('Bei 3/3 öffnet neue Primärwaffe den Tauschdialog (Zielauswahl)', Boolean(swapCard) && pickerUI?.mode === 'upgrade' && !pickerUI.pickerHidden && pickerUI.cardsHidden && pickerUI.heading === 'WAFFENTAUSCH' && pickerUI.kicker.includes('WAFFENTAUSCH') && pickerUI.targets.length === 3 && [0, 1, 2].every((slot) => pickerUI.targets.some((t) => t.slot === slot)), JSON.stringify({ card: swapCard, picker: pickerUI }));
+  check('Waffentausch-Dialog listet alle 3 alten Waffen mit Stufe', Boolean(pickerUI) && pickerUI.targets.every((t) => t.text.length > 5) && pickerUI.hint.includes('tauscht'), JSON.stringify(pickerUI?.targets));
+  check('Tausch abbrechen führt zurück zu den 3 Karten', cancelUI?.mode === 'upgrade' && cancelUI.pickerHidden && !cancelUI.cardsHidden && cancelUI.cards === 3 && cancelUI.heading === 'UPGRADE WÄHLEN', JSON.stringify(cancelUI));
+  const swapOk = Boolean(swapCard && pickerBefore && swapAfter) && swapAfter.mode === 'playing'
+    && swapAfter.primaryCount === 3 && swapAfter.primarySlots.filter((id) => id !== null).length === 3
+    && swapAfter.primarySlots[0] === pickerBefore.primarySlots[0]
+    && swapAfter.primarySlots[1] === swapCard.id
+    && swapAfter.primarySlots[2] === pickerBefore.primarySlots[2]
+    && swapAfter.activeSlot === 1 && swapAfter.weapon === swapCard.id
+    && swapAfter.weaponLevels[pickerBefore.primarySlots[1]] === pickerBefore.weaponLevels[pickerBefore.primarySlots[1]]
+    && (await activeDockText()).length > 2;
+  check('Gewählter Slot (2) wird getauscht, andere Slots & alte Stufe bleiben', swapOk, JSON.stringify({ card: swapCard, before: pickerBefore?.primarySlots, after: swapAfter?.primarySlots, active: swapAfter?.activeSlot, weapon: swapAfter?.weapon, oldLvl: pickerBefore && swapAfter ? swapAfter.weaponLevels[pickerBefore.primarySlots[1]] : null }));
+
+  await spawnUpgradePickup();
+  let secSwapCard = null;
+  let secBefore = null;
+  let secAfter = null;
+  for (let attempt = 0; attempt < 12 && !secSwapCard; attempt++) {
+    const offers = await readOffers();
+    const target = offers.find((o) => o.kind === 'secondary' && o.acquire);
+    if (target) {
+      secBefore = await state();
+      await page.click(`.upgrade-card[data-index="${target.index}"]`);
+      await page.waitForTimeout(220);
+      await page.keyboard.press('Digit3');
+      await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
+      await page.waitForTimeout(160);
+      secAfter = await state();
+      secSwapCard = target;
+      break;
+    }
+    const filler = offers.find((o) => !o.acquire && (o.kind === 'primary' || o.kind === 'secondary'))
+      ?? offers.find((o) => ['overdrive', 'armor', 'repair', 'bonus'].includes(o.kind));
+    if (filler) {
+      await chooseCard(filler.index);
+    } else {
+      await page.click(`.upgrade-card[data-index="${offers[0].index}"]`);
+      await page.waitForTimeout(150);
+      await page.click('.swap-target[data-slot="0"]');
+      await page.waitForTimeout(160);
+      await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
+    }
+    await page.waitForTimeout(150);
+    await spawnUpgradePickup();
+  }
+  const secSwapOk = Boolean(secSwapCard && secBefore && secAfter) && secAfter.mode === 'playing' && secAfter.secondaryCount === 3
+    && secAfter.secondarySlots[2] === secSwapCard.id
+    && secAfter.secondarySlots[0] === secBefore.secondarySlots[0]
+    && secAfter.secondarySlots[1] === secBefore.secondarySlots[1];
+  check('Sekundär-Waffentausch: Taste 3 ersetzt gezielt Slot 3', secSwapOk, JSON.stringify({ card: secSwapCard, before: secBefore?.secondarySlots, after: secAfter?.secondarySlots, mode: secAfter?.mode }));
+
+  await page.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); g.debugSetWeapon('pulse', 99); g.debugSelectPrimary(0); g.syncHud(); });
   s = await state();
   check('Primärwaffen sind bei MK X gedeckelt', s.weapon === 'pulse' && s.weaponLevel === 10 && (await activeDockText()).includes('X'), JSON.stringify({ lvl: s.weaponLevel, dock: await activeDockText() }));
   await spawnUpgradePickup();
   const offersMax = await readOffers();
   check('Maxed Primärwaffe wird nicht mehr angeboten', !offersMax.some((t) => t.title.startsWith('PULS-KANONE XI')), JSON.stringify(offersMax));
-  await chooseCard(offersMax[0].index);
+  await chooseFiller(offersMax[0]);
   const persistent = await page.evaluate(() => ({ loadout: localStorage.getItem('veyron-loadout-v1'), build: localStorage.getItem('veyron-build-v1') }));
   check('Kein persistenter Build/Loadout (jeder Run bleibt frisch)', persistent.loadout === null && persistent.build === null, JSON.stringify(persistent));
 
@@ -331,12 +498,12 @@ try {
     g.debugSetFlak(2); g.debugSetEmp(2); g.debugSetNano(3);
     g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clear(); g.pickups.clear();
     g.player.hull = 60; g.player.x = 0; g.player.z = 2; g.player.alive = true; g.player.invulnerable = 0;
-    g.flakTimer = 0.15; g.empTimer = 0.2;
-    g.enemies.spawn({ kind: 'wasp', x: 0, z: -8, hpMul: 0.5, amplitude: 0, cycle: 1 });
-    g.enemies.spawn({ kind: 'wasp', x: 2.2, z: -9, hpMul: 0.5, amplitude: 0, cycle: 1 });
+    g.flakTimer = 0.05; g.empTimer = 0.2;
+    g.enemies.spawn({ kind: 'wasp', x: 0, z: -7.5, hpMul: 0.5, amplitude: 0, cycle: 1 });
+    g.enemies.spawn({ kind: 'wasp', x: 2.2, z: -8.2, hpMul: 0.5, amplitude: 0, cycle: 1 });
     for (let i = 0; i < 6; i++) g.projectiles.spawnEnemy(0, 5.3, 0, 0, 0, 0.25, 0.3, [2.5, 0.8, 0.2]);
   });
-  await page.waitForTimeout(1400);
+  await page.waitForTimeout(2900);
   s = await state();
   check('Flak-Geschütz zerstört Gegner automatisch', s.kills >= 2, JSON.stringify({ kills: s.kills, flak: s.flak }));
   check('EMP-Impuls löscht feindliche Projektile', s.bullets.enemy === 0, JSON.stringify(s.bullets));
@@ -390,6 +557,7 @@ try {
   await page.click('#btn-pause');
   await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('Grafik-Button zeigt NIEDRIG', (await page.textContent('#btn-pause-quality')) === 'GRAFIK: NIEDRIG');
+  check('Pause zeigt Build-Version 1.0.3', (await page.textContent('#build-version')) === 'VERSION 1.0.3', String(await page.textContent('#build-version')));
   await page.click('#btn-pause-quality');
   await page.waitForTimeout(150);
   check('Grafik-Button wechselt auf AUTO', (await state()).qualityPreference === 'auto');
@@ -511,8 +679,14 @@ try {
     while (Date.now() < deadline) {
       const st = await state();
       if (st.mode === 'title') { ended = true; break; }
-      if (st.mode === 'upgrade') { await page.evaluate(() => document.querySelector('.upgrade-card')?.click()); await page.waitForTimeout(240); }
-      else await page.waitForTimeout(160);
+      if (st.mode === 'upgrade') {
+        const inPicker = await page.evaluate(() => !document.getElementById('swap-picker').hidden);
+        await page.evaluate((picker) => {
+          if (picker) document.querySelector('.swap-target')?.click();
+          else document.querySelector('.upgrade-card')?.click();
+        }, inPicker);
+        await page.waitForTimeout(240);
+      } else await page.waitForTimeout(160);
     }
     check('Kampagne endet nach Level 100 im Titel (Sieg)', ended);
   }

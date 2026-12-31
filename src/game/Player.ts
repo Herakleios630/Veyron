@@ -42,8 +42,12 @@ export interface PlayerControl {
 
 export type DamageResult = 'ignored' | 'hit' | 'destroyed';
 
-export const DEFAULT_PRIMARY_SLOTS: [WeaponId, WeaponId, WeaponId] = ['pulse', 'scatter', 'lance'];
-export const DEFAULT_SECONDARY_SLOTS: [SecondaryId, SecondaryId, SecondaryId] = ['missile', 'drone', 'shield'];
+export type PrimarySlot = WeaponId | null;
+export type SecondarySlot = SecondaryId | null;
+export type PrimarySlots = [PrimarySlot, PrimarySlot, PrimarySlot];
+export type SecondarySlots = [SecondarySlot, SecondarySlot, SecondarySlot];
+export const DEFAULT_PRIMARY_SLOTS: PrimarySlots = ['pulse', null, null];
+export const DEFAULT_SECONDARY_SLOTS: SecondarySlots = ['missile', null, null];
 
 const DRONE_COLOR = [0.35, 1.9, 2.7] as const;
 
@@ -55,38 +59,24 @@ function emptySecondaryLevels(): Record<SecondaryId, number> {
   return { missile: 0, flak: 0, drone: 0, shield: 0, nano: 0, emp: 0 };
 }
 
-function normalizePrimaries(input: readonly WeaponId[] | undefined): [WeaponId, WeaponId, WeaponId] {
+function normalizePrimaries(input: readonly (WeaponId | null | undefined)[] | undefined): PrimarySlots {
   const result: WeaponId[] = [];
   for (const id of input ?? []) {
-    if (WEAPON_IDS.includes(id) && !result.includes(id)) result.push(id);
+    if (id && WEAPON_IDS.includes(id) && !result.includes(id)) result.push(id);
     if (result.length === 3) break;
   }
-  for (const id of DEFAULT_PRIMARY_SLOTS) {
-    if (result.length >= 3) break;
-    if (!result.includes(id)) result.push(id);
-  }
-  for (const id of WEAPON_IDS) {
-    if (result.length >= 3) break;
-    if (!result.includes(id)) result.push(id);
-  }
-  return [result[0], result[1], result[2]];
+  if (result.length === 0) result.push('pulse');
+  return [result[0] ?? null, result[1] ?? null, result[2] ?? null];
 }
 
-function normalizeSecondaries(input: readonly SecondaryId[] | undefined): [SecondaryId, SecondaryId, SecondaryId] {
+function normalizeSecondaries(input: readonly (SecondaryId | null | undefined)[] | undefined): SecondarySlots {
   const result: SecondaryId[] = [];
   for (const id of input ?? []) {
-    if (SECONDARY_IDS.includes(id) && !result.includes(id)) result.push(id);
+    if (id && SECONDARY_IDS.includes(id) && !result.includes(id)) result.push(id);
     if (result.length === 3) break;
   }
-  for (const id of DEFAULT_SECONDARY_SLOTS) {
-    if (result.length >= 3) break;
-    if (!result.includes(id)) result.push(id);
-  }
-  for (const id of SECONDARY_IDS) {
-    if (result.length >= 3) break;
-    if (!result.includes(id)) result.push(id);
-  }
-  return [result[0], result[1], result[2]];
+  if (result.length === 0) result.push('missile');
+  return [result[0] ?? null, result[1] ?? null, result[2] ?? null];
 }
 
 export class Player {
@@ -105,8 +95,8 @@ export class Player {
   invulnerable = 0;
   shotsFired = 0;
 
-  primarySlots: [WeaponId, WeaponId, WeaponId] = [...DEFAULT_PRIMARY_SLOTS];
-  secondarySlots: [SecondaryId, SecondaryId, SecondaryId] = [...DEFAULT_SECONDARY_SLOTS];
+  primarySlots: PrimarySlots = [...DEFAULT_PRIMARY_SLOTS];
+  secondarySlots: SecondarySlots = [...DEFAULT_SECONDARY_SLOTS];
   activeSlot: 0 | 1 | 2 = 0;
   weaponLevels: Record<WeaponId, number> = emptyWeaponLevels();
   secondaryLevels: Record<SecondaryId, number> = emptySecondaryLevels();
@@ -176,7 +166,18 @@ export class Player {
   // --- Loadout & Slot-Kompatibilität ----------------------------------------
 
   get activeWeapon(): WeaponId {
-    return this.primarySlots[this.activeSlot];
+    const slot = this.primarySlots[this.activeSlot];
+    if (slot) return slot;
+    const fallback = this.primarySlots.find((id): id is WeaponId => id !== null) ?? 'pulse';
+    return fallback;
+  }
+
+  get primaryCount(): number {
+    return this.primarySlots.filter((id) => id !== null).length;
+  }
+
+  get secondaryCount(): number {
+    return this.secondarySlots.filter((id) => id !== null).length;
   }
 
   set activeWeapon(id: WeaponId) {
@@ -251,14 +252,17 @@ export class Player {
     };
   }
 
-  setLoadout(primaries?: readonly WeaponId[], secondaries?: readonly SecondaryId[]): void {
+  setLoadout(
+    primaries?: readonly (WeaponId | null | undefined)[],
+    secondaries?: readonly (SecondaryId | null | undefined)[],
+  ): void {
     this.primarySlots = normalizePrimaries(primaries);
     this.secondarySlots = normalizeSecondaries(secondaries);
     this.activeSlot = 0;
     this.weaponLevels = emptyWeaponLevels();
-    for (const id of this.primarySlots) this.weaponLevels[id] = 1;
+    for (const id of this.primarySlots) if (id) this.weaponLevels[id] = 1;
     this.secondaryLevels = emptySecondaryLevels();
-    for (const id of this.secondarySlots) this.secondaryLevels[id] = 1;
+    for (const id of this.secondarySlots) if (id) this.secondaryLevels[id] = 1;
     this.shieldCharges = this.shieldLevel;
     this.shieldRechargeTimer = 0;
     this.missileTimer = 0.5;
@@ -270,7 +274,7 @@ export class Player {
   switchPrimary(slot: number): boolean {
     if (slot < 0 || slot > 2) return false;
     const next = Math.floor(slot) as 0 | 1 | 2;
-    if (next === this.activeSlot) return false;
+    if (next === this.activeSlot || this.primarySlots[next] === null) return false;
     this.activeSlot = next;
     this.fireTimer = Math.min(this.fireTimer, 0);
     this.effects.hitSpark(this.x, this.y + 0.35, this.z, HDR.cyan, 0.6);
@@ -278,13 +282,19 @@ export class Player {
   }
 
   cyclePrimary(direction: number): void {
-    const next = ((this.activeSlot + (direction >= 0 ? 1 : -1) + 3) % 3) as 0 | 1 | 2;
-    this.switchPrimary(next);
+    const step = direction >= 0 ? 1 : -1;
+    for (let i = 1; i <= 3; i++) {
+      const next = (((this.activeSlot + step * i) % 3) + 3) % 3;
+      if (this.primarySlots[next] !== null) {
+        this.switchPrimary(next);
+        return;
+      }
+    }
   }
 
   reset(): void {
-    const keepPrimaries: [WeaponId, WeaponId, WeaponId] = [...this.primarySlots];
-    const keepSecondaries: [SecondaryId, SecondaryId, SecondaryId] = [...this.secondarySlots];
+    const keepPrimaries: PrimarySlots = [...this.primarySlots];
+    const keepSecondaries: SecondarySlots = [...this.secondarySlots];
     this.setLoadout(keepPrimaries, keepSecondaries);
     this.x = 0;
     this.z = 2.0;
@@ -327,13 +337,16 @@ export class Player {
     this.syncTransform(0);
   }
 
-  /** Debug/Upgrade: setzt Waffe + Stufe und legt sie ggf. in den aktiven Slot. */
+  /** Debug/Upgrade: setzt Waffe + Stufe und legt sie ggf. in einen Slot. */
   setWeapon(id: WeaponId, level: number): void {
     const existing = this.primarySlots.indexOf(id);
     if (existing >= 0) {
       this.activeSlot = existing as 0 | 1 | 2;
     } else {
-      this.primarySlots[this.activeSlot] = id;
+      const empty = this.primarySlots.indexOf(null);
+      const slot = (empty >= 0 ? empty : this.activeSlot) as 0 | 1 | 2;
+      this.primarySlots[slot] = id;
+      this.activeSlot = slot;
     }
     this.weaponLevels[id] = clamp(Math.round(level), 1, MAX_WEAPON_LEVEL);
     this.fireTimer = 0;
@@ -344,12 +357,24 @@ export class Player {
     this.weaponLevels[id] = clamp(Math.round(level), 1, MAX_WEAPON_LEVEL);
   }
 
-  /** Ersetzt eine Slot-Waffe durch eine andere (Level der alten Waffe bleibt erhalten). */
-  swapPrimarySlot(slot: number, id: WeaponId, level: number): void {
-    if (slot < 0 || slot > 2 || this.primarySlots.includes(id)) return;
-    const index = Math.floor(slot) as 0 | 1 | 2;
-    this.primarySlots[index] = id;
+  /**
+   * Neue/zurückgeholte Primärwaffe: füllt den ersten freien Slot; ist die Kategorie voll (3/3),
+   * ersetzt sie den angegebenen Ziel-Slot. Die neue Waffe wird sofort aktiv.
+   */
+  acquirePrimary(id: WeaponId, level: number, targetSlot?: number): void {
+    if (this.primarySlots.includes(id)) return;
+    const empty = this.primarySlots.indexOf(null);
+    let slot: number;
+    if (empty >= 0) {
+      slot = empty;
+    } else if (targetSlot !== undefined && targetSlot >= 0 && targetSlot <= 2) {
+      slot = Math.floor(targetSlot);
+    } else {
+      slot = this.activeSlot;
+    }
+    this.primarySlots[slot as 0 | 1 | 2] = id;
     this.weaponLevels[id] = clamp(Math.round(level), 1, MAX_WEAPON_LEVEL);
+    this.activeSlot = slot as 0 | 1 | 2;
     this.fireTimer = 0;
   }
 
@@ -358,7 +383,9 @@ export class Player {
     const lvl = clamp(Math.round(level), 0, max);
     this.secondaryLevels[id] = lvl;
     if (lvl > 0 && !this.secondarySlots.includes(id)) {
-      this.secondarySlots[2] = id;
+      const empty = this.secondarySlots.indexOf(null);
+      if (empty >= 0) this.secondarySlots[empty] = id;
+      else this.secondarySlots[2] = id;
     }
     if (id === 'missile' && lvl > 0 && this.missileTimer <= 0) this.missileTimer = 0.28;
     if (id === 'drone') {
@@ -371,13 +398,34 @@ export class Player {
     }
   }
 
-  /** Ersetzt ein Sekundärsystem in einem Slot; das alte System behält seine Stufe für eine Rückkehr. */
-  swapSecondarySlot(slot: number, id: SecondaryId, level: number): void {
-    if (slot < 0 || slot > 2 || this.secondarySlots.includes(id)) return;
-    const index = Math.floor(slot) as 0 | 1 | 2;
-    const old = this.secondarySlots[index];
-    this.secondarySlots[index] = id;
-    const lvl = clamp(Math.round(level), 0, MAX_SECONDARY_LEVELS[id]);
+  /**
+   * Neues/zurückgeholtes Sekundärsystem: füllt den ersten freien Slot; ist die Kategorie voll (3/3),
+   * ersetzt es den angegebenen Ziel-Slot (oder sonst den schwächsten Slot).
+   */
+  acquireSecondary(id: SecondaryId, level: number, targetSlot?: number): void {
+    if (this.secondarySlots.includes(id)) return;
+    let slot: number;
+    const empty = this.secondarySlots.indexOf(null);
+    if (empty >= 0) {
+      slot = empty;
+    } else if (targetSlot !== undefined && targetSlot >= 0 && targetSlot <= 2) {
+      slot = Math.floor(targetSlot);
+    } else {
+      let weakest = 0;
+      let weakestLevel = Infinity;
+      for (let i = 0; i < this.secondarySlots.length; i++) {
+        const equipped = this.secondarySlots[i];
+        const lvl = equipped ? this.secondaryLevels[equipped] : 0;
+        if (lvl < weakestLevel) {
+          weakestLevel = lvl;
+          weakest = i;
+        }
+      }
+      slot = weakest;
+    }
+    const old = this.secondarySlots[slot as 0 | 1 | 2];
+    this.secondarySlots[slot as 0 | 1 | 2] = id;
+    const lvl = clamp(Math.round(level), 1, MAX_SECONDARY_LEVELS[id]);
     this.secondaryLevels[id] = lvl;
     if (old === 'shield') {
       this.shieldCharges = 0;
@@ -435,9 +483,11 @@ export class Player {
     armorLevel: number;
   }): void {
     for (const id of this.primarySlots) {
+      if (!id) continue;
       this.weaponLevels[id] = clamp(Math.round(progression.weaponLevels[id] ?? 1), 1, MAX_WEAPON_LEVEL);
     }
     for (const id of this.secondarySlots) {
+      if (!id) continue;
       const max = MAX_SECONDARY_LEVELS[id];
       const wanted = progression.secondaryLevels[id] ?? 1;
       this.secondaryLevels[id] = clamp(Math.round(wanted), 1, max);

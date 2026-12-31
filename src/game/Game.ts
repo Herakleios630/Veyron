@@ -26,8 +26,6 @@ import {
   MAX_WEAPON_LEVEL,
   OVERDRIVE_DAMAGE_STEP,
   OVERDRIVE_RATE_FACTOR,
-  SECONDARY_IDS,
-  WEAPON_IDS,
   rollUpgradeChoices,
   type SecondaryId,
   type UpgradeChoice,
@@ -172,6 +170,7 @@ export class Game {
   private bossDefeatedThisRun = false;
 
   private upgradeChoices: UpgradeChoice[] = [];
+  private swapTargetChoice: UpgradeChoice | null = null;
   private respawnTimer = 0;
   private pendingGameOver = 0;
   private slowmoTimer = 0;
@@ -255,6 +254,8 @@ export class Game {
       onToggleMute: () => this.toggleMute(),
       onCycleQuality: () => this.cycleQuality(),
       onChooseUpgrade: (index) => this.chooseUpgrade(index),
+      onChooseSwapTarget: (slot) => this.chooseSwapTarget(slot),
+      onCancelSwap: () => this.cancelSwapTarget(),
       onSelectPrimary: (slot) => this.selectPrimarySlot(slot),
       onSelectWorldLevel: (worldIndex, levelIndex) => this.selectWorldLevel(worldIndex, levelIndex),
     });
@@ -617,10 +618,11 @@ export class Game {
     this.enemies.clear();
     this.flakShells.length = 0;
     this.upgradeChoices = [];
+    this.swapTargetChoice = null;
     this.player.setLoadout();
     this.player.reset();
     this.player.switchPrimary(0);
-    this.player.setWeapon(this.player.primarySlots[0], 2);
+    this.player.setWeapon(this.player.activeWeapon, 2);
     this.player.invulnerable = 0;
     this.player.setVisible(true);
     this.respawnTimer = 0;
@@ -656,6 +658,7 @@ export class Game {
     this.enemies.clear();
     this.flakShells.length = 0;
     this.upgradeChoices = [];
+    this.swapTargetChoice = null;
     this.input.clearHeld();
 
     this.state = 'playing';
@@ -696,10 +699,10 @@ export class Game {
     this.syncHud();
   }
 
-  /** Lost pro Run 3 von 6 Primär- und 3 von 6 Sekundärwaffen aus (mit je einer klassischen Kernwaffe). */
+  /** Jeder Run beginnt mit 1 zufälligen Kern-Primärwaffe und 1 zufälligen Kern-Sekundärwaffe. */
   private rollStarterLoadout(worldIndex: number): {
-    primaries: [WeaponId, WeaponId, WeaponId];
-    secondaries: [SecondaryId, SecondaryId, SecondaryId];
+    primaries: WeaponId[];
+    secondaries: SecondaryId[];
     progression: {
       weaponLevels: Partial<Record<WeaponId, number>>;
       secondaryLevels: Partial<Record<SecondaryId, number>>;
@@ -707,51 +710,19 @@ export class Game {
       armorLevel: number;
     };
   } {
-    const shuffleIds = <T,>(items: T[]): T[] => {
-      const copy = [...items];
-      for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-      }
-      return copy;
-    };
-    const pickRest = <T,>(pool: T[], count: number): T[] => {
-      const copy = [...pool];
-      const result: T[] = [];
-      for (let i = 0; i < count; i++) {
-        const idx = Math.floor(Math.random() * copy.length);
-        result.push(copy.splice(idx, 1)[0]);
-      }
-      return result;
-    };
     const corePrimaries: WeaponId[] = ['pulse', 'scatter', 'lance'];
-    const primaryPick: WeaponId = corePrimaries[Math.floor(Math.random() * corePrimaries.length)];
-    const primaries = shuffleIds([
-      primaryPick,
-      ...pickRest(
-        WEAPON_IDS.filter((id) => id !== primaryPick),
-        2,
-      ),
-    ]) as [WeaponId, WeaponId, WeaponId];
     const coreSecondaries: SecondaryId[] = ['missile', 'drone', 'shield'];
-    const secondaryPick: SecondaryId = coreSecondaries[Math.floor(Math.random() * coreSecondaries.length)];
-    const secondaries = shuffleIds([
-      secondaryPick,
-      ...pickRest(
-        SECONDARY_IDS.filter((id) => id !== secondaryPick),
-        2,
-      ),
-    ]) as [SecondaryId, SecondaryId, SecondaryId];
-
+    const primaryPick = corePrimaries[Math.floor(Math.random() * corePrimaries.length)];
+    const secondaryPick = coreSecondaries[Math.floor(Math.random() * coreSecondaries.length)];
     const basePrimary = Math.min(MAX_WEAPON_LEVEL, 1 + worldIndex);
     const baseSecondary = 1 + Math.floor(worldIndex / 2);
-    const weaponLevels: Partial<Record<WeaponId, number>> = {};
-    const secondaryLevels: Partial<Record<SecondaryId, number>> = {};
-    for (const id of primaries) weaponLevels[id] = basePrimary;
-    for (const id of secondaries) secondaryLevels[id] = Math.min(MAX_SECONDARY_LEVELS[id], baseSecondary);
+    const weaponLevels: Partial<Record<WeaponId, number>> = { [primaryPick]: basePrimary };
+    const secondaryLevels: Partial<Record<SecondaryId, number>> = {
+      [secondaryPick]: Math.min(MAX_SECONDARY_LEVELS[secondaryPick], baseSecondary),
+    };
     return {
-      primaries,
-      secondaries,
+      primaries: [primaryPick],
+      secondaries: [secondaryPick],
       progression: {
         weaponLevels,
         secondaryLevels,
@@ -908,7 +879,12 @@ export class Game {
         if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape') || this.input.confirm) this.resume();
         break;
       case 'upgrade':
-        if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) this.chooseUpgrade(0);
+        if (this.swapTargetChoice) {
+          if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) this.chooseSwapTarget(0);
+          else if (this.input.wasPressed('Digit2') || this.input.wasPressed('Numpad2')) this.chooseSwapTarget(1);
+          else if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) this.chooseSwapTarget(2);
+          else if (this.input.wasPressed('Escape') || this.input.wasPressed('Backspace') || this.input.wasPressed('KeyQ')) this.cancelSwapTarget();
+        } else if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) this.chooseUpgrade(0);
         else if (this.input.wasPressed('Digit2') || this.input.wasPressed('Numpad2')) this.chooseUpgrade(1);
         else if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) this.chooseUpgrade(2);
         break;
@@ -1521,6 +1497,7 @@ export class Game {
 
   private openUpgradeChoice(): void {
     if (this.state !== 'playing') return;
+    this.swapTargetChoice = null;
     this.upgradeChoices = rollUpgradeChoices(this.player.getBuildSnapshot(), Math.random, {
       primary: this.runBaselinePrimary,
       secondary: this.runBaselineSecondary,
@@ -1533,12 +1510,54 @@ export class Game {
   }
 
   private chooseUpgrade(index: number): void {
-    if (this.state !== 'upgrade') return;
+    if (this.state !== 'upgrade' || this.swapTargetChoice) return;
     const choice = this.upgradeChoices[index];
     if (!choice) return;
 
+    const isWeaponChoice = choice.kind === 'primary' || choice.kind === 'secondary';
+    if (isWeaponChoice && choice.acquire) {
+      const count = choice.kind === 'primary' ? this.player.primaryCount : this.player.secondaryCount;
+      if (count >= 3) {
+        // Bei 3/3 wird die neue Waffe zum Waffentausch: erst Ziel-Slot wählen lassen.
+        this.swapTargetChoice = choice;
+        this.hud.showSwapTarget(
+          choice,
+          this.player.primarySlots,
+          this.player.weaponLevels,
+          this.player.secondarySlots,
+          this.player.secondaryLevels,
+        );
+        this.audio.click();
+        return;
+      }
+    }
     this.applyUpgrade(choice);
+    this.finishUpgrade(choice);
+  }
+
+  private chooseSwapTarget(slot: number): void {
+    if (this.state !== 'upgrade' || !this.swapTargetChoice) return;
+    const index = Math.floor(slot);
+    if (index < 0 || index > 2) return;
+    const choice = this.swapTargetChoice;
+    if (choice.kind === 'primary' && !this.player.primarySlots[index]) return;
+    if (choice.kind === 'secondary' && !this.player.secondarySlots[index]) return;
+    if (choice.kind !== 'primary' && choice.kind !== 'secondary') return;
+    this.swapTargetChoice = null;
+    this.applyUpgrade(choice, index);
+    this.finishUpgrade(choice);
+  }
+
+  private cancelSwapTarget(): void {
+    if (!this.swapTargetChoice) return;
+    this.swapTargetChoice = null;
+    this.hud.showUpgrade(this.upgradeChoices);
+    this.audio.click();
+  }
+
+  private finishUpgrade(choice: UpgradeChoice): void {
     this.upgradeChoices = [];
+    this.swapTargetChoice = null;
     this.state = 'playing';
     this.input.clearHeld();
     this.hud.hideUpgrade();
@@ -1549,12 +1568,12 @@ export class Game {
     this.syncHud();
   }
 
-  private applyUpgrade(choice: UpgradeChoice): void {
+  private applyUpgrade(choice: UpgradeChoice, targetSlot?: number): void {
     switch (choice.kind) {
       case 'primary':
         if (choice.primaryId) {
-          if (choice.replaceSlot !== undefined) {
-            this.player.swapPrimarySlot(choice.replaceSlot, choice.primaryId, choice.level);
+          if (choice.acquire) {
+            this.player.acquirePrimary(choice.primaryId, choice.level, targetSlot);
           } else {
             this.player.setWeaponLevel(choice.primaryId, choice.level);
           }
@@ -1562,8 +1581,8 @@ export class Game {
         break;
       case 'secondary':
         if (choice.secondaryId) {
-          if (choice.replaceSlot !== undefined) {
-            this.player.swapSecondarySlot(choice.replaceSlot, choice.secondaryId, choice.level);
+          if (choice.acquire) {
+            this.player.acquireSecondary(choice.secondaryId, choice.level, targetSlot);
           } else {
             this.player.setSecondaryLevel(choice.secondaryId, choice.level);
           }
@@ -1758,6 +1777,7 @@ export class Game {
     const boss = this.enemies.boss;
     return {
       mode: this.state,
+      version: __APP_VERSION__,
       score: this.score,
       highscore: this.highscore,
       wave: this.waves.wave,
@@ -1783,9 +1803,11 @@ export class Game {
       weapon: this.player.activeWeapon,
       activeSlot: this.player.activeSlot,
       primarySlots: [...this.player.primarySlots],
+      primaryCount: this.player.primaryCount,
       weaponLevel: this.player.activeLevel,
       weaponLevels: { ...this.player.weaponLevels },
       secondarySlots: [...this.player.secondarySlots],
+      secondaryCount: this.player.secondaryCount,
       secondaryLevels: { ...this.player.secondaryLevels },
       missiles: this.player.missileLevel,
       wings: this.player.wingLevel,
@@ -1810,6 +1832,7 @@ export class Game {
       bossMini: boss?.boss?.mini ?? false,
       bullets: this.projectiles.debugCounts,
       kills: this.kills,
+      shots: this.player.shotsFired,
       combo: this.combo,
       bossesDefeated: this.bossesDefeated,
       pickups: this.pickups.pickups.length,
@@ -1873,7 +1896,7 @@ export class Game {
     this.selectPrimarySlot(slot);
   }
 
-  debugSetLoadout(primaries: WeaponId[], secondaries: SecondaryId[]): void {
+  debugSetLoadout(primaries: (WeaponId | null)[], secondaries: (SecondaryId | null)[]): void {
     this.player.setLoadout(primaries, secondaries);
     this.updateDockUi();
     this.syncHud();

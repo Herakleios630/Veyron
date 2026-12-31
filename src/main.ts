@@ -27,6 +27,9 @@ declare global {
 const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
 const touchOnly = navigator.maxTouchPoints > 0 && window.matchMedia('(hover: none)').matches;
 document.documentElement.dataset.input = coarsePointer || touchOnly ? 'touch' : 'desktop';
+for (const node of document.querySelectorAll<HTMLElement>('[data-build-version]')) {
+  node.textContent = `VERSION ${__APP_VERSION__}`;
+}
 
 function showFatal(message: string): void {
   const box = document.getElementById('fatal');

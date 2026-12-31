@@ -25,6 +25,8 @@ export interface HudCallbacks {
   onToggleMute: () => void;
   onCycleQuality: () => void;
   onChooseUpgrade: (index: number) => void;
+  onChooseSwapTarget: (slot: number) => void;
+  onCancelSwap: () => void;
   onSelectPrimary: (slot: number) => void;
   onSelectWorldLevel: (worldIndex: number, levelIndex: number) => void;
 }
@@ -90,7 +92,13 @@ export class Hud {
   private readonly pauseOverlay = el('overlay-pause');
   private readonly gameoverOverlay = el('overlay-gameover');
   private readonly upgradeOverlay = el('overlay-upgrade');
+  private readonly upgradeKickerText = el('upgrade-kicker-text');
+  private readonly upgradeHeading = el('upgrade-heading');
+  private readonly upgradeSub = el('upgrade-sub');
   private readonly upgradeCards = el('upgrade-cards');
+  private readonly swapPicker = el('swap-picker');
+  private readonly swapTargets = el('swap-targets');
+  private readonly swapPickerHint = el('swap-picker-hint');
   private readonly boot = el('boot');
   private readonly rotateHint = el('rotate-hint');
   private readonly popups = el('popups');
@@ -140,6 +148,7 @@ export class Hud {
     bind('btn-pause-quality', callbacks.onCycleQuality);
     bind('btn-worlds', () => this.openWorldSelect());
     bind('btn-worlds-back', () => this.closeSelectOverlays());
+    bind('btn-swap-cancel', callbacks.onCancelSwap);
 
     this.primaryDock.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.primary-slot') : null;
@@ -253,40 +262,70 @@ export class Hud {
   }
 
   setDock(
-    primaries: readonly WeaponId[],
+    primaries: readonly (WeaponId | null)[],
     weaponLevels: Record<WeaponId, number>,
     activeSlot: number,
-    secondaries: readonly SecondaryId[],
+    secondaries: readonly (SecondaryId | null)[],
     secondaryLevels: Record<SecondaryId, number>,
   ): void {
     this.buildDock();
-    const key = `${primaries.join(',')}|${primaries.map((id) => weaponLevels[id] ?? 0).join(',')}|${activeSlot}|${secondaries.join(',')}|${secondaries.map((id) => secondaryLevels[id] ?? 0).join(',')}`;
+    const key = `${primaries.map((id) => id ?? '-').join(',')}|${primaries.map((id) => (id ? weaponLevels[id] ?? 0 : 0)).join(',')}|${activeSlot}|${secondaries.map((id) => id ?? '-').join(',')}|${secondaries.map((id) => (id ? secondaryLevels[id] ?? 0 : 0)).join(',')}`;
     if (key === this.lastDockKey) return;
     this.lastDockKey = key;
     const primaryButtons = Array.from(this.primaryDock.querySelectorAll<HTMLButtonElement>('.primary-slot'));
     primaryButtons.forEach((btn, i) => {
-      const id = primaries[i] ?? 'pulse';
+      const id = primaries[i] ?? null;
+      const keyEl = btn.querySelector('.slot-key')!;
+      const glyphEl = btn.querySelector('.slot-glyph')!;
+      const nameEl = btn.querySelector('.slot-name')!;
+      const levelEl = btn.querySelector('.slot-level')!;
+      keyEl.textContent = String(i + 1);
+      if (!id) {
+        btn.classList.remove('is-active');
+        btn.classList.add('is-empty');
+        btn.disabled = true;
+        btn.style.removeProperty('--slot-accent');
+        btn.setAttribute('aria-label', `Primärwaffe ${i + 1}: freier Slot`);
+        glyphEl.textContent = '·';
+        nameEl.textContent = 'FREI';
+        levelEl.textContent = '';
+        return;
+      }
       const meta = WEAPONS[id];
       const lvl = Math.max(1, weaponLevels[id] ?? 1);
+      btn.disabled = false;
+      btn.classList.remove('is-empty');
       btn.style.setProperty('--slot-accent', meta.accent);
       btn.classList.toggle('is-active', i === activeSlot);
       btn.setAttribute('aria-label', `Primärwaffe ${i + 1}: ${meta.name} ${roman(lvl)}`);
-      btn.querySelector('.slot-key')!.textContent = String(i + 1);
-      btn.querySelector('.slot-glyph')!.textContent = meta.glyph;
-      btn.querySelector('.slot-name')!.textContent = meta.short;
-      btn.querySelector('.slot-level')!.textContent = roman(lvl);
+      glyphEl.textContent = meta.glyph;
+      nameEl.textContent = meta.short;
+      levelEl.textContent = roman(lvl);
     });
     const secondaryChips = Array.from(this.secondaryDock.querySelectorAll<HTMLElement>('.secondary-chip'));
     secondaryChips.forEach((chip, i) => {
-      const id = secondaries[i] ?? 'missile';
+      const id = secondaries[i] ?? null;
+      const glyphEl = chip.querySelector('.slot-glyph')!;
+      const nameEl = chip.querySelector('.slot-name')!;
+      const levelEl = chip.querySelector('.slot-level')!;
+      if (!id) {
+        chip.classList.add('is-inactive', 'is-empty');
+        chip.style.removeProperty('--slot-accent');
+        chip.setAttribute('aria-label', `Sekundärsystem ${i + 1}: freier Slot`);
+        glyphEl.textContent = '·';
+        nameEl.textContent = 'FREI';
+        levelEl.textContent = '';
+        return;
+      }
       const meta = SECONDARIES[id];
       const lvl = secondaryLevels[id] ?? 0;
+      chip.classList.remove('is-empty');
       chip.style.setProperty('--slot-accent', meta.accent);
       chip.classList.toggle('is-inactive', lvl <= 0);
       chip.setAttribute('aria-label', `Sekundärwaffe ${i + 1}: ${meta.name} ${lvl > 0 ? roman(lvl) : 'inaktiv'}`);
-      chip.querySelector('.slot-glyph')!.textContent = meta.glyph;
-      chip.querySelector('.slot-name')!.textContent = meta.short;
-      chip.querySelector('.slot-level')!.textContent = lvl > 0 ? roman(lvl) : '–';
+      glyphEl.textContent = meta.glyph;
+      nameEl.textContent = meta.short;
+      levelEl.textContent = lvl > 0 ? roman(lvl) : '–';
     });
   }
 
@@ -494,6 +533,12 @@ export class Hud {
   showUpgrade(choices: UpgradeChoice[]): void {
     window.clearTimeout(this.upgradeFocusTimer);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.upgradeKickerText.textContent = 'UPGRADE-KAPSEL GESICHERT // WÄHLE EIN MODUL';
+    this.upgradeHeading.textContent = 'UPGRADE WÄHLEN';
+    this.upgradeSub.hidden = false;
+    this.upgradeCards.hidden = false;
+    this.swapPicker.hidden = true;
+    this.swapTargets.replaceChildren();
     this.upgradeCards.replaceChildren();
 
     choices.forEach((choice, index) => {
@@ -502,7 +547,7 @@ export class Hud {
       card.className = 'upgrade-card';
       card.dataset.index = String(index);
       card.dataset.kind = choice.kind;
-      card.dataset.swap = choice.replaceSlot !== undefined ? 'true' : 'false';
+      card.dataset.acquire = choice.acquire === true ? 'true' : 'false';
       card.dataset.level = String(choice.level);
       const upgradeId = choice.primaryId ?? choice.secondaryId;
       if (upgradeId) card.dataset.weapon = upgradeId;
@@ -564,6 +609,73 @@ export class Hud {
     window.clearTimeout(this.upgradeFocusTimer);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.upgradeCards.replaceChildren();
+    this.swapTargets.replaceChildren();
+    this.swapPicker.hidden = true;
+    this.upgradeCards.hidden = false;
+    this.upgradeSub.hidden = false;
+    this.upgradeKickerText.textContent = 'UPGRADE-KAPSEL GESICHERT // WÄHLE EIN MODUL';
+    this.upgradeHeading.textContent = 'UPGRADE WÄHLEN';
+  }
+
+  /** Zweite Stufe bei 3/3: Ziel-Slot für den Waffentausch wählen. */
+  showSwapTarget(
+    choice: UpgradeChoice,
+    primaries: readonly (WeaponId | null)[],
+    weaponLevels: Record<WeaponId, number>,
+    secondaries: readonly (SecondaryId | null)[],
+    secondaryLevels: Record<SecondaryId, number>,
+  ): void {
+    window.clearTimeout(this.upgradeFocusTimer);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const isPrimary = choice.kind === 'primary';
+    this.upgradeKickerText.textContent = 'WAFFENTAUSCH // WÄHLE DEINE ALTE WAFFE';
+    this.upgradeHeading.textContent = 'WAFFENTAUSCH';
+    this.upgradeSub.hidden = true;
+    this.upgradeCards.hidden = true;
+    this.swapPicker.hidden = false;
+    this.swapTargets.replaceChildren();
+    this.swapPickerHint.textContent = `Wähle, welche alte ${isPrimary ? 'Primärwaffe' : 'Sekundärsystem'} gegen ${choice.title} getauscht wird. Tippe 1–3 oder klicke an · ESC bricht ab.`;
+    const slots = isPrimary ? primaries : secondaries;
+    for (let i = 0; i < slots.length; i++) {
+      const id = slots[i] ?? null;
+      if (!id) continue;
+      const meta = isPrimary ? WEAPONS[id as WeaponId] : SECONDARIES[id as SecondaryId];
+      const lvl = isPrimary
+        ? Math.max(1, weaponLevels[id as WeaponId] ?? 1)
+        : Math.max(1, secondaryLevels[id as SecondaryId] ?? 1);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swap-target';
+      btn.dataset.slot = String(i);
+      btn.style.setProperty('--slot-accent', meta.accent);
+      btn.setAttribute('aria-label', `Slot ${i + 1}: ${meta.name} ${roman(lvl)} gegen ${choice.title} tauschen`);
+      const keyEl = document.createElement('span');
+      keyEl.className = 'swap-key';
+      keyEl.textContent = String(i + 1);
+      const oldEl = document.createElement('span');
+      oldEl.className = 'swap-old';
+      const glyph = document.createElement('span');
+      glyph.className = 'swap-glyph';
+      glyph.textContent = meta.glyph;
+      const oldName = document.createElement('strong');
+      oldName.textContent = meta.name;
+      const oldLevel = document.createElement('em');
+      oldLevel.textContent = `Stufe ${roman(lvl)}`;
+      oldEl.append(glyph, oldName, oldLevel);
+      const newEl = document.createElement('span');
+      newEl.className = 'swap-new';
+      newEl.textContent = `→ ${choice.title}`;
+      btn.append(keyEl, oldEl, newEl);
+      btn.addEventListener('click', () => {
+        btn.blur();
+        this.callbacks.onChooseSwapTarget(i);
+      });
+      this.swapTargets.appendChild(btn);
+    }
+    this.upgradeFocusTimer = window.setTimeout(() => {
+      const first = this.swapTargets.querySelector<HTMLButtonElement>('.swap-target');
+      if (first && !this.swapPicker.hidden) first.focus({ preventScroll: true });
+    }, 40);
   }
 
   popup(text: string, x: number, y: number, variant: 'score' | 'power' | 'repair' | 'hurt' = 'score'): void {

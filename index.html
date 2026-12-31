@@ -192,13 +192,20 @@
       </section>
 <section id="overlay-upgrade" class="overlay overlay-upgrade is-hidden" aria-label="Upgrade wählen">
         <div class="upgrade-panel">
-          <p class="title-kicker gold"><span class="kicker-dot"></span>UPGRADE-KAPSEL GESICHERT // WÄHLE EIN MODUL</p>
-          <h2 class="upgrade-title">UPGRADE WÄHLEN</h2>
-          <p class="upgrade-sub">
+          <p class="title-kicker gold"><span class="kicker-dot"></span><span id="upgrade-kicker-text">UPGRADE-KAPSEL GESICHERT // WÄHLE EIN MODUL</span></p>
+          <h2 id="upgrade-heading" class="upgrade-title">UPGRADE WÄHLEN</h2>
+          <p id="upgrade-sub" class="upgrade-sub">
             <span class="upgrade-sub-desktop">Die Auswahl wird sofort installiert. Tippe <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> oder klicke eine Karte an.</span>
             <span class="upgrade-sub-touch">Die Auswahl wird sofort installiert. Tippe eine Karte an.</span>
           </p>
           <div id="upgrade-cards" class="upgrade-cards" role="group" aria-label="Verfügbare Upgrades"></div>
+          <div id="swap-picker" class="swap-picker" role="group" aria-label="Alte Waffe für den Tausch wählen" hidden>
+            <p id="swap-picker-hint" class="swap-picker-hint"></p>
+            <div id="swap-targets" class="swap-targets"></div>
+            <div class="swap-actions">
+              <button id="btn-swap-cancel" class="btn btn-ghost" type="button">ZURÜCK ZU DEN KARTEN</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -207,6 +214,7 @@
           <p class="title-kicker">SYSTEM ANGEHALTEN</p>
           <h2>PAUSE</h2>
           <p class="mini-copy">Der Sektor wartet nicht ewig.</p>
+          <p id="build-version" class="build-version" data-build-version>VERSION 1.0.3</p>
           <div class="mini-actions">
             <button id="btn-resume" class="btn btn-primary" type="button"><span>FORTSETZEN</span><kbd>P</kbd></button>
             <button id="btn-pause-restart" class="btn btn-ghost" type="button">NEUSTART</button>
