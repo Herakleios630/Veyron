@@ -152,13 +152,38 @@ export abstract class GameEnvironment extends GameCore {
     this.citySurface.setColors(world.city);
     this.hemiLight.color.setHex(world.lights.hemiSky);
     this.hemiLight.groundColor.setHex(world.lights.hemiGround);
+    this.hemiLight.intensity = 0.86;
     this.keyLight.color.setHex(world.lights.key);
+    this.keyLight.intensity = 3.05;
     this.rimLight.color.setHex(world.lights.rim);
+    this.rimLight.intensity = 1.55;
     this.fillLight.color.setHex(world.lights.fill);
     this.scatterSources[0].color.setRGB(world.orbitalColor[0], world.orbitalColor[1], world.orbitalColor[2]);
     this.scenery.setZone(world);
     this.scenery.setEffectsQuality(this.qualityProfile.chunkBeams, this.qualityProfile.searchlights);
     this.enemies.applyWorldTheme(world);
+  }
+
+  /** Zweites Kapitel einer Welt (Level 6–10): Nebel, Licht und Tint variieren fuer den Reise-Bogen. */
+  protected applyChapterTint(world: WorldDef, chapter: number): void {
+    if (chapter <= 0) return;
+    const background = this.scene.background as THREE.Color;
+    const fog = this.scene.fog as THREE.FogExp2;
+    const accent = world.neonPalette[1] ?? [0.5, 0.7, 1];
+    const accCol = new THREE.Color().setRGB(
+      Math.min(1, accent[0] * 0.42),
+      Math.min(1, accent[1] * 0.42),
+      Math.min(1, accent[2] * 0.42),
+    );
+    background.lerp(accCol, 0.3);
+    fog.color.lerp(accCol, 0.32);
+    fog.density *= 1.16;
+    this.hemiLight.intensity = 0.74;
+    this.rimLight.intensity = 1.8;
+    this.keyLight.intensity = 2.85;
+    this.citySurface.setTheme({ fogColor: fog.color.getHex(), fogDensity: fog.density });
+    this.water.setTheme({ ...world.water, fogColor: fog.color.getHex(), fogDensity: fog.density });
+    this.scenery.setZone(world);
   }
 
   protected applyQuality(level: QualityLevel): void {

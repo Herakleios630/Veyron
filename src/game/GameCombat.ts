@@ -1,12 +1,13 @@
 import { HDR, WORLD, clamp } from './constants';
 import { type PlayerBullet } from './ProjectileSystem';
 import { type PickupKind } from './PickupSystem';
-import { type HazardKind } from './HazardSystem';
+import { type HazardKind, worldHazardKind } from './HazardSystem';
 import { type Enemy } from './EnemySystem';
 import { type GameOverStats } from '../ui/Hud';
 import { COMBO_WINDOW } from './gameConfig';
 import { GameUpgrades } from './GameUpgrades';
 import { computeArmorScale, computePlayerPowerLevel } from './combatMath';
+import { EMP_LEVELS, FLAK_LEVELS } from './weapons';
 
 export abstract class GameCombat extends GameUpgrades {
   protected updateRun(dt: number, rawDt: number): void {
@@ -49,13 +50,51 @@ export abstract class GameCombat extends GameUpgrades {
         this.hazardIndex++;
         const x = (Math.random() * 2 - 1) * Math.max(1.2, this.fieldHalfWidth - 2.7);
         this.hazards.spawn(kind, x, -27);
+        if (kind === 'arc' && this.waves.worldIndex === 0 && this.waves.levelIndex <= 3 && !this.onboardArcShown) {
+          this.onboardArcShown = true;
+          this.hud.popup('F → FLUG', this.viewWidth * 0.5, this.viewHeight * 0.42, 'repair');
+          this.hud.pulseModeSwitch();
+        }
+      }
+      // Welten-Signaturgefahr (eine pro Welt, mit Telegraph).
+      this.hazardSigTimer -= dt;
+      if (this.hazardSigTimer <= 0) {
+        this.hazardSigTimer = 7.6;
+        const sig = worldHazardKind(this.waves.worldIndex);
+        const x = (Math.random() * 2 - 1) * Math.max(1.2, this.fieldHalfWidth - 2.8);
+        this.hazards.spawn(sig, x, -27);
+      }
+    }
+    // Boss-Arena: phasengekoppelte Hindernisse (Bodenphase Barrikaden, Flugphase Arcs, Phase III offen).
+    const arenaBoss = this.enemies.boss;
+    if (arenaBoss && arenaBoss.boss && arenaBoss.hittable && !arenaBoss.boss.dying && arenaBoss.boss.phaseGrace <= 0.35) {
+      this.arenaHazardTimer -= dt;
+      if (this.arenaHazardTimer <= 0 && this.hazards.hazards.length < 5) {
+        this.arenaHazardTimer = 3.4;
+        const req = this.enemies.requiredMode(arenaBoss);
+        const kind: HazardKind =
+          req === 'ground'
+            ? this.hazardIndex++ % 3 === 0
+              ? worldHazardKind(this.waves.worldIndex)
+              : 'barricade'
+            : req === 'flight'
+              ? this.hazardIndex++ % 3 === 0
+                ? worldHazardKind(this.waves.worldIndex)
+                : 'arc'
+              : this.hazardIndex++ % 2 === 0
+                ? 'barricade'
+                : 'arc';
+        const x = (Math.random() * 2 - 1) * Math.max(1.2, this.fieldHalfWidth - 2.7);
+        this.hazards.spawn(kind, x, -26);
       }
     }
     this.hazards.update(dt, this.visualTime, scrollDelta, this.player, (kind, hx, hz) => {
       if (!this.player.alive) return;
-      this.effects.hitSpark(hx, kind === 'barricade' ? 3.9 : 5.9, hz, kind === 'barricade' ? HDR.amber : HDR.magenta, 1.6);
-      this.effects.shockwaves.spawn(hx, 0.18, hz, 0.45, 4.2, 0.3, kind === 'barricade' ? HDR.amber : HDR.magenta, 1.2);
-      this.damagePlayer(12);
+      const color = kind === 'barricade' || kind === 'sand' ? HDR.amber : kind === 'ice' ? HDR.ice : HDR.magenta;
+      this.effects.hitSpark(hx, kind === 'barricade' || kind === 'acid' || kind === 'ice' || kind === 'bio' ? 3.9 : 5.9, hz, color, 1.6);
+      this.effects.shockwaves.spawn(hx, 0.18, hz, 0.45, 4.2, 0.3, color, 1.2);
+      const dmg = kind === 'barricade' || kind === 'arc' ? 12 : kind === 'ice' ? 6 : 9;
+      this.damagePlayer(dmg);
     });
     this.audio.setEngine(this.player.velX, this.player.velZ, control.focus, canControl);
     this.audio.setVitals(this.player.hull / Math.max(1, this.player.maxHull));
@@ -71,7 +110,23 @@ export abstract class GameCombat extends GameUpgrades {
     if (this.player.alive) this.updateSecondaries(dt);
     this.missiles.update(dt, this.visualTime, this.enemies.enemies, this.effects, (enemy) => this.enemies.canDamage(enemy, this.player.mode));
     this.projectiles.update(dt, this.visualTime);
+    if (this.player.alive && this.state === 'playing') this.updateGraze();
     this.handleMissileHits();
+
+    // Onboarding Welt 1 (L1–3): Kontextprompt beim ersten Oberflächenziel.
+    if (this.waves.worldIndex === 0 && this.waves.levelIndex <= 3 && !this.onboardSurfaceShown) {
+      const list = this.enemies.enemies;
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e.state === 'active' && e.hittable && e.domain === 'surface') {
+          this.onboardSurfaceShown = true;
+          this.popupWorld('F → BODEN', e.x, e.y + 1.4, e.z, 'repair', true);
+          this.hud.pulseModeSwitch();
+          this.audio.click();
+          break;
+        }
+      }
+    }
 
     if (this.player.alive) {
       this.handlePlayerBulletHits();
@@ -96,7 +151,10 @@ export abstract class GameCombat extends GameUpgrades {
       this.respawnTimer -= rawDt;
       if (this.respawnTimer <= 0 && this.pendingGameOver <= 0) {
         this.respawnTimer = 0;
-        this.player.respawn();
+        // Respawn im geforderten Boss-Modus (sonst bleibt der zuletzt genutzte Modus erhalten).
+        const bossNow = this.enemies.boss;
+        const req = bossNow ? this.enemies.requiredMode(bossNow) : 'any';
+        this.player.respawn(req === 'ground' ? 'ground' : req === 'flight' ? 'flight' : this.player.mode);
         this.hud.announce('RESERVE-INTERZEPTOR', 'ONLINE', 'Schild aktiv', 'normal', 1.25);
       }
     }
@@ -220,6 +278,41 @@ export abstract class GameCombat extends GameUpgrades {
         },
       );
     }
+  }
+
+  protected updateGraze(): void {
+    const p = this.player;
+    if (!p.alive || p.invulnerable > 0) return;
+    const bullets = this.projectiles.enemyBullets;
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
+      if (b.life <= 0 || b.grazed) continue;
+      const dx = b.x - p.x;
+      const dz = b.z - p.z;
+      const inner = b.radius + 0.42 + 0.42;
+      const outer = inner + 0.72;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= inner * inner && d2 <= outer * outer) {
+        b.grazed = true;
+        this.comboTimer = Math.min(COMBO_WINDOW, this.comboTimer + 0.25);
+        this.score += 15;
+        this.grazeScore += 15;
+        if (this.score > this.highscore) this.highscore = this.score;
+        if (Math.random() < 0.22) this.popupWorld('GRAZE +15', b.x, b.y, b.z, 'score', false);
+      }
+    }
+  }
+
+  protected handleWeakHit(_enemy: Enemy, x: number, y: number, z: number): void {
+    this.weakHits++;
+    this.popupWorld('KERN 2×', x, y + 0.6, z, 'power', false);
+    this.tmpVec.set(x, y, z).project(this.camera);
+    const sx = (this.tmpVec.x * 0.5 + 0.5) * this.viewWidth;
+    const sy = (-this.tmpVec.y * 0.5 + 0.5) * this.viewHeight;
+    if (this.tmpVec.z < 1 && sx > 10 && sx < this.viewWidth - 10 && sy > 20 && sy < this.viewHeight - 20) {
+      this.hud.hitMarker(sx, sy);
+    }
+    this.audio.hit(clamp(x / 14, -1, 1));
   }
 
   protected showImmuneHint(enemy: Enemy, x: number, y: number, z: number): void {
@@ -408,7 +501,9 @@ export abstract class GameCombat extends GameUpgrades {
       const rr = b.radius + 0.42;
       if (dx * dx + dz * dz <= rr * rr) {
         b.life = 0;
-        const destroyed = this.damagePlayer(18);
+        // Modi-Verteidigungsprofil: Flug nimmt 40 % weniger Oberflaechenbeschuss, Boden 25 % weniger Luftbeschuss (Bosse ausgenommen).
+        const source = b.surface ? 'surface' : this.enemies.boss ? 'boss' : 'air';
+        const destroyed = this.damagePlayer(18, source);
         if (destroyed || player.invulnerable > 0) break;
       }
     }
@@ -428,7 +523,8 @@ export abstract class GameCombat extends GameUpgrades {
         const isBoss = e.kind === 'boss';
         const shieldBefore = player.shieldCharges;
         const invulnerableBefore = player.invulnerable;
-        const destroyed = this.damagePlayer(isBoss ? 42 : 24);
+        const bodySource = isBoss ? 'boss' : e.domain === 'surface' ? 'surface' : 'air';
+        const destroyed = this.damagePlayer(isBoss ? 42 : 24, bodySource);
         if (!destroyed && !isBoss && e.state === 'active') {
           const absorbedByShield = shieldBefore > 0 && invulnerableBefore <= 0;
           // Schildabsorb: Gegner nimmt nur begrenzten Schaden (kein kostenloser Instant-Kill)
@@ -454,9 +550,12 @@ export abstract class GameCombat extends GameUpgrades {
     }
   }
 
-  protected damagePlayer(amount: number): boolean {
+  protected damagePlayer(amount: number, source: 'surface' | 'air' | 'boss' = 'boss'): boolean {
     if (this.debugGod || this.pendingGameOver > 0) return false;
-    const result = this.player.takeDamage(amount);
+    let adjusted = amount;
+    if (source === 'surface' && this.player.mode === 'flight') adjusted *= 0.6;
+    else if (source === 'air' && this.player.mode === 'ground') adjusted *= 0.75;
+    const result = this.player.takeDamage(adjusted);
     if (result === 'ignored') return false;
 
     this.combo = 0;
@@ -485,6 +584,7 @@ export abstract class GameCombat extends GameUpgrades {
   }
 
   protected handleBossPhase(enemy: Enemy, phase: number): void {
+    this.arenaHazardTimer = 2.6;
     const required = enemy.boss?.weakDomains?.[Math.min((enemy.boss?.weakDomains.length ?? 1) - 1, phase - 1)] ?? 'any';
     const modeHint = required === 'surface' ? 'NUR BODENMODUS' : required === 'air' ? 'NUR FLUGMODUS' : 'ALLE MODI WIRKSAM';
     const variant = enemy.boss?.variant ?? 'bastion';
@@ -587,6 +687,41 @@ export abstract class GameCombat extends GameUpgrades {
     this.damageFlash = 0;
   }
 
+  protected secondaryChipStates(): { state: 'ready' | 'charging' | 'empty'; frac: number }[] {
+    const p = this.player;
+    const out: { state: 'ready' | 'charging' | 'empty'; frac: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      const id = p.secondarySlots[i] ?? null;
+      const lvl = id ? p.getSecondaryLevel(id) : 0;
+      if (!id || lvl <= 0) {
+        out.push({ state: 'empty', frac: 0 });
+        continue;
+      }
+      if (id === 'shield') {
+        const frac = Math.max(0, Math.min(1, p.shieldCharges / Math.max(1, lvl)));
+        out.push({ state: p.shieldCharges > 0 ? 'ready' : 'charging', frac });
+      } else if (id === 'emp') {
+        const spec = EMP_LEVELS[Math.min(lvl, EMP_LEVELS.length) - 1];
+        const frac = Math.max(0, Math.min(1, 1 - this.empTimer / spec.interval));
+        out.push({ state: this.empTimer <= 0 ? 'ready' : 'charging', frac });
+      } else if (id === 'flak') {
+        const spec = FLAK_LEVELS[Math.min(lvl, FLAK_LEVELS.length) - 1];
+        const frac = this.flakBurstActive ? 1 : Math.max(0, Math.min(1, 1 - this.flakTimer / Math.max(0.1, spec.burstCooldown)));
+        out.push({ state: this.flakBurstActive || this.flakTimer <= 0 ? 'ready' : 'charging', frac });
+      } else if (id === 'nano') {
+        if (lvl >= 2 && p.nanoEmergencyCd > 0) {
+          const total = lvl >= 5 ? 15 : 18;
+          out.push({ state: 'charging', frac: Math.max(0, Math.min(1, 1 - p.nanoEmergencyCd / total)) });
+        } else {
+          out.push({ state: 'ready', frac: 1 });
+        }
+      } else {
+        out.push({ state: 'ready', frac: 1 });
+      }
+    }
+    return out;
+  }
+
   protected syncHud(): void {
     this.hud.setScore(this.score, this.highscore);
     this.hud.setCredits(this.credits);
@@ -595,6 +730,7 @@ export abstract class GameCombat extends GameUpgrades {
     this.hud.setShield(this.player.shieldCharges, this.player.shieldLevel);
     this.hud.setLives(this.player.lives);
     this.hud.setCombo(this.combo, this.comboMultiplier(), this.comboTimer / COMBO_WINDOW, false);
+    this.hud.setSecondaryStates(this.secondaryChipStates());
 
     const boss = this.enemies.boss;
     let recommended: 'flight' | 'ground' | 'any' = 'any';
@@ -607,6 +743,11 @@ export abstract class GameCombat extends GameUpgrades {
         cycle: this.waves.cycle,
         name: boss.boss.name,
         requiredMode: recommended,
+        mini: boss.boss.mini,
+        maxPhases: boss.boss.maxPhases,
+        coreExposed: boss.boss.weakFlash > 0,
+        protocol: boss.boss.protocol,
+        worldMod: boss.boss.worldMod,
       });
     } else {
       this.hud.setBoss(null);

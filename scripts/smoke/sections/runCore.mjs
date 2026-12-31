@@ -8,7 +8,7 @@ export async function runCore(ctx) {
   await page.waitForTimeout(1100);
   s = await state();
   check('Titelmodus aktiv', s.mode === 'title', JSON.stringify({ mode: s.mode }));
-  check('Build-Version 1.6.0', s.version === '1.6.0', String(s.version));
+  check('Build-Version 1.7.0', s.version === '1.7.0', String(s.version));
   check('Branding: VEYRON als Titel & Logo', (await page.title()) === 'VEYRON' && (await page.textContent('.title-logo')) === 'VEYRON' && (await page.textContent('.boot-mark')) === 'VEYRON');
   check('Titel-Overlay sichtbar, HUD verborgen', !(await isHidden('#overlay-title')) && (await isHidden('#hud')));
   check('Attract-Modus feuert (Spieler-Bolzen)', s.bullets.player > 0);
@@ -129,6 +129,15 @@ export async function runCore(ctx) {
   }));
   check('Kompakter Waffen-Umschalter: 1 von 3 Plätzen belegt, 2 frei', dockInfo.switchExists && !dockInfo.oldDockExists && dockInfo.switchText.length > 3 && dockInfo.switchDisabled && dockInfo.pips.length === 3 && dockInfo.pips[0].occupied && dockInfo.pips[0].active && !dockInfo.pips[0].empty && dockInfo.pips[1].empty && !dockInfo.pips[1].occupied && dockInfo.pips[2].empty, JSON.stringify(dockInfo));
   check('HUD zeigt 3 Sekundär-Slots (1 belegt, 2 FREI)', dockInfo.secondary.length === 3 && !dockInfo.secondary[0].empty && dockInfo.secondary[0].text.length > 2 && dockInfo.secondary[1].empty && dockInfo.secondary[2].empty, JSON.stringify(dockInfo.secondary));
+  const lives5 = await page.evaluate(async () => {
+    const g = window.__veyron;
+    g.player.lives = 5; g.hud.setLives(5);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const text = document.getElementById('lives-value')?.textContent ?? '';
+    g.player.lives = 3; g.hud.setLives(3);
+    return { text, hearts: (text.match(/♥/g) ?? []).length };
+  });
+  check('HUD zeigt bis zu 5 Leben mit eigenem Herz-Icon', lives5.hearts === 5 && !lives5.text.includes('◆'), JSON.stringify(lives5));
   const activeP = s.primarySlots.find(Boolean);
   const activeS = s.secondarySlots.find(Boolean);
   check('Run startet mit 1 Kern-Primärwaffe & 1 Kern-Sekundärwaffe', s.primaryCount === 1 && s.secondaryCount === 1 && s.primarySlots.filter(Boolean).length === 1 && s.secondarySlots.filter(Boolean).length === 1 && ['pulse', 'scatter', 'lance'].includes(activeP) && ['missile', 'drone', 'shield'].includes(activeS), JSON.stringify({ p: s.primarySlots, s: s.secondarySlots }));
@@ -297,7 +306,7 @@ export async function runCore(ctx) {
   });
   await page.waitForTimeout(140);
   s = await state();
-  check('Adaptive Rüstung & Rüstungsdurchdringung skalieren mit Ausrüstung/Overdrive', s.enemyArmorScale > 1.6 && s.armorPenetration >= 0.17 && s.armorPenetration <= 0.19, JSON.stringify({ scale: s.enemyArmorScale, pen: s.armorPenetration }));
+  check('Adaptive Rüstung (Überhang gedeckelt) & Rüstungsdurchdringung skalieren mit Ausrüstung/Overdrive', s.enemyArmorScale > 1.05 && s.enemyArmorScale <= 1.25 && s.armorPenetration >= 0.17 && s.armorPenetration <= 0.19, JSON.stringify({ scale: s.enemyArmorScale, pen: s.armorPenetration }));
 
   const bossDomain = await page.evaluate(() => {
     const g = window.__veyron;
@@ -375,4 +384,140 @@ export async function runCore(ctx) {
     return { count: list.length, maxSpeed: Math.max(...list.map((b) => Math.hypot(b.vx, b.vz))), shells: g.projectiles.shellMesh.count, orbs: g.projectiles.enemyMesh.count };
   });
   check('Bodengeschütze feuern langsame, als Tracer gerenderte Geschosse', shellInfo.count >= 1 && shellInfo.maxSpeed <= 14.2 && shellInfo.shells >= shellInfo.count && shellInfo.orbs === 0, JSON.stringify(shellInfo));
+
+  console.log('8b) v1.7.0: Kernfläche, Modi-Verteidigung, Elite/Support, Fokus, Gefahren');
+  const coreSmall = await page.evaluate(() => {
+    const g = window.__veyron;
+    g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets();
+    const b = g.enemies.spawn({ kind: 'boss', x: 0, z: -8, hpMul: 1, mini: true, bossName: 'CORE', armor: 0 });
+    b.hittable = true; b.boss.entering = false; b.boss.phase = 1; b.boss.weakOffsetX = 0; b.maxHp = 1000; b.hp = 1000; b.state = 'active';
+    const off = g.enemies.hitEnemy(b, 10, 1.6, 7, b.z + b.radius * 0.6, 'ground', 1); const hpOff = b.hp;
+    const on = g.enemies.hitEnemy(b, 10, 0, 7, b.z + b.radius * 0.6, 'ground', 1); const hpOn = b.hp;
+    const weak = g.debugState().weakHits;
+    g.enemies.clear();
+    return { off, hpOff, on, hpOn, weak };
+  });
+  check('Schwachpunkt begrenzt auf sichtbare Kernfläche (außen normal, Kern 2×)', coreSmall.off === 'hit' && coreSmall.hpOff === 990 && coreSmall.on === 'hit' && coreSmall.hpOn === 970 && coreSmall.weak >= 1, JSON.stringify(coreSmall));
+
+  await resetArena();
+  const modeDef = await page.evaluate(async () => {
+    const g = window.__veyron;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    g.debugGod = false; g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.hazards.clear();
+    g.player.forceMode('ground'); g.player.x = 0; g.player.z = 2; g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.player.alive = true;
+    g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z, 0, 0, 0, 0.36, [2.2, 0.3, 1.2], 1, false);
+    await wait(150);
+    const groundAirDelta = g.player.maxHull - g.player.hull;
+    g.player.invulnerable = 0; g.player.hull = g.player.maxHull; g.player.forceMode('flight');
+    g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z, 0, 0, 0, 0.36, [2.2, 0.3, 1.2], 1, true);
+    await wait(150);
+    const flightSurfaceDelta = g.player.maxHull - g.player.hull;
+    g.projectiles.clearEnemyBullets(); g.player.invulnerable = 0; g.player.hull = g.player.maxHull; g.debugGod = true;
+    return { groundAirDelta, flightSurfaceDelta };
+  });
+  check('Modi-Verteidigung: Boden −25 % Luftbeschuss, Flug −40 % Oberflächenbeschuss', Math.abs(modeDef.groundAirDelta - 13.5) < 0.01 && Math.abs(modeDef.flightSurfaceDelta - 10.8) < 0.01, JSON.stringify(modeDef));
+
+  await resetArena();
+  const respawnBoss = await page.evaluate(async () => {
+    const g = window.__veyron;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    g.debugGod = false; g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.hazards.clear();
+    const b = g.enemies.spawn({ kind: 'boss', x: 0, z: -8, hpMul: 1, mini: true, bossName: 'RSP', armor: 0 });
+    b.hittable = true; b.boss.entering = false; b.boss.phase = 1; b.boss.phaseGrace = 99; b.state = 'active'; b.z = -8;
+    g.player.forceMode('flight'); g.player.lives = 2; g.player.hull = 5; g.player.invulnerable = 0; g.player.alive = true;
+    g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z, 0, 0, 0, 0.36, [2.2, 0.3, 1.2], 1, false);
+    const start = Date.now();
+    while (Date.now() - start < 4200) {
+      await wait(90);
+      if (g.player.alive && g.player.invulnerable > 2.5) break;
+    }
+    const out = { mode: g.player.mode, alive: g.player.alive, lives: g.player.lives };
+    g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.debugGod = true; g.player.invulnerable = 0;
+    return out;
+  });
+  check('Respawn im Boss übernimmt den geforderten Modus (Phase I Boden)', respawnBoss.alive && respawnBoss.mode === 'ground' && respawnBoss.lives === 1, JSON.stringify(respawnBoss));
+
+  await resetArena();
+  const eliteTest = await page.evaluate(async () => {
+    const g = window.__veyron;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    g.debugGod = true; g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.hazards.clear();
+    const sh = g.enemies.spawn({ kind: 'wasp', x: 0, z: -4, hpMul: 1, cycle: 0, elite: 'shielded', armor: 0 }); sh.hp = 1000;
+    g.enemies.hitEnemy(sh, 10, 1, 5, -4, 'flight', 1); const shieldedLoss = 1000 - sh.hp;
+    const sup = g.enemies.spawn({ kind: 'support', x: 2, z: -6, hpMul: 1, cycle: 0 }); sup.hp = 500; sup.substate = 'hover'; sup.hoverZ = -6;
+    const a = g.enemies.spawn({ kind: 'wasp', x: 3, z: -6, hpMul: 1, cycle: 0, armor: 0 }); a.maxHp = 1000; a.hp = 1000;
+    await wait(160);
+    const linked = a.linked;
+    g.enemies.hitEnemy(a, 10, 3, 5, -6, 'flight', 1); const linkedLoss = 1000 - a.hp;
+    g.enemies.clear();
+    const mortar = g.enemies.spawn({ kind: 'mortar', x: -2, z: -8, hpMul: 1, cycle: 0 });
+    const strafer = g.enemies.spawn({ kind: 'strafer', x: 2, z: -8, hpMul: 1, cycle: 0 });
+    return { shieldedLoss, linked, linkedLoss, mortarDomain: mortar.domain, straferDomain: strafer.domain };
+  });
+  check('Elite-Affixe & Support-Link: Schildträger −45 %, Link −35 % Schaden, neue Oberflächen-Archetypen', Math.abs(eliteTest.shieldedLoss - 5.5) < 0.01 && eliteTest.linked === true && Math.abs(eliteTest.linkedLoss - 6.5) < 0.01 && eliteTest.mortarDomain === 'surface' && eliteTest.straferDomain === 'surface', JSON.stringify(eliteTest));
+
+  await resetArena();
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugGod = true; g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.hazards.clear();
+    g.player.forceMode('flight'); g.player.x = 0; g.player.z = 2; g.player.alive = true; g.player.invulnerable = 0; g.grazeScore = 0; g.score = 0;
+  });
+  await page.keyboard.down('Shift');
+  await page.waitForTimeout(160);
+  const focusVisible = await page.evaluate(() => window.__veyron.player.focusMarker.mesh.visible);
+  await page.keyboard.up('Shift');
+  await page.evaluate(() => {
+    window.__veyron.player.invulnerable = 0;
+    window.__veyron.projectiles.spawnEnemy(1.5, 6.0, 2, 0, 0, 0, 0.36, [2.2, 0.3, 1.2]);
+  });
+  await page.waitForTimeout(160);
+  s = await state();
+  check('Fokusmodus zeigt Hitbox-Kern; Near-Miss belohnt Graze (+Score)', focusVisible === true && s.grazeScore >= 15 && s.score >= 15, JSON.stringify({ focusVisible, graze: s.grazeScore, score: s.score }));
+
+  await resetArena();
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugGod = false; g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.hazards.clear();
+    g.player.forceMode('ground'); g.player.x = 0; g.player.z = 2; g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.player.alive = true;
+    g.debugSpawnHazard('acid', 0, -14);
+  });
+  await page.waitForTimeout(220);
+  const acidEarly = await state();
+  await page.waitForTimeout(1450);
+  const acidAfter = await state();
+  await page.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.hazards.clear(); g.player.hull = g.player.maxHull; g.player.invulnerable = 0; g.player.forceMode('flight'); });
+  check('Welten-Signaturgefahr mit Telegraph (Säurefelder: erst Vorwarnung, dann 9 Schaden)', acidEarly.hazardArmed === 0 && acidEarly.hull === acidEarly.hullMax && Math.abs(acidAfter.hullMax - acidAfter.hull - 9) < 0.01, JSON.stringify({ early: { armed: acidEarly.hazardArmed, hull: acidEarly.hull }, after: { hull: acidAfter.hull, max: acidAfter.hullMax, kinds: acidAfter.hazardKinds } }));
+
+  await resetArena();
+  const protocol = await page.evaluate(async () => {
+    const g = window.__veyron;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    g.debugGod = true;
+    g.debugJumpToStage(0, 5);
+    g.debugSkipToBoss();
+    const start = Date.now();
+    while (Date.now() - start < 3000 && !g.enemies.boss) await wait(60);
+    const b = g.enemies.boss;
+    if (!b || !b.boss) return { found: false };
+    b.boss.entering = false; b.hittable = true; b.boss.phaseGrace = 0; b.boss.specialTimer = 0.05; b.boss.time = 0.2;
+    await wait(420);
+    const st = g.debugState();
+    const out = { found: true, protocol: st.bossProtocol, offset: Math.abs(st.bossWeakOffsetX), special: st.bossSpecialIndex, bullets: st.bullets.enemy };
+    g.enemies.clear(); g.projectiles.clearEnemyBullets(); g.waves.state = 'idle';
+    return out;
+  });
+  check('Mini-Boss-Protokoll (L5: Kern rotiert, Eskorte) + Archetyp-Signatur feuert', protocol.found && protocol.protocol === 'rotating' && protocol.offset > 0.05 && protocol.special >= 1 && protocol.bullets >= 1, JSON.stringify(protocol));
+
+  await resetArena();
+  const chapter = await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugJumpToStage(0, 1);
+    const a = g.debugState();
+    g.debugJumpToStage(0, 6);
+    const b = g.debugState();
+    g.debugJumpToStage(0, 1);
+    g.waves.state = 'idle';
+    return { a: { chapter: a.chapter, fog: a.fogDensity }, b: { chapter: b.chapter, fog: b.fogDensity } };
+  });
+  check('Zweites Kapitel pro Welt (L6–10): Kapitel 2 mit dichterem Nebel', chapter.a.chapter === 1 && chapter.b.chapter === 2 && chapter.b.fog > chapter.a.fog, JSON.stringify(chapter));
 }

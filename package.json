@@ -1,7 +1,7 @@
 {
   "name": "veyron",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Veyron – moderne Neuinterpretation des Klassikers XENON (1988) als vertikaler Shoot-em-up mit Three.js, PBR, adaptiver Qualität und AAA-Sounddesign",
   "type": "module",
   "scripts": {

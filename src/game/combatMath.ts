@@ -14,14 +14,16 @@ export const COMBAT_CONFIG = {
   worldArmorScale: 0.06,
   /** Ruestung waechst pro Level innerhalb der Welt. */
   levelArmorScale: 0.025,
-  /** Zusaetzliche Ruestung, wenn die Ausruestung ueber dem Welten-Baseline liegt. */
-  overTierArmorScale: 0.45,
+  /** Zusaetzliche Ruestung pro Ueberhang-Stufe (gedeckelt, damit Aufruesten Gegner nicht zaeher macht). */
+  overTierArmorScale: 0.05,
+  /** Maximaler Ruestungsbonus durch Ausruestungs-Ueberhang (1.20x statt unbegrenzt). */
+  overTierArmorCap: 0.2,
   /** Erwartete Sekundaerstufe relativ zum Welten-Baseline (Baseline*0.75). */
   baselineSecondaryFactor: 0.75,
   /** Maximaler Ueberhang an Waffenstufen, der in Ruestung einfliesst. */
   maxOverTier: 9,
-  /** HP-Wachstum pro Level innerhalb einer Welt. */
-  hpPerLevel: 0.05,
+  /** HP-Wachstum pro Level innerhalb einer Welt (Muster statt Kugelschwamm). */
+  hpPerLevel: 0.035,
   /** Ruestungsdurchdringung pro Overdrive-Stufe. */
   overdriveArmorPen: 0.06,
   /** Maximale Ruestungsdurchdringung aus Overdrive. */
@@ -38,6 +40,9 @@ const BASE_ARMOR: Record<EnemyKind, number> = {
   manta: 28,
   turret: 24,
   tank: 36,
+  mortar: 30,
+  strafer: 20,
+  support: 18,
   boss: 46,
 };
 
@@ -82,11 +87,12 @@ export function overTierFor(worldIndex: number, powerLevel: number): number {
 /** Multiplikator fuer alle Gegner-Ruestungswerte der aktuellen Welt/Stufe. */
 export function computeArmorScale(worldIndex: number, levelIndex: number, powerLevel: number): number {
   const overTier = overTierFor(worldIndex, powerLevel);
+  const overBonus = Math.min(COMBAT_CONFIG.overTierArmorCap, overTier * COMBAT_CONFIG.overTierArmorScale);
   return (
     1 +
     worldIndex * COMBAT_CONFIG.worldArmorScale +
     (levelIndex - 1) * COMBAT_CONFIG.levelArmorScale +
-    overTier * COMBAT_CONFIG.overTierArmorScale
+    overBonus
   );
 }
 

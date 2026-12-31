@@ -37,6 +37,8 @@ export abstract class GameDebug extends GameCombat {
       runBaselineSecondary: this.runBaselineSecondary,
       stageDuration: this.waves.stageDuration,
       stageTime: Number(this.waves.elapsed.toFixed(2)),
+      chapter: this.waves.levelIndex >= 6 ? 2 : 1,
+      fogDensity: Number(((this.scene.fog as { density?: number }).density ?? 0).toFixed(5)),
       totalLevels: TOTAL_LEVELS,
       zone: this.zone.id,
       zoneName: this.zone.name,
@@ -69,8 +71,18 @@ export abstract class GameDebug extends GameCombat {
       flakIntercepted: this.flakIntercepted,
       enemyArmorScale: this.enemies.armorScale,
       armorPenetration: this.player.armorPenetration,
+      weakHits: this.weakHits,
+      grazeScore: this.grazeScore,
+      upgradeRerolls: this.upgradeRerolls,
+      eliteEnemies: this.enemies.enemies.filter((e) => e.state === 'active' && e.elite).length,
+      linkedEnemies: this.enemies.enemies.filter((e) => e.state === 'active' && e.linked).length,
       empPulses: this.pendingEmpPulses.length,
       hazards: this.hazards.hazards.length,
+      hazardKinds: this.hazards.hazards.map((h) => h.kind),
+      worldHazard: this.waves.worldIndex,
+      onboardSurfaceShown: this.onboardSurfaceShown,
+      onboardArcShown: this.onboardArcShown,
+      onboardUpgradeShown: this.onboardUpgradeShown,
       alive: this.player.alive,
       invulnerable: Number(this.player.invulnerable.toFixed(2)),
       playerX: Number(this.player.x.toFixed(2)),
@@ -82,6 +94,12 @@ export abstract class GameDebug extends GameCombat {
       bossName: boss?.boss?.name ?? null,
       bossVariant: boss?.boss?.variant ?? '',
       bossMini: boss?.boss?.mini ?? false,
+      bossProtocol: boss?.boss?.protocol ?? '',
+      bossWorldMod: boss?.boss?.worldMod ?? '',
+      bossCoreExposed: boss?.boss ? boss.boss.weakFlash > 0 : false,
+      bossWeakOffsetX: boss?.boss?.weakOffsetX ?? 0,
+      bossSpecialIndex: boss?.boss?.specialIndex ?? 0,
+      hazardArmed: this.hazards.hazards.filter((h) => h.armTimer <= 0).length,
       bullets: this.projectiles.debugCounts,
       kills: this.kills,
       shots: this.player.shotsFired,
@@ -181,7 +199,7 @@ export abstract class GameDebug extends GameCombat {
     this.syncHud();
   }
 
-  debugSpawnEnemy(kind: Exclude<EnemyKind, 'boss'>, x = 0, z?: number): void {
+  debugSpawnEnemy(kind: Exclude<EnemyKind, 'boss'>, x = 0, z?: number, elite?: 'armored' | 'regenerator' | 'shielded' | 'phased' | 'cryo'): void {
     this.enemies.spawn({
       kind,
       x,
@@ -190,6 +208,7 @@ export abstract class GameDebug extends GameCombat {
       scoreMul: 1,
       cycle: 0,
       drop: kind === 'wasp' ? undefined : 'upgrade',
+      elite,
     });
   }
 

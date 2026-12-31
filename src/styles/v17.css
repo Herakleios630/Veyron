@@ -1,0 +1,141 @@
+/* v1.7.0: HUD-Bereitschaft, Boss-Kernstatus, Hitmarker, Pause-Build, Reroll, Downgrade-Warnung */
+
+.hud-status .secondary-chip {
+  position: relative;
+  padding-bottom: 4px;
+}
+.hud-status .secondary-chip .slot-state {
+  font-size: 7px;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+.hud-status .secondary-chip.is-ready .slot-state {
+  color: #7dffc9;
+}
+.hud-status .secondary-chip.is-charging .slot-state {
+  color: #ffd36b;
+}
+.hud-status .secondary-chip.is-drained .slot-state {
+  color: #ff8a8a;
+}
+.hud-status .secondary-chip .slot-bar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 1px;
+  height: 2px;
+  display: block;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  border-radius: 1px;
+}
+.hud-status .secondary-chip .slot-bar b {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--slot-accent, #7fe8ff);
+}
+
+#lives-value.is-low {
+  color: #ff8080;
+}
+
+.boss-core {
+  margin-left: auto;
+  margin-right: 8px;
+  font-size: 7px;
+  letter-spacing: 0.12em;
+  color: rgba(190, 214, 240, 0.78);
+  flex-shrink: 0;
+}
+.boss-core.is-exposed {
+  color: #ffd36b;
+  text-shadow: 0 0 12px rgba(255, 196, 92, 0.75);
+}
+.boss-bar.is-mini-boss {
+  width: min(420px, 46vw);
+}
+
+.hitmarker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffe7a3;
+  text-shadow: 0 0 10px rgba(255, 155, 42, 0.9);
+  pointer-events: none;
+  animation: hitmarker-pop 0.32s ease-out forwards;
+}
+@keyframes hitmarker-pop {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.35) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.85) rotate(35deg);
+  }
+}
+
+.upgrade-tools {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
+  gap: 8px;
+}
+.upgrade-reroll {
+  font-size: 10px;
+  padding: 6px 14px;
+  letter-spacing: 0.12em;
+}
+.upgrade-reroll:disabled,
+.upgrade-reroll.is-empty {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pause-build {
+  text-align: left;
+  max-width: 440px;
+  margin: 8px auto 6px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.pause-build-head {
+  margin: 0 0 5px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--amber, #ffc45c);
+  text-align: center;
+}
+.pause-build-grid {
+  display: grid;
+  gap: 4px;
+}
+.pause-build-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 2px solid rgba(127, 232, 255, 0.35);
+  padding-left: 8px;
+}
+.pause-build-label {
+  font-family: var(--font-display);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: #8fd7ff;
+}
+.pause-build-row {
+  color: #e6f2ff;
+  opacity: 0.9;
+  white-space: normal;
+}
+
+.swap-target.is-downgrade {
+  border-color: rgba(255, 140, 90, 0.55);
+}
+.swap-target.is-downgrade .swap-new {
+  color: #ffb37a;
+}

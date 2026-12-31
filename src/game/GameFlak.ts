@@ -249,9 +249,42 @@ export abstract class GameFlak extends GameFlow {
     // --- EMP: Impulswelle löscht Projektile, schädigt & markiert Gegner -------
     const empLevel = player.empLevel;
     if (empLevel > 0) {
-      this.empTimer -= dt;
-      if (this.empTimer <= 0) {
-        const spec = EMP_LEVELS[Math.min(empLevel, EMP_LEVELS.length) - 1];
+      this.empTimer = Math.max(0, this.empTimer - dt);
+      const spec = EMP_LEVELS[Math.min(empLevel, EMP_LEVELS.length) - 1];
+      // Bedarfsgesteuert: Ladung halten, bis min. 1 Gegner oder 2 Projektile im Radius sind (oder ein Boss aktiv ist).
+      let empNeeded = Boolean(this.enemies.boss);
+      if (!empNeeded) {
+        const list = this.enemies.enemies;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (e.state !== 'active' || !e.hittable || !this.enemies.canDamage(e, player.mode)) continue;
+          const dx = e.x - player.x;
+          const dz = e.z - player.z;
+          const rr = spec.radius + e.radius;
+          if (dx * dx + dz * dz <= rr * rr) {
+            empNeeded = true;
+            break;
+          }
+        }
+      }
+      if (!empNeeded) {
+        let nearBullets = 0;
+        const bullets = this.projectiles.enemyBullets;
+        for (let i = 0; i < bullets.length; i++) {
+          const b = bullets[i];
+          if (b.life <= 0) continue;
+          const dx = b.x - player.x;
+          const dz = b.z - player.z;
+          if (dx * dx + dz * dz <= spec.radius * spec.radius) {
+            nearBullets++;
+            if (nearBullets >= 2) {
+              empNeeded = true;
+              break;
+            }
+          }
+        }
+      }
+      if (empNeeded) {
         this.empTimer = spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, player.overdriveLevel * 0.5);
         const cx = player.x;
         const cz = player.z;

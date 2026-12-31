@@ -77,11 +77,35 @@ export abstract class GameUpgrades extends GameFlak {
       primary: this.runBaselinePrimary,
       secondary: this.runBaselineSecondary,
     });
+    if (this.waves.worldIndex === 0 && this.waves.levelIndex <= 3 && !this.onboardUpgradeShown) {
+      this.onboardUpgradeShown = true;
+      this.hud.announce('UPGRADE-KAPSEL', 'MODUL WÄHLEN', 'Tippe 1–3 · R = Reroll · freie Slots direkt belegbar', 'normal', 1.6);
+    }
     this.state = 'upgrade';
     this.input.clearHeld();
     this.hud.showUpgrade(this.upgradeChoices);
+    this.hud.setReroll(this.upgradeRerolls);
     this.hud.setMode('upgrade');
     this.audio.upgradeOpen();
+  }
+
+  /** Ein Reroll-Token pro Level: zieht alle drei Karten neu (nicht identisch zum vorherigen Angebot). */
+  protected rerollUpgrade(): void {
+    if (this.state !== 'upgrade' || this.swapTargetChoice || this.upgradeRerolls <= 0) return;
+    this.upgradeRerolls--;
+    const prevKey = this.upgradeChoices.map((c) => c.title).sort().join('|');
+    let next = this.upgradeChoices;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      next = rollUpgradeChoices(this.player.getBuildSnapshot(), Math.random, {
+        primary: this.runBaselinePrimary,
+        secondary: this.runBaselineSecondary,
+      });
+      if (next.map((c) => c.title).sort().join('|') !== prevKey) break;
+    }
+    this.upgradeChoices = next;
+    this.hud.showUpgrade(next);
+    this.hud.setReroll(this.upgradeRerolls);
+    this.audio.click();
   }
 
   protected chooseUpgrade(index: number): void {
@@ -136,6 +160,7 @@ export abstract class GameUpgrades extends GameFlak {
     this.state = 'playing';
     this.input.clearHeld();
     this.hud.hideUpgrade();
+    this.hud.setReroll(this.upgradeRerolls);
     this.hud.setMode('playing');
     this.audio.powerup();
     this.effects.pickupBurst(this.player.x, this.player.y, this.player.z - 0.5, HDR.amber);

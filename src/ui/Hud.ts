@@ -8,7 +8,7 @@ import {
   type UpgradeChoice,
   type WeaponId,
 } from '../game/weapons';
-import { fillShopList, fillSwapTargets, fillUpgradeCards, fillWorldList } from './hud/overlays';
+import { fillPauseBuild, fillShopList, fillSwapTargets, fillUpgradeCards, fillWorldList } from './hud/overlays';
 import {
   LEVELS_PER_WORLD,
   WORLDS_LIST,
@@ -25,6 +25,7 @@ export interface HudCallbacks {
   onToggleMute: () => void;
   onCycleQuality: () => void;
   onChooseUpgrade: (index: number) => void;
+  onRerollUpgrade: () => void;
   onChooseSwapTarget: (slot: number) => void;
   onCancelSwap: () => void;
   onCyclePrimary: () => void;
@@ -77,7 +78,12 @@ export class Hud {
   private readonly bossBar = el('boss-bar');
   private readonly bossName = el('boss-name');
   private readonly bossPhase = el('boss-phase');
+  private readonly bossCore = el('boss-core');
   private readonly bossFill = el('boss-fill');
+  private readonly bossTickA = el('boss-tick-a');
+  private readonly bossTickB = el('boss-tick-b');
+  private readonly btnReroll = el<HTMLButtonElement>('btn-reroll');
+  private readonly pauseBuild = el('pause-build');
   private readonly announceBox = el('announce');
   private readonly announceKicker = el('announce-kicker');
   private readonly announceTitle = el('announce-title');
@@ -131,6 +137,8 @@ export class Hud {
   private lastModeKey = '';
   private lastStageKey = '';
   private lastDockKey = '';
+  private lastSecondaryStatesKey = '';
+  private lastReroll = -1;
   private lastProgressKey = '';
   private callbacks: HudCallbacks;
   private progressWorld = 0;
@@ -162,6 +170,7 @@ export class Hud {
     bind('btn-shop', () => callbacks.onOpenShop());
     bind('btn-shop-back', () => this.closeSelectOverlays());
     bind('btn-swap-cancel', callbacks.onCancelSwap);
+    bind('btn-reroll', callbacks.onRerollUpgrade);
     this.shopList.addEventListener('click', (event) => {
       const btn = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-skin-action]') : null;
       if (!btn || btn.disabled) return;
@@ -284,11 +293,16 @@ export class Hud {
       const chip = document.createElement('span');
       chip.className = 'secondary-chip';
       chip.dataset.slot = String(i);
-      for (const cls of ['slot-glyph', 'slot-name', 'slot-level']) {
+      for (const cls of ['slot-glyph', 'slot-name', 'slot-level', 'slot-state']) {
         const span = document.createElement('span');
         span.className = cls;
         chip.appendChild(span);
       }
+      const bar = document.createElement('i');
+      bar.className = 'slot-bar';
+      const fill = document.createElement('b');
+      bar.appendChild(fill);
+      chip.appendChild(bar);
       this.secondaryDock.appendChild(chip);
     }
   }
@@ -341,6 +355,10 @@ export class Hud {
       const glyphEl = chip.querySelector('.slot-glyph')!;
       const nameEl = chip.querySelector('.slot-name')!;
       const levelEl = chip.querySelector('.slot-level')!;
+      const stateEl = chip.querySelector('.slot-state')!;
+      const barFill = chip.querySelector<HTMLElement>('.slot-bar b')!;
+      stateEl.textContent = '';
+      barFill.style.width = '0%';
       if (!id) {
         chip.classList.add('is-inactive', 'is-empty');
         chip.style.removeProperty('--slot-accent');
@@ -359,6 +377,27 @@ export class Hud {
       glyphEl.textContent = meta.glyph;
       nameEl.textContent = meta.short;
       levelEl.textContent = lvl > 0 ? roman(lvl) : '–';
+    });
+    this.lastSecondaryStatesKey = '';
+  }
+
+  /** Bereitschaftsanzeige der Sekundär-Chips: BEREIT / LÄDT / LEER + Balken. */
+  setSecondaryStates(states: readonly { state: 'ready' | 'charging' | 'empty'; frac: number }[]): void {
+    const key = states.map((s) => `${s.state}:${Math.round(s.frac * 20)}`).join('|');
+    if (key === this.lastSecondaryStatesKey) return;
+    this.lastSecondaryStatesKey = key;
+    const chips = Array.from(this.secondaryDock.querySelectorAll<HTMLElement>('.secondary-chip'));
+    chips.forEach((chip, i) => {
+      const st = states[i];
+      if (!st || chip.classList.contains('is-empty')) return;
+      const stateEl = chip.querySelector<HTMLElement>('.slot-state');
+      const barFill = chip.querySelector<HTMLElement>('.slot-bar b');
+      const label = st.state === 'ready' ? 'BEREIT' : st.state === 'charging' ? 'LÄDT' : 'LEER';
+      if (stateEl) stateEl.textContent = label;
+      if (barFill) barFill.style.width = `${Math.round(Math.max(0, Math.min(1, st.frac)) * 100)}%`;
+      chip.classList.toggle('is-ready', st.state === 'ready');
+      chip.classList.toggle('is-charging', st.state === 'charging');
+      chip.classList.toggle('is-drained', st.state === 'empty');
     });
   }
 
@@ -421,8 +460,49 @@ export class Hud {
   setLives(lives: number): void {
     if (lives === this.lastLives) return;
     this.lastLives = lives;
-    const filled = Math.max(0, Math.min(3, lives));
-    this.livesValue.textContent = `${'◆ '.repeat(filled)}${'◇ '.repeat(3 - filled)}`.trim();
+    // Bis zu 5 Leben moeglich; eigenes Lebens-Icon (♥) getrennt vom Schild (◆).
+    const filled = Math.max(0, Math.min(5, lives));
+    this.livesValue.textContent = `${'♥ '.repeat(filled)}${'♡ '.repeat(5 - filled)}`.trim();
+    this.livesValue.classList.toggle('is-low', filled <= 1);
+  }
+
+  setReroll(count: number): void {
+    const value = Math.max(0, Math.floor(count));
+    if (value === this.lastReroll) return;
+    this.lastReroll = value;
+    this.btnReroll.disabled = value <= 0;
+    this.btnReroll.textContent = `REROLL (${value})`;
+    this.btnReroll.classList.toggle('is-empty', value <= 0);
+  }
+
+  /** Treffer-Marker fuer Kern-Treffer (Schwachpunkt-Feedback). */
+  hitMarker(x: number, y: number): void {
+    const node = document.createElement('span');
+    node.className = 'hitmarker';
+    node.textContent = '✕';
+    node.style.left = `${x.toFixed(1)}px`;
+    node.style.top = `${y.toFixed(1)}px`;
+    this.popups.appendChild(node);
+    window.setTimeout(() => node.remove(), 320);
+  }
+
+  /** Pause zeigt den aktuellen Run-Build (Primaer/Sekundaer/Perks/Modifikatoren). */
+  showPauseBuild(
+    build: {
+      activeWeapon: WeaponId;
+      activeSlot: number;
+      primarySlots: (WeaponId | null)[];
+      weaponLevels: Record<WeaponId, number>;
+      secondarySlots: (SecondaryId | null)[];
+      secondaryLevels: Record<SecondaryId, number>;
+      overdriveLevel: number;
+      armorLevel: number;
+      hull: number;
+      hullMax: number;
+    },
+    ctx: { worldName: string; levelIndex: number; worldIndex: number; protocol: string | null; worldMod: string },
+  ): void {
+    fillPauseBuild(this.pauseBuild, build, ctx);
   }
 
   setShield(charges: number, level: number): void {
@@ -498,7 +578,20 @@ export class Hud {
     }
   }
 
-  setBoss(boss: { hpFrac: number; phase: number; cycle: number; name?: string; requiredMode?: 'flight' | 'ground' | 'any' } | null): void {
+  setBoss(
+    boss: {
+      hpFrac: number;
+      phase: number;
+      cycle: number;
+      name?: string;
+      requiredMode?: 'flight' | 'ground' | 'any';
+      mini?: boolean;
+      maxPhases?: number;
+      coreExposed?: boolean;
+      protocol?: string;
+      worldMod?: string;
+    } | null,
+  ): void {
     if (!boss) {
       if (!this.bossBar.classList.contains('is-hidden')) this.bossBar.classList.add('is-hidden');
       this.lastBossKey = '';
@@ -507,13 +600,24 @@ export class Hud {
     }
     this.bossBar.classList.remove('is-hidden');
     const required = boss.requiredMode ?? 'any';
-    const key = `${boss.name ?? 'VEYRON-KERN'}:${boss.phase}:${boss.cycle}:${required}`;
+    const exposed = boss.coreExposed === true;
+    const mini = boss.mini === true || (boss.maxPhases ?? 3) <= 2;
+    const key = `${boss.name ?? 'VEYRON-KERN'}:${boss.phase}:${boss.cycle}:${required}:${exposed ? '1' : '0'}:${boss.protocol ?? ''}:${boss.worldMod ?? ''}`;
     if (key !== this.lastBossKey) {
       this.lastBossKey = key;
       this.bossName.textContent = boss.name ?? `VEYRON-KERN // ZYKLUS ${boss.cycle + 1}`;
       const phaseLabel = boss.phase <= 1 ? 'PHASE I' : boss.phase === 2 ? 'PHASE II' : 'PHASE III';
       const modeLabel = required === 'ground' ? 'BODEN' : required === 'flight' ? 'FLUG' : 'OFFEN';
+      const protocolLabel = boss.protocol === 'rotating' ? 'Kern rotiert + Eskorte' : boss.protocol === 'arena' ? 'Modul-Arena / Enrage' : 'Standard';
       this.bossPhase.textContent = `${phaseLabel} · ${modeLabel}`;
+      this.bossCore.textContent = exposed ? 'KERN ENTBLÖSST' : 'KERN 2× PANZERT';
+      this.bossCore.classList.toggle('is-exposed', exposed);
+      this.bossCore.title = `Protokoll: ${protocolLabel}${boss.worldMod ? ` · Welt-Modifikator: ${boss.worldMod}` : ''} · Schwachpunkt: Frontkern`;
+      // Phasengerechte Marken: Mini-Boss 1 Phase (50 %), Weltboss 3 Phasen (66 % / 33 %).
+      this.bossBar.classList.toggle('is-mini-boss', mini);
+      this.bossTickA.style.left = mini ? '50%' : '66.666%';
+      this.bossTickB.style.left = mini ? '50%' : '33.333%';
+      this.bossTickB.style.display = mini ? 'none' : '';
     }
     const width = Math.round(Math.max(0, Math.min(1, boss.hpFrac)) * 1000) / 10;
     if (width !== this.lastBossWidth) {

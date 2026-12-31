@@ -1,4 +1,4 @@
-import { clamp, easeOutCubic, HDR, type Rgb } from '../constants';
+import { clamp, damp, easeOutCubic, HDR, type Rgb } from '../constants';
 import { getWorld } from '../campaign';
 import type { MaterialLibrary } from '../../graphics/materials';
 import type { ProjectileSystem } from '../ProjectileSystem';
@@ -6,6 +6,7 @@ import type { Effects } from '../Effects';
 import type { AudioSystem } from '../AudioSystem';
 import type { Player } from '../Player';
 import {
+  BOSS_WORLD_MODS,
   BULLET_AMBER,
   BULLET_CRIMSON,
   BULLET_PINK,
@@ -70,6 +71,14 @@ export function updateBoss(ctx: BossContext, e: Enemy, dt: number, time: number,
     e.x = Math.sin(t * swayFreq) * swayAmp;
     e.z = boss.targetZ + Math.sin(t * 0.8) * zAmp;
     e.y = e.baseY + Math.sin(t * 1.15) * (variant === 'leviathan' ? 0.2 : 0.35);
+    // RAPTOR-Dash: kurzer Vorstoss in Richtung Spieler.
+    if (boss.dashTimer > 0) {
+      boss.dashTimer = Math.max(0, boss.dashTimer - dt);
+      e.z = damp(e.z, boss.targetZ + 4.2, 9, dt);
+      e.y += 0.28 * Math.sin((boss.dashTimer / 0.55) * Math.PI);
+    }
+    // Protokoll "Kern rotiert": Schwachpunkt wandert sichtbar ueber die Front.
+    boss.weakOffsetX = boss.protocol === 'rotating' ? Math.sin(t * 1.5) * 1.5 : 0;
 
     const jitter = e.hitFlash > 0 ? 0.04 : 0;
     e.group.position.set(e.x + Math.sin(time * 61) * jitter, e.y, e.z);
@@ -97,6 +106,7 @@ export function updateBoss(ctx: BossContext, e: Enemy, dt: number, time: number,
       refs.weakPoint.scale.setScalar(wpPulse);
       refs.weakPoint.rotation.z = t * 1.15;
       refs.weakPoint.position.y = (variant === 'raptor' ? 0.86 : variant === 'leviathan' ? 0.9 : variant === 'hive' ? 0.85 : 1.0) + Math.sin(t * 2.6) * 0.08;
+      refs.weakPoint.position.x = boss.weakOffsetX;
     }
     if (refs.pods) {
       const shrink = 1 - (boss.phase - 1) * 0.11;
@@ -181,20 +191,25 @@ export function updateBossAttacks(ctx: BossContext, e: Enemy, boss: BossRuntime,
     const miniFactor = mini ? 0.9 : 1;
     const capSpeed = (base: number, cap: number): number => Math.min(cap, base * speedMul * miniFactor);
     const wi = Math.max(0, Math.min(9, e.cycle));
-    const cadence = WORLD_BOSS_CADENCE[wi];
+    const cadence = WORLD_BOSS_CADENCE[wi] * BOSS_WORLD_MODS[wi].cadence;
     const fanBonus = WORLD_BOSS_FAN_BONUS[wi];
     const wallFactor = WORLD_BOSS_WALL_FACTOR[wi];
     const sporeFactor = WORLD_BOSS_SPORE_FACTOR[wi];
+    const sidePairs = BOSS_WORLD_MODS[wi].sidePairs;
     const wWorld = getWorld(wi);
     const wA: Rgb = wWorld.neonPalette[0] ?? BULLET_PINK;
     const wB: Rgb = wWorld.neonPalette[1] ?? BULLET_AMBER;
     const wC: Rgb = wWorld.searchlightColors[0] ?? BULLET_CRIMSON;
+    // Protokoll "Arena/Enrage": ab Phase II beschleunigte Angriffe.
+    const enrage = boss.protocol === 'arena' && phase >= 2 ? 0.84 : 1;
+    const tdt = enrage < 1 ? dt / enrage : dt;
 
-    boss.fanTimer -= dt;
-    boss.aimedTimer -= dt;
-    boss.wallTimer -= dt;
-    boss.sporeTimer -= dt;
-    if (phase >= 2) boss.spiralTimer -= dt;
+    boss.fanTimer -= tdt;
+    boss.aimedTimer -= tdt;
+    boss.wallTimer -= tdt;
+    boss.sporeTimer -= tdt;
+    boss.specialTimer -= tdt;
+    if (phase >= 2) boss.spiralTimer -= tdt;
 
     // --- Fächer / Pod-Salven ---
     const fanActive = variant === 'bastion' ? true : variant === 'raptor' ? phase >= 2 : variant === 'hive' ? phase === 3 : false;
@@ -218,6 +233,69 @@ export function updateBossAttacks(ctx: BossContext, e: Enemy, boss: BossRuntime,
         const speed = capSpeed(13.5, 14.5);
         spawnBossFan(ctx, e, playerAngle, count, 0.25, speed, 0.34, [wA[0] * 0.7 + 0.1, wA[1] * 0.7 + 0.1, wA[2] * 0.7 + 0.1]);
       }
+      // Welt-Modifikator: zusaetzliche Seitenpaare verändern die Fächergeometrie pro Welt.
+      if (sidePairs > 0 && boss.fanIndex % 2 === 0) {
+        const sideSpeed = capSpeed(12.4, 15.2);
+        for (let s = 0; s < sidePairs; s++) {
+          for (const side of [-1, 1]) {
+            const sx = clamp(e.x + side * (3.0 + s * 1.1), -ctx.fieldHalfWidth + 0.4, ctx.fieldHalfWidth - 0.4);
+            const ang = Math.atan2(player.x - sx, Math.max(3.2, player.z - (e.z + 1.4)));
+            ctx.projectiles.spawnEnemy(sx, 6.3, e.z + 1.4, Math.sin(ang) * sideSpeed, 0, Math.cos(ang) * sideSpeed, 0.3, wB);
+          }
+        }
+      }
+      ctx.audio.bossShoot(e.x / 14);
+    }
+
+    // --- Archetyp-Signaturen (1.7.0): einmal pro Takt eine eigene Mechanik ---
+    if (boss.specialTimer <= 0 && boss.phaseGrace <= 0) {
+      boss.specialTimer = (mini ? 8.8 : 6.8) * cadence * (boss.protocol === 'arena' ? 0.86 : 1);
+      const specialSpeed = capSpeed(12.2, 15.0);
+      if (variant === 'bastion') {
+        // Seitentürme: je ein Zwillingslauf von links und rechts.
+        for (const side of [-1, 1]) {
+          const sx = e.x + side * 2.4;
+          const ang = Math.atan2(player.x - sx, Math.max(3.0, player.z - (e.z + 1.4)));
+          for (let i = 0; i < 2; i++) {
+            const a = ang + (i - 0.5) * 0.2;
+            ctx.projectiles.spawnEnemy(sx, 6.2, e.z + 1.6, Math.sin(a) * specialSpeed, 0, Math.cos(a) * specialSpeed, 0.3, wA);
+          }
+        }
+        ctx.effects.shockwaves.spawn(e.x, 0.2, e.z + 1.9, 0.5, 6.2, 0.4, wA, 1.0);
+      } else if (variant === 'raptor') {
+        // Dash nach vorn + praezise Zielsalve.
+        boss.dashTimer = 0.55;
+        spawnBossAimed(ctx, e, playerAngle, 3, 0.2, capSpeed(17.0, 18.2), 0.3, wC);
+        ctx.effects.engineTrail(e.x, e.y, e.z - 1.6, wC, 1.6, 0.4);
+      } else if (variant === 'hive') {
+        // Brut-Pods: zwei Eskorten + zwei stationaere Sporen.
+        for (const side of [-1, 1]) {
+          ctx.spawn({
+            kind: 'wasp',
+            x: clamp(e.x + side * 3.2, -ctx.fieldHalfWidth, ctx.fieldHalfWidth),
+            y: 5.5,
+            z: e.z + 0.8,
+            hpMul: 0.9,
+            cycle: e.cycle,
+          });
+          const sx = clamp(player.x + side * 2.4, -ctx.fieldHalfWidth + 1.5, ctx.fieldHalfWidth - 1.5);
+          const sz = -5.2 + Math.random() * 2.4;
+          ctx.effects.shockwaves.spawn(sx, 0.3, sz, 0.35, 2.0, 0.5, HDR.green, 1.0);
+          ctx.projectiles.spawnEnemy(sx, 6.1, sz, 0, 0, 0, 0.42, wB);
+        }
+      } else {
+        // Schweif-Sweep: Fächer von links und rechts kreuzen das Feld.
+        for (const side of [-1, 1]) {
+          const sx = clamp(e.x + side * 4.4, -ctx.fieldHalfWidth + 1.0, ctx.fieldHalfWidth - 1.0);
+          const base = Math.atan2(player.x - sx, Math.max(3.0, player.z - (e.z + 1.0)));
+          for (let i = 0; i < 4; i++) {
+            const a = base + (i - 1.5) * 0.17;
+            ctx.projectiles.spawnEnemy(sx, 6.25, e.z + 1.2, Math.sin(a) * specialSpeed, 0, Math.cos(a) * specialSpeed, 0.3, wB);
+          }
+        }
+        ctx.effects.shockwaves.spawn(e.x, 0.2, e.z + 2.0, 0.5, 9.0, 0.45, wB, 1.1);
+      }
+      boss.specialIndex++;
       ctx.audio.bossShoot(e.x / 14);
     }
 
@@ -321,11 +399,11 @@ export function updateBossAttacks(ctx: BossContext, e: Enemy, boss: BossRuntime,
     if (phase <= 2) {
       boss.escortTimer -= dt;
       if (boss.escortTimer <= 0) {
-        boss.escortTimer = phase === 1 ? 5.8 : 7.4;
+        boss.escortTimer = (phase === 1 ? 5.8 : 7.4) * (boss.protocol === 'rotating' ? 0.8 : 1);
         let wasps = 0;
         for (const other of ctx.enemies) if (other.kind === 'wasp' && other.state === 'active') wasps++;
-        if (wasps <= 2) {
-          const sides = mini ? [Math.random() < 0.5 ? -1 : 1] : [-1, 1];
+        if (wasps <= (boss.protocol === 'rotating' ? 3 : 2)) {
+          const sides = mini && boss.protocol !== 'rotating' ? [Math.random() < 0.5 ? -1 : 1] : [-1, 1];
           for (const side of sides) {
             ctx.spawn({
               kind: 'wasp',
@@ -360,6 +438,8 @@ export function triggerBossPhase(ctx: BossContext, e: Enemy, boss: BossRuntime):
     boss.wallTimer = 1.8;
     boss.sporeTimer = 2.0;
     boss.escortTimer = 3.4;
+    boss.specialTimer = 2.6;
+    boss.dashTimer = 0;
     ctx.events.onBossPhase(e, boss.phase);
   }
 

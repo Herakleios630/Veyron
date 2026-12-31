@@ -19,13 +19,22 @@ export async function runCombat(ctx) {
   });
   await page.waitForTimeout(160);
   await spawnUpgradePickup();
-  const offers1 = await readOffers();
+  let offers1 = await readOffers();
   check('Upgrade-Overlay zeigt genau 3 Karten', !(await isHidden('#overlay-upgrade')) && offers1.length === 3, JSON.stringify(offers1));
   check('Jede Kapsel bietet Primär- & Sekundärwahl', offers1.some((o) => o.kind === 'primary' && o.id.length > 0) && offers1.some((o) => o.kind === 'secondary' && o.id.length > 0), JSON.stringify(offers1));
   const weaponOffers = offers1.filter((o) => o.kind === 'primary' || o.kind === 'secondary');
   check('Karten sind Ausbau (Stufe+1) oder neue Waffe (freier Slot)', weaponOffers.length > 0 && weaponOffers.every((o) => (o.acquire ? o.cat.includes('NEUE') || o.cat.includes('ZUR') : o.level >= 2)), JSON.stringify(weaponOffers));
   await page.waitForTimeout(420);
   await page.screenshot({ path: `${outDir}/02-upgrade.png` });
+
+  const rerollBefore = await page.evaluate(() => ({ count: window.__veyron.debugState().upgradeRerolls, disabled: document.getElementById('btn-reroll').disabled, text: document.getElementById('btn-reroll').textContent ?? '' }));
+  const offersBeforeReroll = offers1.map((o) => o.title).sort().join('|');
+  await page.click('#btn-reroll');
+  await page.waitForTimeout(200);
+  offers1 = await readOffers();
+  const rerollAfter = await page.evaluate(() => ({ count: window.__veyron.debugState().upgradeRerolls, disabled: document.getElementById('btn-reroll').disabled }));
+  const offersAfterReroll = offers1.map((o) => o.title).sort().join('|');
+  check('Reroll-Token pro Level zieht 3 neue Karten', rerollBefore.count === 1 && !rerollBefore.disabled && rerollBefore.text.includes('REROLL (1)') && rerollAfter.count === 0 && rerollAfter.disabled && offers1.length === 3 && offersAfterReroll !== offersBeforeReroll, JSON.stringify({ before: offersBeforeReroll, after: offersAfterReroll, rerollBefore, rerollAfter }));
 
   let fillCard = null;
   let fillBefore = null;
@@ -48,15 +57,18 @@ export async function runCombat(ctx) {
   let upAfter = null;
   let upDockBefore = '';
   let upDockAfter = '';
+  let upgradeCardText = '';
   const upgradeTested = await handlePickUntil(offersU, (o) => !o.acquire && (o.kind === 'primary' || o.kind === 'secondary'), async (target) => {
     upBefore = await state();
     upDockBefore = await activeDockText();
     upgradeCard = target;
+    upgradeCardText = await page.evaluate((idx) => document.querySelector(`.upgrade-card[data-index="${idx}"]`)?.textContent ?? '', target.index);
     await chooseCard(target.index);
     await page.waitForTimeout(140);
     upAfter = await state();
     upDockAfter = await activeDockText();
   });
+  check('Upgrade-Karte zeigt Vergleich (alte → neue Stufe)', upgradeTested && upgradeCardText.includes('Vergleich'), upgradeCardText.slice(0, 160));
   const upLevelOk = upgradeTested && upgradeCard && upBefore && upAfter && (upgradeCard.kind === 'primary'
     ? upAfter.weaponLevels[upgradeCard.id] === upBefore.weaponLevels[upgradeCard.id] + 1
     : upAfter.secondaryLevels[upgradeCard.id] === upBefore.secondaryLevels[upgradeCard.id] + 1);
@@ -139,7 +151,7 @@ export async function runCombat(ctx) {
     await spawnUpgradePickup();
   }
   check('Bei 3/3 öffnet neue Primärwaffe den Tauschdialog (Zielauswahl)', Boolean(swapCard) && pickerUI?.mode === 'upgrade' && !pickerUI.pickerHidden && pickerUI.cardsHidden && pickerUI.heading === 'WAFFENTAUSCH' && pickerUI.kicker.includes('WAFFENTAUSCH') && pickerUI.targets.length === 3 && [0, 1, 2].every((slot) => pickerUI.targets.some((t) => t.slot === slot)), JSON.stringify({ card: swapCard, picker: pickerUI }));
-  check('Waffentausch-Dialog listet alle 3 alten Waffen mit Stufe', Boolean(pickerUI) && pickerUI.targets.every((t) => t.text.length > 5) && pickerUI.hint.includes('tauscht'), JSON.stringify(pickerUI?.targets));
+  check('Waffentausch-Dialog listet alle 3 alten Waffen mit Stufe, neuer Stufe & Rückhol-Hinweis', Boolean(pickerUI) && pickerUI.targets.every((t) => t.text.length > 5 && t.text.includes('→') && t.text.includes('Stufe')) && pickerUI.hint.includes('tauscht') && pickerUI.hint.includes('zurückholbar'), JSON.stringify(pickerUI?.targets));
   check('Tausch abbrechen führt zurück zu den 3 Karten', cancelUI?.mode === 'upgrade' && cancelUI.pickerHidden && !cancelUI.cardsHidden && cancelUI.cards === 3 && cancelUI.heading === 'UPGRADE WÄHLEN', JSON.stringify(cancelUI));
   const swapOk = Boolean(swapCard && pickerBefore && swapAfter) && swapAfter.mode === 'playing'
     && swapAfter.primaryCount === 3 && swapAfter.primarySlots.filter((id) => id !== null).length === 3
@@ -219,6 +231,8 @@ export async function runCombat(ctx) {
   check('Nano-Reparatur heilt die Hülle', s.hull > 60.3, String(s.hull));
   const dockSec = await page.evaluate(() => [...document.querySelectorAll('.secondary-chip')].map((b) => b.textContent ?? ''));
   check('HUD-Dock zeigt FLAK, EMP und NANO', dockSec.some((t) => t.includes('FLAK')) && dockSec.some((t) => t.includes('EMP')) && dockSec.some((t) => t.includes('NANO')), JSON.stringify(dockSec));
+  const chipStates = await page.evaluate(() => [...document.querySelectorAll('.secondary-chip')].map((c) => ({ state: c.querySelector('.slot-state')?.textContent ?? '', bar: Boolean(c.querySelector('.slot-bar b')) })));
+  check('Sekundär-Chips zeigen Bereitschaft (BEREIT/LÄDT) mit Balken', chipStates.some((c) => c.state === 'BEREIT' || c.state === 'LÄDT') && chipStates.every((c) => c.bar), JSON.stringify(chipStates));
 
   console.log('6b) Flak-Abfangschirm, kleine Pickups, Credits & Waffen-Drops');
   await resetArena();
@@ -371,7 +385,9 @@ export async function runCombat(ctx) {
   await page.click('#btn-pause');
   await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('Grafik-Button zeigt NIEDRIG', (await page.textContent('#btn-pause-quality')) === 'GRAFIK: NIEDRIG');
-  check('Pause zeigt Build-Version 1.6.0', (await page.textContent('#build-version')) === 'VERSION 1.6.0', String(await page.textContent('#build-version')));
+  check('Pause zeigt Build-Version 1.7.0', (await page.textContent('#build-version')) === 'VERSION 1.7.0', String(await page.textContent('#build-version')));
+  const pauseBuildText = await page.textContent('#pause-build');
+  check('Pause zeigt Build-Übersicht (Primär, Sekundär, System, Weltgefahr)', pauseBuildText.includes('PRIMÄR') && pauseBuildText.includes('SEKUNDÄR') && pauseBuildText.includes('SYSTEM') && pauseBuildText.includes('WELTGEFAHR'), pauseBuildText);
   await page.click('#btn-pause-quality');
   await page.waitForTimeout(150);
   check('Grafik-Button wechselt auf AUTO', (await state()).qualityPreference === 'auto');

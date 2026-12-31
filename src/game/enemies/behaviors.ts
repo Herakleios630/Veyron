@@ -11,6 +11,7 @@ export interface RegularBehaviorContext {
   effects: Effects;
   audio: AudioSystem;
   fieldHalfWidth: number;
+  enemies: Enemy[];
 }
 
 export function updateWasp(ctx: RegularBehaviorContext, e: Enemy, dt: number, time: number, scrollDelta: number): void {
@@ -300,6 +301,154 @@ export function updateTank(ctx: RegularBehaviorContext, e: Enemy, dt: number, ti
     }
     e.group.position.set(e.x, e.y, e.z);
   }
+
+export function updateMortar(ctx: RegularBehaviorContext, e: Enemy, dt: number, time: number, scrollDelta: number, player: Player): void {
+  e.y = e.baseY + Math.sin(time * 1.3 + e.phase) * 0.05;
+  if (e.substate === 'enter') {
+    e.z += scrollDelta + e.ownVz * dt;
+    if (e.z >= e.hoverZ) {
+      e.substate = 'hover';
+      e.stateTimer = 0;
+      e.fireTimer = 1.1;
+    }
+    e.group.rotation.set(0, 0, 0);
+  } else if (e.substate === 'hover') {
+    e.stateTimer += dt;
+    e.z = damp(e.z, e.hoverZ, 2.8, dt);
+    e.group.rotation.set(0, Math.atan2(player.x - e.x, player.z - e.z) * 0.25, 0);
+    e.fireTimer -= dt;
+    if (!e.aimTelegraph && e.fireTimer <= 0.55) {
+      e.aimTelegraph = true;
+      // Markierte Flaeche, auf die der Moerser feuert (klar telegraphiert).
+      ctx.effects.shockwaves.spawn(player.x, 0.28, player.z, 0.3, 2.1, 0.62, HDR.amber, 1.15);
+      ctx.effects.hitSpark(e.x, e.y + 1.2, e.z + 0.8, HDR.amber, 1.2);
+    }
+    if (e.fireTimer <= 0) {
+      e.fireTimer = 2.7 + Math.random() * 0.5;
+      e.aimTelegraph = false;
+      const speed = 9.5 * e.bulletSpeedMul;
+      const shells = e.cycle >= 5 ? 2 : 1;
+      for (let i = 0; i < shells; i++) {
+        const side = shells === 1 ? 0 : i === 0 ? -1 : 1;
+        const tx = clamp(player.x + side * 1.7, -ctx.fieldHalfWidth + 0.6, ctx.fieldHalfWidth - 0.6);
+        const tz = player.z;
+        const dx = tx - e.x;
+        const dz = Math.max(2.5, tz - e.z);
+        const angle = Math.atan2(dx, dz);
+        ctx.projectiles.spawnEnemy(
+          e.x + Math.sin(angle) * 0.7,
+          e.y + 0.3,
+          e.z + 0.9,
+          Math.sin(angle) * speed,
+          0,
+          Math.cos(angle) * speed,
+          0.42,
+          BULLET_ROSE,
+          1,
+          true,
+        );
+      }
+      ctx.audio.enemyShoot(clamp(e.x / 12, -1, 1));
+    }
+    if (e.stateTimer >= e.hoverTime) {
+      e.substate = 'dive';
+      e.ownVz = 6.5;
+    }
+  } else {
+    e.z += scrollDelta + e.ownVz * dt;
+  }
+  e.group.position.set(e.x, e.y, e.z);
+}
+
+export function updateStrafer(ctx: RegularBehaviorContext, e: Enemy, dt: number, time: number, scrollDelta: number, player: Player): void {
+  e.z += scrollDelta + e.ownVz * dt;
+  const bound = ctx.fieldHalfWidth + 0.8;
+  const strafe = Math.sin(e.age * e.strafeFreq * 1.25 + e.phase);
+  e.x = clamp(e.baseX + strafe * e.strafeAmp, -bound, bound);
+  e.y = e.baseY + Math.sin(e.age * 2.6 + e.phase) * 0.06;
+  e.group.rotation.set(0, 0, -Math.cos(e.age * e.strafeFreq * 1.25 + e.phase) * 0.16);
+  e.fireTimer -= dt;
+  if (e.z > -13 && e.z < 3.0 && !e.aimTelegraph && e.fireTimer <= 0.36) {
+    e.aimTelegraph = true;
+    ctx.effects.hitSpark(e.x, e.y + 0.9, e.z + 0.6, HDR.amber, 1.1);
+  }
+  if (e.z > -13 && e.z < 3.0 && e.fireTimer <= 0) {
+    e.fireTimer = 2.0 + Math.random() * 0.4;
+    e.aimTelegraph = false;
+    const base = Math.atan2(player.x - e.x, Math.max(3.0, player.z - e.z));
+    const speed = 13.2 * e.bulletSpeedMul;
+    for (let i = 0; i < 3; i++) {
+      const angle = base + (i - 1) * 0.12;
+      ctx.projectiles.spawnEnemy(
+        e.x + Math.sin(angle) * 0.6 + (i - 1) * 0.45,
+        e.y + 0.3,
+        e.z + 0.8,
+        Math.sin(angle) * speed,
+        0,
+        Math.cos(angle) * speed,
+        0.3,
+        i === 1 ? BULLET_ROSE : BULLET_AMBER,
+        1,
+        true,
+      );
+    }
+    ctx.audio.enemyShoot(clamp(e.x / 12, -1, 1));
+  }
+  if (Math.sin(time * 24 + e.phase * 5) > 0.95) {
+    ctx.effects.engineTrail(e.x, 3.55, e.z + 1.1, HDR.amber, 0.5, 0.2);
+  }
+  e.group.position.set(e.x, e.y, e.z);
+}
+
+export function updateSupport(ctx: RegularBehaviorContext, e: Enemy, dt: number, time: number, scrollDelta: number): void {
+  e.z += scrollDelta + e.ownVz * dt;
+  e.x = clamp(e.baseX + Math.sin(e.age * 0.9 + e.phase) * 1.4, -ctx.fieldHalfWidth - 0.4, ctx.fieldHalfWidth + 0.4);
+  e.z = damp(e.z, e.hoverZ + Math.sin(e.age * 0.7 + e.phase) * 1.2, 2.2, dt);
+  e.y = e.baseY + Math.sin(e.age * 2.4 + e.phase) * 0.24;
+  e.group.rotation.set(Math.sin(e.age * 1.3) * 0.08, e.age * 0.8 + e.phase, Math.cos(e.age * 1.1) * 0.1);
+
+  // Schild-/Reparaturlink auf bis zu 2 verbuendete Ziele (max. 8.5 Einheiten).
+  e.supportTimer -= dt;
+  let linked = 0;
+  let bestA: Enemy | null = null;
+  let bestB: Enemy | null = null;
+  let bestDa = Infinity;
+  let bestDb = Infinity;
+  for (let i = 0; i < ctx.enemies.length; i++) {
+    const o = ctx.enemies[i];
+    if (o.uid === e.uid || o.state !== 'active' || o.kind === 'boss' || o.kind === 'support') continue;
+    const dx = o.x - e.x;
+    const dz = o.z - e.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > 8.5 * 8.5) continue;
+    if (d2 < bestDa) {
+      bestB = bestA;
+      bestDb = bestDa;
+      bestA = o;
+      bestDa = d2;
+    } else if (d2 < bestDb) {
+      bestB = o;
+      bestDb = d2;
+    }
+  }
+  for (const target of [bestA, bestB]) {
+    if (!target) continue;
+    target.linked = true;
+    target.hp = Math.min(target.maxHp, target.hp + target.maxHp * 0.012 * dt);
+    linked++;
+  }
+  if (linked > 0 && e.supportTimer <= 0) {
+    e.supportTimer = 0.42;
+    for (const target of [bestA, bestB]) {
+      if (!target) continue;
+      ctx.effects.hitSpark((e.x + target.x) * 0.5, (e.y + target.y) * 0.5, (e.z + target.z) * 0.5, HDR.cyan, 0.45);
+    }
+  }
+  if (linked === 0 && Math.sin(time * 22 + e.phase * 4) > 0.9) {
+    ctx.effects.engineTrail(e.x, e.y, e.z - 0.8, HDR.cyan, 0.5, 0.22);
+  }
+  e.group.position.set(e.x, e.y, e.z);
+}
 
 export function updateAsteroid(ctx: RegularBehaviorContext, e: Enemy, dt: number, time: number, scrollDelta: number): void {
     e.z += scrollDelta + e.ownVz * dt;

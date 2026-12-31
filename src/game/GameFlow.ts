@@ -93,6 +93,14 @@ export abstract class GameFlow extends GameRuntime {
     this.flakBurstRemaining = 0;
     this.flakAimValid = false;
     this.empTimer = 2.2;
+    this.upgradeRerolls = 1;
+    this.hazardSigTimer = 5.5;
+    this.arenaHazardTimer = 0;
+    this.onboardSurfaceShown = false;
+    this.onboardArcShown = false;
+    this.onboardUpgradeShown = false;
+    this.grazeScore = 0;
+    this.weakHits = 0;
     this.progressWorld = stage.world;
     this.progressLevel = stage.level;
 
@@ -149,6 +157,8 @@ export abstract class GameFlow extends GameRuntime {
 
   protected handleStageStart(world: WorldDef, levelIndex: number): void {
     this.applyWorld(world);
+    // Zweites Kapitel einer Welt (L6–10): dichterer Nebel, tieferer Kapitel-Tint.
+    if (levelIndex >= 6) this.applyChapterTint(world, 1);
     this.progressWorld = world.index;
     this.progressLevel = levelIndex;
     this.unlockAtLeast(world.index, levelIndex);
@@ -169,7 +179,13 @@ export abstract class GameFlow extends GameRuntime {
     this.levelKills = 0;
     this.hazards.clear();
     this.hazardTimer = 3.2;
+    this.hazardSigTimer = 5.5;
     this.hazardIndex = 0;
+    this.arenaHazardTimer = 0;
+    this.upgradeRerolls = 1;
+    this.onboardSurfaceShown = false;
+    this.onboardArcShown = false;
+    this.onboardUpgradeShown = false;
     if (levelIndex > 1 && this.player.alive) this.player.heal(8);
     this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(world, levelIndex);
@@ -275,6 +291,13 @@ export abstract class GameFlow extends GameRuntime {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.input.clearHeld();
+    this.hud.showPauseBuild(this.player.getBuildSnapshot(), {
+      worldName: this.zone.name,
+      levelIndex: this.waves.levelIndex,
+      worldIndex: this.waves.worldIndex,
+      protocol: this.enemies.boss?.boss?.protocol ?? null,
+      worldMod: this.enemies.boss?.boss?.worldMod ?? '',
+    });
     this.hud.setMode('paused');
     this.audio.click();
   }
@@ -355,6 +378,7 @@ export abstract class GameFlow extends GameRuntime {
         } else if (this.input.wasPressed('Digit1') || this.input.wasPressed('Numpad1')) this.chooseUpgrade(0);
         else if (this.input.wasPressed('Digit2') || this.input.wasPressed('Numpad2')) this.chooseUpgrade(1);
         else if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) this.chooseUpgrade(2);
+        else if (this.input.wasPressed('KeyR')) this.rerollUpgrade();
         break;
       case 'gameover':
         if (this.input.confirm) this.retryRun();

@@ -12,4 +12,10 @@ export {
   type BossRefs,
   type BossModel,
 } from './models/bosses';
-export { createTurretModel, createTankModel } from './models/surface';
+export {
+  createTurretModel,
+  createTankModel,
+  createMortarModel,
+  createStraferModel,
+  createSupportModel,
+} from './models/surface';

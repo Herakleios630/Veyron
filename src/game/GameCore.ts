@@ -111,6 +111,14 @@ export abstract class GameCore {
   protected readonly hazards: HazardSystem;
   protected hazardTimer = 3.2;
   protected hazardIndex = 0;
+  protected hazardSigTimer = 5.5;
+  protected arenaHazardTimer = 0;
+  protected upgradeRerolls = 1;
+  protected onboardSurfaceShown = false;
+  protected onboardArcShown = false;
+  protected onboardUpgradeShown = false;
+  protected grazeScore = 0;
+  protected weakHits = 0;
   protected endingTimer = 0;
   protected hemiLight!: THREE.HemisphereLight;
   protected keyLight!: THREE.DirectionalLight;
@@ -165,6 +173,7 @@ export abstract class GameCore {
   protected abstract applyWorld(world: WorldDef): void;
   protected abstract applyQuality(level: QualityLevel): void;
   protected abstract registerKill(enemy: Enemy): void;
+  protected abstract handleWeakHit(enemy: Enemy, x: number, y: number, z: number): void;
   protected abstract handleBossPhase(enemy: Enemy, phase: number): void;
   protected abstract handleBossDying(enemy: Enemy): void;
   protected abstract handleBossDefeated(enemy: Enemy): void;
@@ -179,6 +188,7 @@ export abstract class GameCore {
   protected abstract toggleMute(): void;
   protected abstract cycleQuality(): void;
   protected abstract chooseUpgrade(index: number): void;
+  protected abstract rerollUpgrade(): void;
   protected abstract chooseSwapTarget(slot: number): void;
   protected abstract cancelSwapTarget(): void;
   protected abstract cyclePrimarySlot(direction: number): void;
@@ -233,6 +243,7 @@ export abstract class GameCore {
 
     this.enemies = new EnemySystem(this.scene, this.lib, this.projectiles, this.effects, this.audio, {
       onEnemyKilled: (enemy) => this.registerKill(enemy),
+      onWeakHit: (enemy, x, y, z) => this.handleWeakHit(enemy, x, y, z),
       onBossPhase: (enemy, phase) => this.handleBossPhase(enemy, phase),
       onBossDying: (enemy) => this.handleBossDying(enemy),
       onBossDefeated: (enemy) => this.handleBossDefeated(enemy),
@@ -260,6 +271,7 @@ export abstract class GameCore {
       onToggleMute: () => this.toggleMute(),
       onCycleQuality: () => this.cycleQuality(),
       onChooseUpgrade: (index) => this.chooseUpgrade(index),
+      onRerollUpgrade: () => this.rerollUpgrade(),
       onChooseSwapTarget: (slot) => this.chooseSwapTarget(slot),
       onCancelSwap: () => this.cancelSwapTarget(),
       onCyclePrimary: () => this.cyclePrimarySlot(1),

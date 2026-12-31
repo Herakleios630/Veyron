@@ -44,6 +44,7 @@ import {
 import { PlayerDrones } from './player/drones';
 import { computeOverdriveArmorPen } from './combatMath';
 import { PlayerRig } from './player/rig';
+import { FocusMarker } from './player/focus';
 
 export type { DamageResult, PlayerControl } from './player/loadout';
 
@@ -77,17 +78,18 @@ export class Player {
   private missileSalvoIndex = 0;
   private readonly droneUnit: PlayerDrones;
   private rushTimer = 0;
-  private nanoEmergencyCd = 0;
+  nanoEmergencyCd = 0;
   private nanoAdrenalineTimer = 0;
   private nanoPhoenixCd = 0;
   mode: PlayerMode = 'flight';
   modeCooldown = 0;
   private morphTimer = 0;
-  private shieldRechargeTimer = 0;
+  shieldRechargeTimer = 0;
   private bank = 0;
   private pitch = 0;
   private yaw = 0;
   private readonly rig: PlayerRig;
+  private readonly focusMarker: FocusMarker;
   private readonly tmpB = new THREE.Vector3();
 
   constructor(
@@ -101,6 +103,7 @@ export class Player {
     this.model = createPlayerModel(lib);
     scene.add(this.model.group);
     this.rig = new PlayerRig(this.model, this.effects);
+    this.focusMarker = new FocusMarker(scene);
 
     this.droneUnit = new PlayerDrones(scene);
     this.setLoadout(DEFAULT_PRIMARY_SLOTS, DEFAULT_SECONDARY_SLOTS);
@@ -323,7 +326,7 @@ export class Player {
     this.rig.syncTransform(this.poseState(), 0, this.mode, this.alive, this.invulnerable);
   }
 
-  respawn(): void {
+  respawn(preferredMode?: PlayerMode): void {
     this.x = 0;
     this.z = 2.0;
     this.velX = 0;
@@ -332,7 +335,7 @@ export class Player {
     this.weaponLevels[this.activeWeapon] = Math.max(1, this.weaponLevels[this.activeWeapon] - 1);
     this.alive = true;
     this.invulnerable = 3.0;
-    this.mode = 'flight';
+    this.mode = preferredMode ?? this.mode;
     this.modeCooldown = 0;
     this.morphTimer = 0;
     this.applyModeVisual();
@@ -587,6 +590,7 @@ export class Player {
     this.rig.animateModel(time, control, this.mode, this.alive, this.invulnerable);
 
     if (this.alive) this.rig.emitTrail(dt, control.focus, this.mode, this.x, this.z);
+    this.focusMarker.update(this.x, this.y, this.z, time, control.focus && this.alive);
   }
 
   private updateNano(dt: number): void {

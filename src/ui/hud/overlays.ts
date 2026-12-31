@@ -210,6 +210,88 @@ export function fillUpgradeCards(container: HTMLElement, choices: readonly Upgra
     });
 }
 
+const PAUSE_HAZARD_NAMES = [
+  'Lasergitter',
+  'Sandböen',
+  'Lasergitter',
+  'Säurefelder',
+  'Eisrutsch',
+  'Strömungsbahnen',
+  'Bio-Barrieren',
+  'Gravitationsfelder',
+  'Gravitationsfelder',
+  'Lasergitter',
+];
+
+/** Fuellt die Pause-Build-Uebersicht (Primaer, Sekundaer, Feuerleitung, Level-Modifikatoren). */
+export function fillPauseBuild(
+  container: HTMLElement,
+  build: {
+    activeWeapon: WeaponId;
+    activeSlot: number;
+    primarySlots: (WeaponId | null)[];
+    weaponLevels: Record<WeaponId, number>;
+    secondarySlots: (SecondaryId | null)[];
+    secondaryLevels: Record<SecondaryId, number>;
+    overdriveLevel: number;
+    armorLevel: number;
+    hull: number;
+    hullMax: number;
+  },
+  ctx: { worldName: string; levelIndex: number; worldIndex: number; protocol: string | null; worldMod: string },
+): void {
+  container.replaceChildren();
+  const head = document.createElement('p');
+  head.className = 'pause-build-head';
+  head.textContent = `${ctx.worldName} · LEVEL ${ctx.levelIndex.toString().padStart(2, '0')}`;
+  container.appendChild(head);
+
+  const list = document.createElement('div');
+  list.className = 'pause-build-grid';
+  const addGroup = (label: string, lines: string[]): void => {
+    const group = document.createElement('div');
+    group.className = 'pause-build-group';
+    const title = document.createElement('span');
+    title.className = 'pause-build-label';
+    title.textContent = label;
+    group.appendChild(title);
+    for (const line of lines) {
+      const row = document.createElement('span');
+      row.className = 'pause-build-row';
+      row.textContent = line;
+      group.appendChild(row);
+    }
+    list.appendChild(group);
+  };
+
+  const primaryLines = build.primarySlots.map((id, i) => {
+    if (!id) return `FREI`;
+    const meta = WEAPONS[id];
+    const lvl = Math.max(1, build.weaponLevels[id] ?? 1);
+    const active = i === build.activeSlot ? '▶ ' : '';
+    return `${active}${meta.glyph} ${meta.short} ${roman(lvl)} · ${meta.trait(lvl)}`;
+  });
+  addGroup('PRIMÄR (3)', primaryLines);
+
+  const secondaryLines = build.secondarySlots.map((id) => {
+    if (!id) return `FREI`;
+    const meta = SECONDARIES[id];
+    const lvl = build.secondaryLevels[id] ?? 0;
+    return `${meta.glyph} ${meta.short} ${lvl > 0 ? roman(lvl) : '–'}`;
+  });
+  addGroup('SEKUNDÄR (3)', secondaryLines);
+
+  addGroup('SYSTEM', [
+    `FEUERLEITUNG ${roman(build.overdriveLevel)} (+${build.overdriveLevel * 6} % Schaden, +${build.overdriveLevel * 6} % Rüstungsdurchdringung)`,
+    `PANZERUNG ${roman(build.armorLevel)} · HÜLLE ${Math.round(build.hull)}/${Math.round(build.hullMax)}`,
+    `WELTGEFAHR: ${PAUSE_HAZARD_NAMES[Math.max(0, Math.min(9, ctx.worldIndex))]}`,
+    ctx.protocol ? `BOSS-PROTOKOLL: ${ctx.protocol === 'rotating' ? 'Kern rotiert + Eskorte' : ctx.protocol === 'arena' ? 'Modul-Arena / Enrage' : 'Standard'}` : 'BOSS-PROTOKOLL: Standard',
+    ctx.worldMod ? `BOSS-MODIFIKATOR: ${ctx.worldMod}` : '',
+  ].filter(Boolean));
+
+  container.append(list);
+}
+
 /** Fuellt den Waffentausch-Dialog (Ziel-Slot-Auswahl). */
 export function fillSwapTargets(
   hintEl: HTMLElement,
@@ -223,7 +305,7 @@ export function fillSwapTargets(
 ): void {
     const isPrimary = choice.kind === 'primary';
     targets.replaceChildren();
-    hintEl.textContent = `Wähle, welche alte ${isPrimary ? 'Primärwaffe' : 'Sekundärsystem'} gegen ${choice.title} getauscht wird. Tippe 1–3 oder klicke an · ESC bricht ab.`;
+    hintEl.textContent = `Wähle, welche alte ${isPrimary ? 'Primärwaffe' : 'Sekundärsystem'} gegen ${choice.title} getauscht wird. Tippe 1–3 oder klicke an · ESC bricht ab. Die alte Waffe bleibt im Lager und ist zurückholbar.`;
     const slots = isPrimary ? primaries : secondaries;
     for (let i = 0; i < slots.length; i++) {
       const id = slots[i] ?? null;
@@ -253,7 +335,9 @@ export function fillSwapTargets(
       oldEl.append(glyph, oldName, oldLevel);
       const newEl = document.createElement('span');
       newEl.className = 'swap-new';
-      newEl.textContent = `→ ${choice.title}`;
+      const downgrade = lvl > choice.level;
+      btn.classList.toggle('is-downgrade', downgrade);
+      newEl.textContent = `→ ${choice.title}${downgrade ? ` · ⚠ Stufe ${roman(lvl)} → ${roman(choice.level)}` : ` · Stufe ${roman(choice.level)}`}`;
       btn.append(keyEl, oldEl, newEl);
       btn.addEventListener('click', () => {
         btn.blur();

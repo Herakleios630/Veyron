@@ -73,6 +73,8 @@ export interface EnemyBullet {
   b: number;
   /** true = flaches Boden-Geschoss (Turm/Panzer), wird als gestreckter Tracer gerendert. */
   surface: boolean;
+  /** true, sobald der Spieler dieses Projektil knapp verfehlt hat (Graze-Bonus, einmalig). */
+  grazed: boolean;
 }
 
 const PLAYER_CAP = 180;
@@ -252,6 +254,7 @@ export class ProjectileSystem {
       g: color[1] * brightness,
       b: color[2] * brightness,
       surface,
+      grazed: false,
     });
   }
 

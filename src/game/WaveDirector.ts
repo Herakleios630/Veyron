@@ -1,7 +1,8 @@
-import { WORLD } from './constants';
+import { WORLD, clamp } from './constants';
 import type { BossVariant } from '../graphics/models';
 import { COMBAT_CONFIG } from './combatMath';
 import type { EnemySystem, SpawnOptions } from './EnemySystem';
+import type { EliteAffix, MiniBossProtocol } from './enemies/types';
 import {
   LEVELS_PER_WORLD,
   TOTAL_WORLDS,
@@ -33,6 +34,21 @@ interface ScheduledSpawn {
 const MINI_BOSS_VARIANTS: BossVariant[] = ['bastion', 'leviathan', 'raptor', 'hive'];
 const BOSS_LEVEL_SUFFIX = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const WORLD_BOSS_VARIANTS: BossVariant[] = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'leviathan', 'hive', 'bastion', 'leviathan', 'bastion'];
+const MINI_PROTOCOLS: MiniBossProtocol[] = ['standard', 'standard', 'standard', 'rotating', 'rotating', 'rotating', 'arena', 'arena', 'arena', 'standard'];
+const ELITE_AFFIX_BY_WORLD: EliteAffix[] = ['armored', 'armored', 'shielded', 'regenerator', 'cryo', 'regenerator', 'regenerator', 'shielded', 'phased', 'phased'];
+/** Setpiece-Rezepte je Level (1–10): feste Signaturfolgen statt rein zufaelliger Roster-Beats. */
+const LEVEL_RECIPES: string[][] = [
+  ['darts', 'lancer', 'surface', 'darts', 'lancer', 'surface', 'manta', 'darts', 'lancer', 'surface'],
+  ['darts', 'surface', 'lancer', 'asteroid', 'surface', 'manta', 'darts', 'surface', 'asteroid', 'lancer'],
+  ['saucer', 'darts', 'lancer', 'saucer', 'surface', 'manta', 'saucer', 'darts', 'surface', 'lancer'],
+  ['darts', 'lancer', 'manta', 'darts', 'lancer', 'saucer', 'manta', 'darts', 'lancer', 'manta'],
+  ['surface', 'darts', 'manta', 'surface', 'lancer', 'manta', 'surface', 'darts', 'lancer', 'manta'],
+  ['saucer', 'lancer', 'surface', 'saucer', 'manta', 'darts', 'lancer', 'surface', 'saucer', 'manta'],
+  ['surface', 'darts', 'lancer', 'surface', 'manta', 'surface', 'darts', 'lancer', 'surface', 'manta'],
+  ['darts', 'saucer', 'lancer', 'manta', 'surface', 'saucer', 'darts', 'lancer', 'manta', 'saucer'],
+  ['lancer', 'saucer', 'surface', 'manta', 'lancer', 'saucer', 'darts', 'surface', 'manta', 'lancer'],
+  ['lancer', 'saucer', 'manta', 'darts', 'surface', 'lancer', 'manta', 'saucer', 'darts', 'surface'],
+];
 
 function pad(v: number): string {
   return v.toString().padStart(2, '0');
@@ -180,8 +196,10 @@ export class WaveDirector {
   }
 
   private diffFor(world: WorldDef, levelIndex: number): { hpMul: number; fireMul: number; speedMul: number; scoreMul: number } {
+    // Huelle waechst gedaempft (Schwierigkeit kommt aus Mustern, Elites, Support und Gefahren).
+    const softenedHull = 1 + (world.hpMul - 1) * 0.72;
     return {
-      hpMul: world.hpMul * (1 + (levelIndex - 1) * COMBAT_CONFIG.hpPerLevel),
+      hpMul: softenedHull * (1 + (levelIndex - 1) * COMBAT_CONFIG.hpPerLevel),
       fireMul: world.fireMul * (1 + (levelIndex - 1) * 0.014),
       speedMul: world.speedMul * (1 + (levelIndex - 1) * 0.008),
       scoreMul: 1 + world.index * 0.28 + (levelIndex - 1) * 0.06,
@@ -225,9 +243,11 @@ export class WaveDirector {
       ? MINI_BOSS_VARIANTS[(world.index + this.levelIndex - 1) % MINI_BOSS_VARIANTS.length]
       : WORLD_BOSS_VARIANTS[world.index % WORLD_BOSS_VARIANTS.length];
     const variantLabel = variant === 'raptor' ? 'RAPTOR' : variant === 'hive' ? 'HIVE' : variant === 'leviathan' ? 'LEVIATHAN' : 'BASTION';
-    // Jeder Mini-Boss eines Levels erhaelt eine eigene Modell-Rotation + Stufensuffix;
+    // Jeder Mini-Boss eines Levels erhaelt eine eigene Modell-Rotation + Stufensuffix + Protokoll;
     // Weltenbosse bleiben dem Welt-Archetyp treu.
     const name = mini ? `${world.miniBossName} ${BOSS_LEVEL_SUFFIX[(this.levelIndex - 1) % BOSS_LEVEL_SUFFIX.length]} · ${variantLabel}` : world.bossName;
+    const protocol: MiniBossProtocol = mini ? MINI_PROTOCOLS[Math.max(0, Math.min(MINI_PROTOCOLS.length - 1, this.levelIndex - 1))] : 'standard';
+    const protocolLabel = protocol === 'rotating' ? 'Kern rotiert + Eskorte' : protocol === 'arena' ? 'Modul-Arena / Enrage' : 'Standard';
     this.bossKind = mini ? 'miniboss' : 'boss';
     this.bossName = name;
     this.state = 'boss';
@@ -239,7 +259,9 @@ export class WaveDirector {
     this.events.onAnnounce(
       `WARNUNG // WELT ${pad(world.index + 1)} // ${world.name}`,
       name,
-      mini ? `Mini-Boss (${variantLabel}) · Phase I: BODEN · Kern = 2x Schaden` : `Endboss (${variantLabel}) · Phase I: BODEN, Phase II: FLUG · Kern = 2x Schaden`,
+      mini
+        ? `Mini-Boss (${variantLabel}) · Protokoll: ${protocolLabel} · Phase I: BODEN · Kern = 2x Schaden`
+        : `Endboss (${variantLabel}) · Phase I: BODEN, Phase II: FLUG · Kern = 2x Schaden`,
       'danger',
     );
     this.enemies.spawn({
@@ -252,6 +274,7 @@ export class WaveDirector {
       mini,
       bossName: name,
       bossVariant: variant,
+      bossProtocol: protocol,
     });
   }
 
@@ -364,6 +387,60 @@ export class WaveDirector {
     });
   }
 
+  private addMortar(at: number, x: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
+    this.schedule(at, () => {
+      this.enemies.spawn({
+        kind: 'mortar',
+        x,
+        z: WORLD.spawnZ - 0.6,
+        hoverZ: -8.0 + Math.random() * 3.6,
+        hoverTime: 4.4 + Math.random() * 1.4,
+        hpMul: diff.hpMul * 0.86,
+        bulletSpeedMul: diff.fireMul,
+        scoreMul: diff.scoreMul,
+        cycle: world.index,
+        domain: 'surface',
+        ...extra,
+      });
+    });
+  }
+
+  private addStrafer(at: number, x: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
+    this.schedule(at, () => {
+      this.enemies.spawn({
+        kind: 'strafer',
+        x,
+        z: WORLD.spawnZ - 0.4,
+        strafeAmp: 2.6 + Math.random() * 1.4,
+        strafeFreq: 0.95 + Math.random() * 0.3,
+        hpMul: diff.hpMul * 0.84,
+        bulletSpeedMul: diff.fireMul,
+        scoreMul: diff.scoreMul,
+        cycle: world.index,
+        domain: 'surface',
+        ...extra,
+      });
+    });
+  }
+
+  private addSupport(at: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>): void {
+    this.schedule(at, () => {
+      let supports = 0;
+      for (const e of this.enemies.enemies) if (e.kind === 'support' && e.state === 'active') supports++;
+      if (supports >= 1) return;
+      this.enemies.spawn({
+        kind: 'support',
+        x: (Math.random() * 2 - 1) * Math.max(2.0, this.enemies.fieldHalfWidth - 4.2),
+        z: WORLD.spawnZ - 1.2,
+        hoverZ: -9.5 + Math.random() * 2.5,
+        hpMul: diff.hpMul * 0.75,
+        bulletSpeedMul: diff.fireMul,
+        scoreMul: diff.scoreMul,
+        cycle: world.index,
+      });
+    });
+  }
+
   private addAsteroids(at: number, count: number, world: WorldDef, diff: ReturnType<WaveDirector['diffFor']>, extra: Partial<SpawnOptions> = {}): void {
     for (let i = 0; i < count; i++) {
       const x = (Math.random() * 2 - 1) * 7.8;
@@ -387,20 +464,20 @@ export class WaveDirector {
   }
 
   /**
-   * Baut den langen Level-Zeitplan: über die gesamte Levelzeit werden
-   * abwechslungsreiche Schwärme, Lancer-Paare, Mantas, Saucer und Asteroiden
-   * aus dem Roster der jeweiligen Welt gemischt. Die zweite Levelhälfte wird
-   * dichter, Elite-Wellen (später) verlangen mehr Ausweichen.
+   * Setpiece-basierter Level-Zeitplan (1.7.0): Jedes Level folgt einem Rezept aus
+   * Intro, Signatur-Setpieces (Panzerkolonne, Luftüberlegenheit, Turmkreuzfeuer,
+   * Saucer-Zange ...), Elite-Begleitung, Support-Gegner und Boss-Lead-in.
    */
   private scheduleLevel(world: WorldDef, levelIndex: number, _kind: StageKind, duration: number, diff: ReturnType<WaveDirector['diffFor']>): void {
     const roster = world.roster;
-    // Oberflächenziele (Panzer/Türme) kommen in jedem Level vor und erzwingen den Bodenmodus.
     const surfaceWeight = 2.2 + world.index * 0.12;
     const totalWeight = roster.dart + roster.lancer + roster.manta + roster.saucer + roster.asteroid + surfaceWeight;
-    const bossLead = true;
-    let t = bossLead ? 1.4 : 1.2;
+    const recipe = LEVEL_RECIPES[Math.max(0, Math.min(LEVEL_RECIPES.length - 1, levelIndex - 1))];
+    const eliteAffix = ELITE_AFFIX_BY_WORLD[Math.max(0, Math.min(ELITE_AFFIX_BY_WORLD.length - 1, world.index))];
+    const airOnly = levelIndex === 4;
+    let t = 1.4;
     let beat = 0;
-    const endTime = duration - (bossLead ? 1.2 : 1.8);
+    const endTime = duration - 1.2;
 
     const pickPattern = (roll: number): string => {
       let r = roll * totalWeight;
@@ -411,20 +488,23 @@ export class WaveDirector {
       if ((r -= roster.asteroid) < 0) return 'asteroid';
       return 'surface';
     };
+    const fx = Math.max(6.2, this.enemies.fieldHalfWidth - 3.2);
+    const spawnTurret = (at: number, x: number, extra: Partial<SpawnOptions> = {}): void => {
+      this.addTurret(at, x, world, diff, extra);
+    };
+    const spawnTank = (at: number, x: number, extra: Partial<SpawnOptions> = {}): void => {
+      this.addTank(at, x, world, diff, extra);
+    };
 
     while (t < endTime) {
       const progress = t / duration;
       const late = progress > 0.62;
       const veryLate = progress > 0.84;
-      let pattern = pickPattern(Math.random());
-      // Frühe Beats etwas sanfter beginnen, späte Beats dichter mischen
-      if (beat === 0 && world.index === 0) pattern = 'darts';
-      if (beat === 1 && world.index === 0) pattern = 'lancer';
-      // Jedes Level hat mindestens einen garantierten Oberflächen-Beat (Bodenmodus-Tutorial/Taktik).
-      if (beat === 2) pattern = 'surface';
+      let pattern = recipe[beat % recipe.length] ?? pickPattern(Math.random());
+      if (airOnly && pattern === 'surface') pattern = 'manta';
 
       if (pattern === 'darts') {
-        const count = (bossLead ? 3 : 3) + Math.floor(Math.random() * 3) + (late ? 1 : 0);
+        const count = 3 + Math.floor(Math.random() * 3) + (late ? 1 : 0);
         const center = (Math.random() * 2 - 1) * Math.min(8.2, this.enemies.fieldHalfWidth - 2.5);
         const spacing = 1.55 + Math.random() * 0.35;
         for (let i = 0; i < count; i++) {
@@ -458,30 +538,112 @@ export class WaveDirector {
       } else if (pattern === 'asteroid') {
         const count = 3 + Math.floor(Math.random() * 2) + (late ? 1 : 0);
         this.addAsteroids(t, Math.min(5, count), world, diff);
+      } else if (pattern === 'support') {
+        this.addSupport(t, world, diff);
       } else {
-        const tankChance = 0.28 + world.index * 0.02;
-        if (Math.random() < tankChance) {
-          const x = (Math.random() * 2 - 1) * Math.min(6.2, this.enemies.fieldHalfWidth - 3.2);
-          this.addTank(t, x, world, diff);
+        // Oberflaechen-Setpiece je nach Level-Rezept
+        if (beat === 2 && world.index === 0) {
+          // Welt-1-Onboarding: erstes Oberflaechenziel immer als Turm-Duo.
+          const center = (Math.random() * 2 - 1) * Math.max(2.5, fx - 1.5);
+          for (let i = 0; i < 2; i++) spawnTurret(t + i * 0.45, center + (i - 0.5) * 4.8);
+        } else if (levelIndex === 2 || levelIndex === 7) {
+          // Panzerkolonne: Panzer + Strafenlaeufer-Eskorte
+          const x = (Math.random() * 2 - 1) * Math.min(5.2, fx);
+          spawnTank(t, x);
+          this.addStrafer(t + 0.4, clamp(-x * 0.7, -fx, fx), world, diff);
+          if (levelIndex === 7 && world.index >= 2) this.addStrafer(t + 0.7, clamp(x * 0.6, -fx, fx), world, diff);
+        } else if (levelIndex === 5) {
+          // Turmkreuzfeuer + Moerser
+          const center = (Math.random() * 2 - 1) * Math.max(2.2, fx - 2.2);
+          spawnTurret(t, clamp(center - 3.6, -fx, fx));
+          spawnTurret(t + 0.35, clamp(center + 3.6, -fx, fx));
+          this.addMortar(t + 0.9, clamp((Math.random() * 2 - 1) * fx * 0.4, -fx, fx), world, diff);
         } else {
-          const count = 1 + (Math.random() < (late ? 0.45 : 0.2) ? 1 : 0);
-          const center = (Math.random() * 2 - 1) * Math.max(2.5, this.enemies.fieldHalfWidth - 5.2);
-          for (let i = 0; i < count; i++) {
-            this.addTurret(t + i * 0.45, center + (i - (count - 1) / 2) * 4.8, world, diff);
+          const roll = Math.random();
+          const x = (Math.random() * 2 - 1) * Math.min(6.2, fx);
+          if (roll < 0.26) spawnTank(t, x);
+          else if (roll < 0.5) {
+            const count = Math.random() < (late ? 0.4 : 0.2) ? 2 : 1;
+            for (let i = 0; i < count; i++) spawnTurret(t + i * 0.45, clamp(x + (i - (count - 1) / 2) * 4.4, -fx, fx));
+          } else if (roll < 0.8) {
+            this.addStrafer(t, x, world, diff);
+            if (late && Math.random() < 0.4) this.addStrafer(t + 0.35, clamp(-x, -fx, fx), world, diff);
+          } else {
+            this.addMortar(t, x, world, diff);
+            if (late && Math.random() < 0.4) spawnTurret(t + 0.5, clamp(-x * 0.8, -fx, fx));
           }
         }
       }
 
-      // Ab Level 4 gelegentliche Elite-Begleitung: Lancer + Saucer gemischt
+      // Elite-Begleitung in spaeten Beats (ab Level 4)
       if (levelIndex >= 4 && veryLate && beat % 3 === 1) {
-        this.addLancer(t + 0.9, -4.4, world, diff, { hpMul: diff.hpMul * 1.15 });
-        this.addLancer(t + 0.9, 4.4, world, diff, { hpMul: diff.hpMul * 1.15 });
+        this.addLancer(t + 0.9, -4.4, world, diff, { hpMul: diff.hpMul * 1.15, elite: eliteAffix });
+        this.addLancer(t + 0.9, 4.4, world, diff, { hpMul: diff.hpMul * 1.15, elite: eliteAffix });
       }
 
-      const baseInterval = 2.55 - world.index * 0.03 - (levelIndex - 1) * 0.02 - (bossLead ? 0.1 : 0);
+      const baseInterval = 2.55 - world.index * 0.03 - (levelIndex - 1) * 0.02 - 0.1;
       const interval = Math.max(1.55, baseInterval * (late ? 0.84 : 1) * (0.92 + Math.random() * 0.16));
       t += interval;
       beat++;
+    }
+
+    // --- Signatur-Setpieces (zusaetzlich, deterministisch) ---
+    if (levelIndex === 2 || levelIndex === 7) {
+      // Panzerangriff: geschlossene Kolonne mit Turmkreuzfeuer.
+      const at = Math.min(duration * 0.42, 8.5);
+      spawnTank(at, -2.6);
+      spawnTank(at + 0.55, 2.6);
+      this.addStrafer(at + 0.2, 0, world, diff);
+      spawnTurret(at + 1.1, -4.8);
+      spawnTurret(at + 1.3, 4.8);
+    } else if (levelIndex === 4) {
+      // Luftueberlegenheit: reine Luftstaffel ohne Oberflaechenziele.
+      const at = Math.min(duration * 0.36, 7.5);
+      this.addLancer(at, -4.2, world, diff);
+      this.addLancer(at + 0.35, 4.2, world, diff);
+      this.addManta(at + 0.9, 0, world, diff);
+      for (let i = 0; i < 5; i++) this.addWasp(at + 1.4 + i * 0.12, -4.4 + i * 2.2, -1 - i * 0.2, world, diff);
+    } else if (levelIndex === 3 || levelIndex === 6 || levelIndex === 8) {
+      // Saucer-Zange mit Dart-Druck.
+      const at = Math.min(duration * 0.4, 8.0);
+      this.addSaucer(at, -4.6, world, diff);
+      this.addSaucer(at + 0.45, 4.6, world, diff);
+      for (let i = 0; i < 4; i++) this.addWasp(at + 1.0 + i * 0.14, -3.6 + i * 2.4, -1.5, world, diff);
+    } else if (levelIndex === 5) {
+      // Turmkreuzfeuer + Moerser
+      const at = Math.min(duration * 0.38, 8.0);
+      spawnTurret(at, -5.2);
+      spawnTurret(at + 0.2, 5.2);
+      spawnTurret(at + 0.7, 0);
+      this.addMortar(at + 1.1, -2.4, world, diff);
+      this.addMortar(at + 1.35, 2.4, world, diff);
+    } else if (levelIndex === 1) {
+      // Erster Kontakt: klare Staffel vor dem ersten Oberflaechen-Beat.
+      const at = Math.min(duration * 0.3, 6.2);
+      for (let i = 0; i < 4; i++) this.addWasp(at + i * 0.14, -3.0 + i * 2.0, -i * 0.3, world, diff);
+    }
+
+    // --- Elite-Schub (ab Level 4) ---
+    if (levelIndex >= 4) {
+      const times = levelIndex >= 7 ? [0.26, 0.5, 0.74] : [0.34, 0.68];
+      times.forEach((frac, i) => {
+        const at = duration * frac;
+        const side = i % 2 === 0 ? -1 : 1;
+        const kind = airOnly || i % 2 === 0 ? 'lancer' : 'manta';
+        const ex = side * (3.2 + (i % 2) * 1.4);
+        if (kind === 'lancer') {
+          this.addLancer(at, ex, world, diff, { elite: eliteAffix, hpMul: diff.hpMul * 1.42 });
+        } else {
+          this.addManta(at, ex, world, diff, { elite: eliteAffix, hpMul: diff.hpMul * 1.4 });
+        }
+        this.addWasp(at + 0.3, -ex * 0.6, -1.2, world, diff);
+        this.addWasp(at + 0.44, ex * 0.6, -1.2, world, diff);
+      });
+    }
+
+    // --- Support-Gegner: maximal einer pro Level (ab Welt 2 bzw. Level 5) ---
+    if ((world.index >= 1 && levelIndex >= 3) || levelIndex >= 5) {
+      this.addSupport(duration * 0.46, world, diff);
     }
   }
 }

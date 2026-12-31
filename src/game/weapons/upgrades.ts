@@ -49,6 +49,19 @@ function primaryCard(id: WeaponId, level: number, slotIndex: number, mode: 'upgr
   if (s.pierce > 0) extras.push('Durchschlag');
   if (s.splash > 0) extras.push('Splash');
   if (s.chain > 0) extras.push('Kettenblitz');
+  const stats = [
+    `${s.pattern.length} Bolzen · ${Math.round(s.damage)} Schaden${extras.length > 0 ? ` · ${extras.join(' + ')}` : ''}`,
+  ];
+  if (level > 1) {
+    const prev = meta.levels[Math.min(level - 1, MAX_WEAPON_LEVEL) - 1];
+    stats.push(
+      `Vergleich: ${prev.pattern.length}→${s.pattern.length} Bolzen · ${Math.round(prev.damage)}→${Math.round(s.damage)} Schaden · ${(1 / prev.interval).toFixed(1)}→${(1 / s.interval).toFixed(1)}/s`,
+    );
+  } else {
+    stats.push('Neue Basisstufe – noch keine Vorgängerstufe');
+  }
+  stats.push(`Feuerrate ${(1 / s.interval).toFixed(1)}/s · Tempo ${Math.round(s.speed)}`);
+  stats.push(`${meta.trait(level)} · Stufe ${level}/${MAX_WEAPON_LEVEL}`);
   return {
     kind: 'primary',
     primaryId: id,
@@ -56,11 +69,7 @@ function primaryCard(id: WeaponId, level: number, slotIndex: number, mode: 'upgr
     title: `${meta.name} ${roman(level)}`,
     category: mode === 'upgrade' ? `PRIMÄRWAFFE ${slotIndex + 1} // UPGRADE` : `PRIMÄRWAFFE ${slotIndex + 1} // AUSBAU`,
     description: meta.description,
-    stats: [
-      `${s.pattern.length} Bolzen · ${Math.round(s.damage)} Schaden${extras.length > 0 ? ` · ${extras.join(' + ')}` : ''}`,
-      `Feuerrate ${(1 / s.interval).toFixed(1)}/s · Tempo ${Math.round(s.speed)}`,
-      `${meta.trait(level)} · Stufe ${level}/${MAX_WEAPON_LEVEL}`,
-    ],
+    stats,
     accent: meta.accent,
     glyph: meta.glyph,
   };
@@ -68,6 +77,9 @@ function primaryCard(id: WeaponId, level: number, slotIndex: number, mode: 'upgr
 
 function secondaryCard(id: SecondaryId, level: number): UpgradeChoice {
   const meta = SECONDARIES[id];
+  const stats = [secondaryTrait(id, level)];
+  if (level > 1) stats.push(`Vergleich: ${secondaryTrait(id, level - 1)} → ${secondaryTrait(id, level)}`);
+  stats.push(`Stufe ${level} von ${MAX_SECONDARY_LEVELS[id]}`, 'Immer aktiv – belegt einen Sekundär-Slot');
   return {
     kind: 'secondary',
     secondaryId: id,
@@ -75,7 +87,7 @@ function secondaryCard(id: SecondaryId, level: number): UpgradeChoice {
     title: `${meta.name} ${roman(level)}`,
     category: `SEKUNDÄRWAFFE // ${meta.short}`,
     description: meta.description,
-    stats: [secondaryTrait(id, level), `Stufe ${level} von ${MAX_SECONDARY_LEVELS[id]}`, 'Immer aktiv – belegt einen Sekundär-Slot'],
+    stats,
     accent: meta.accent,
     glyph: meta.glyph,
   };

@@ -8,7 +8,10 @@ import {
   createBossModel,
   createLancerModel,
   createMantaModel,
+  createMortarModel,
   createSaucerModel,
+  createStraferModel,
+  createSupportModel,
   createTankModel,
   createTurretModel,
   createWaspModel,
@@ -16,9 +19,12 @@ import {
   type BossVariant,
 } from '../graphics/models';
 import {
+  BOSS_WORLD_MODS,
   DEFAULTS,
   DEATH_SCALE,
+  ELITE_COLORS,
   normalizeRgb,
+  type EliteAffix,
   type Enemy,
   type EnemyDomain,
   type EnemyEvents,
@@ -29,7 +35,10 @@ import {
   updateAsteroid,
   updateLancer,
   updateManta,
+  updateMortar,
   updateSaucer,
+  updateStrafer,
+  updateSupport,
   updateTank,
   updateTurret,
   updateWasp,
@@ -55,8 +64,10 @@ export class EnemySystem {
 
   private readonly root = new THREE.Group();
   private readonly markerMesh: THREE.InstancedMesh;
+  private readonly shadowMesh: THREE.InstancedMesh;
   private readonly markerDummy = new THREE.Object3D();
   private readonly markerColor = new THREE.Color();
+  private readonly eliteMaterials: Record<EliteAffix, THREE.MeshBasicMaterial>;
   private readonly pools: Record<EnemyKind, THREE.Group[]> = {
     wasp: [],
     lancer: [],
@@ -65,6 +76,9 @@ export class EnemySystem {
     asteroid: [],
     turret: [],
     tank: [],
+    mortar: [],
+    strafer: [],
+    support: [],
     boss: [],
   };
   private readonly bossPools: Record<BossVariant, THREE.Group[]> = {
@@ -111,33 +125,66 @@ export class EnemySystem {
       bossCore: this.lib.bossCore.color.clone(),
       ring: this.lib.ringMetal.color.clone(),
     };
-    const markerGeo = new THREE.RingGeometry(0.82, 1.0, 26);
+    // Dezente Boden-Domain-Outline statt greller additiver Ringe (1.7.0); darunter ein weicher Schatten.
+    const markerGeo = new THREE.RingGeometry(0.84, 1.0, 26);
     markerGeo.rotateX(-Math.PI / 2);
     const markerMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.4,
       depthWrite: false,
       side: THREE.DoubleSide,
       toneMapped: true,
       fog: false,
     });
     this.markerMesh = new THREE.InstancedMesh(markerGeo, markerMat, 72);
-    this.markerMesh.name = 'EnemyDomainMarkers';
+    this.markerMesh.name = 'EnemyDomainOutline';
     this.markerMesh.frustumCulled = false;
-    this.markerMesh.renderOrder = 19;
+    this.markerMesh.renderOrder = 8;
     this.markerMesh.count = 0;
     scene.add(this.markerMesh);
     this.markerColor.setRGB(0, 0, 0);
     for (let i = 0; i < 72; i++) this.markerMesh.setColorAt(i, this.markerColor);
     if (this.markerMesh.instanceColor) this.markerMesh.instanceColor.needsUpdate = true;
 
+    const shadowGeo = new THREE.CircleGeometry(1.0, 20);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x02040a,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    });
+    this.shadowMesh = new THREE.InstancedMesh(shadowGeo, shadowMat, 72);
+    this.shadowMesh.name = 'EnemyGroundShadows';
+    this.shadowMesh.frustumCulled = false;
+    this.shadowMesh.renderOrder = 6;
+    this.shadowMesh.count = 0;
+    scene.add(this.shadowMesh);
+
+    const eliteMats = {} as Record<EliteAffix, THREE.MeshBasicMaterial>;
+    for (const affix of Object.keys(ELITE_COLORS) as EliteAffix[]) {
+      const [r, g, b] = ELITE_COLORS[affix];
+      eliteMats[affix] = new THREE.MeshBasicMaterial({
+        color: new THREE.Color().setRGB(Math.min(1, r * 0.35), Math.min(1, g * 0.35), Math.min(1, b * 0.35)),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        toneMapped: false,
+        fog: false,
+      });
+    }
+    this.eliteMaterials = eliteMats;
+
     const self = this;
     this.regularCtx = {
       projectiles: this.projectiles,
       effects: this.effects,
       audio: this.audio,
+      enemies: this.enemies,
       get fieldHalfWidth() {
         return self.fieldHalfWidth;
       },
@@ -205,7 +252,7 @@ export class EnemySystem {
   /** Erzeugt alle Gegnermodelle (inkl. Boss) im Voraus, damit im Kampf keine
    *  Geometrie-/Material-Erzeugung und kein Shader-Upload mehr stattfindet. */
   private prewarm(): void {
-    const counts: Record<EnemyKind, number> = { wasp: 18, lancer: 5, manta: 4, saucer: 4, asteroid: 10, turret: 4, tank: 3, boss: 0 };
+    const counts: Record<EnemyKind, number> = { wasp: 18, lancer: 5, manta: 4, saucer: 4, asteroid: 10, turret: 4, tank: 3, mortar: 3, strafer: 4, support: 2, boss: 0 };
     for (const kind of Object.keys(counts) as EnemyKind[]) {
       for (let i = 0; i < counts[kind]; i++) {
         const group = this.acquire(kind);
@@ -255,8 +302,10 @@ export class EnemySystem {
     const scaleMul = options.scaleMul ?? 1;
     const miniBoss = kind === 'boss' && options.mini === true;
     const bossScaleMul = miniBoss ? 0.72 : 1;
-    const baseScale = def.scale * scaleMul * (kind === 'boss' ? bossScaleMul : 1);
+    const baseScale = def.scale * scaleMul * (kind === 'boss' ? bossScaleMul : 1) * (options.elite ? 1.12 : 1);
     const sizeMul = kind === 'asteroid' ? scaleMul : 1;
+    const elite: EliteAffix | null = kind === 'boss' ? null : options.elite ?? null;
+    const eliteHpMul = elite ? 1.35 : 1;
 
     const x = clamp(options.x, -(this.fieldHalfWidth + 0.9), this.fieldHalfWidth + 0.9);
     const y = options.y ?? def.y;
@@ -266,6 +315,16 @@ export class EnemySystem {
     group.rotation.set(0, 0, 0);
     group.scale.setScalar(baseScale);
     group.visible = true;
+    const oldAura = group.children.find((c) => c.userData.eliteAura === true);
+    if (oldAura) group.remove(oldAura);
+    if (elite) {
+      const aura = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), this.eliteMaterials[elite]);
+      aura.name = 'EliteAura';
+      aura.userData.eliteAura = true;
+      aura.position.set(0, 2.15, 0);
+      aura.renderOrder = 20;
+      group.add(aura);
+    }
 
     const enemy: Enemy = {
       uid: this.nextUid++,
@@ -276,8 +335,8 @@ export class EnemySystem {
       y,
       baseX: x,
       baseY: y,
-      hp: def.hp * hpMul * sizeMul,
-      maxHp: def.hp * hpMul * sizeMul,
+      hp: def.hp * hpMul * sizeMul * eliteHpMul,
+      maxHp: def.hp * hpMul * sizeMul * eliteHpMul,
       radius: def.radius * sizeMul * (kind === 'boss' ? bossScaleMul : 1),
       scoreValue: Math.round(def.score * scoreMul * sizeMul),
       state: 'active',
@@ -302,13 +361,17 @@ export class EnemySystem {
       bulletSpeedMul: options.bulletSpeedMul ?? 1,
       baseScale,
       cycle,
-      domain: options.domain ?? (kind === 'turret' || kind === 'tank' ? 'surface' : 'air'),
-      armor: computeEnemyArmor(kind, this.armorScale, options.armor),
+      domain: options.domain ?? (kind === 'turret' || kind === 'tank' || kind === 'mortar' || kind === 'strafer' ? 'surface' : 'air'),
+      armor: computeEnemyArmor(kind, this.armorScale * (elite === 'armored' ? 1.5 : 1), options.armor),
       markTimer: 0,
       slowTimer: 0,
       slowFactor: 1,
       aimTelegraph: false,
       boss: null,
+      elite,
+      eliteShield: elite === 'shielded' ? 70 * Math.max(1, hpMul) : 0,
+      linked: false,
+      supportTimer: 0,
     };
 
     if (kind === 'boss') {
@@ -348,6 +411,12 @@ export class EnemySystem {
         weakFlash: 0,
         // Phasen-Domänen: Phase I nur Bodenmodus, Phase II nur Flugmodus, Phase III (Weltboss) beide.
         weakDomains: miniBoss ? ['surface', 'air'] : ['surface', 'air', 'any'],
+        protocol: miniBoss ? options.bossProtocol ?? 'standard' : 'standard',
+        weakOffsetX: 0,
+        specialTimer: 4.4,
+        specialIndex: 0,
+        dashTimer: 0,
+        worldMod: BOSS_WORLD_MODS[Math.max(0, Math.min(BOSS_WORLD_MODS.length - 1, cycle))].name,
       };
       this.applyBossPalette(refs, cycle);
       enemy.x = 0;
@@ -401,20 +470,35 @@ export class EnemySystem {
       }
       damage *= modeMul;
     }
-    // Boss-Schwachstelle: leuchtender Frontkern, 2x Schaden & ignoriert Ruestung.
+    // Elite: Phasenversatz (Quantum) laesst Angriffe gelegentlich durchgleiten.
+    if (enemy.elite === 'phased' && enemy.markTimer <= 0 && Math.random() < 0.2) {
+      this.effects.hitSpark(hitX, hitY, hitZ, ELITE_COLORS.phased, 0.7);
+      return 'ignored';
+    }
+    // Boss-Schwachstelle: leuchtender Frontkern (1.7.0 auf die sichtbare Kernflaeche begrenzt), 2x Schaden & ignoriert Ruestung.
     let weakHit = false;
     if (enemy.kind === 'boss' && enemy.boss && !enemy.boss.dying) {
-      const dxWeak = hitX - enemy.x;
+      const dxWeak = hitX - (enemy.x + enemy.boss.weakOffsetX);
       const dzWeak = hitZ - enemy.z;
-      if (Math.abs(dxWeak) <= 2.0 && dzWeak >= enemy.radius * 0.15 && dzWeak <= enemy.radius + 1.6) {
+      if (Math.abs(dxWeak) <= 1.15 && dzWeak >= enemy.radius * 0.15 && dzWeak <= enemy.radius + 1.5) {
         weakHit = true;
         damage *= 2.0;
-        enemy.boss.weakFlash = 0.18;
+        enemy.boss.weakFlash = 0.24;
         this.effects.hitSpark(hitX, hitY, hitZ, [3.4, 2.5, 0.8], 1.6);
+        this.events.onWeakHit?.(enemy, hitX, hitY, hitZ);
       }
     }
     // Markierung: +20 % Schaden aus allen Quellen, solange der Timer läuft.
     let finalDamage = enemy.markTimer > 0 ? damage * 1.2 : damage;
+    // Elite-Faehigkeiten und Support-Link reduzieren eingehenden Schaden.
+    if (enemy.elite === 'shielded' && enemy.eliteShield > 0) {
+      finalDamage *= 0.55;
+      enemy.eliteShield = Math.max(0, enemy.eliteShield - finalDamage);
+      if (enemy.eliteShield <= 0) this.effects.hitSpark(enemy.x, enemy.y + 0.6, enemy.z, ELITE_COLORS.shielded, 1.2);
+    } else if (enemy.elite === 'cryo') {
+      finalDamage *= 0.78;
+    }
+    if (enemy.linked) finalDamage *= 0.65;
     // Ruestung: hyperbolische Schadensreduktion DR = armor / (armor + K), Schwachstelle ignoriert Ruestung.
     if (!weakHit && enemy.armor > 0) {
       finalDamage *= 1 - damageMitigation(enemy.armor, armorPen);
@@ -452,17 +536,21 @@ export class EnemySystem {
 
   update(dt: number, time: number, scrollDelta: number, player: Player): void {
     let write = 0;
+    // Support-Links werden pro Frame komplett neu aufgebaut (vor den Verhaltens-Updates).
+    for (let i = 0; i < this.enemies.length; i++) this.enemies[i].linked = false;
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.state === 'dead') continue;
       if (e.markTimer > 0) e.markTimer = Math.max(0, e.markTimer - dt);
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
       const isBoss = e.kind === 'boss';
-      const slow = !isBoss && e.slowTimer > 0 ? clamp(e.slowFactor, 0.15, 1) : 1;
+      const slowImmune = e.elite === 'cryo';
+      const slow = !isBoss && !slowImmune && e.slowTimer > 0 ? clamp(e.slowFactor, 0.15, 1) : 1;
       const edt = dt * slow;
       const escroll = scrollDelta * slow;
       e.age += edt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.elite === 'regenerator' && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.012 * dt);
 
       if (isBoss) {
         updateBoss(this.bossCtx, e, dt, time, player);
@@ -473,6 +561,9 @@ export class EnemySystem {
         else if (e.kind === 'saucer') updateSaucer(this.regularCtx, e, edt, time, escroll, player);
         else if (e.kind === 'turret') updateTurret(this.regularCtx, e, edt, time, escroll, player);
         else if (e.kind === 'tank') updateTank(this.regularCtx, e, edt, time, escroll, player);
+        else if (e.kind === 'mortar') updateMortar(this.regularCtx, e, edt, time, escroll, player);
+        else if (e.kind === 'strafer') updateStrafer(this.regularCtx, e, edt, time, escroll, player);
+        else if (e.kind === 'support') updateSupport(this.regularCtx, e, edt, time, escroll);
         else updateAsteroid(this.regularCtx, e, edt, time, escroll);
 
         const flash = 1 + e.hitFlash * 0.22;
@@ -496,20 +587,29 @@ export class EnemySystem {
       const e = this.enemies[i];
       if (e.state !== 'active' || !e.hittable || e.kind === 'boss') continue;
       const surface = e.domain === 'surface';
-      const pulse = 1 + 0.06 * Math.sin(time * 4.2 + e.uid * 1.7);
-      this.markerDummy.position.set(e.x, surface ? 2.98 : 4.25, e.z);
-      this.markerDummy.rotation.set(0, time * (surface ? 0.35 : -0.28) + e.uid, 0);
-      this.markerDummy.scale.setScalar(e.radius * (surface ? 1.16 : 1.04) * pulse);
+      const pulse = 1 + 0.03 * Math.sin(time * 3.4 + e.uid * 1.7);
+      // Weicher Bodenschatten (NormalBlending) statt additivem Leuchtring.
+      this.markerDummy.position.set(e.x + 0.18, surface ? 3.12 : 3.06, e.z - 0.12);
+      this.markerDummy.rotation.set(0, 0, 0);
+      this.markerDummy.scale.set(e.radius * 1.12 * pulse, 1, e.radius * 0.82 * pulse);
+      this.markerDummy.updateMatrix();
+      this.shadowMesh.setMatrixAt(count, this.markerDummy.matrix);
+      // Dezente, nicht-additive Domain-Outline direkt auf dem Boden.
+      this.markerDummy.position.set(e.x, surface ? 3.2 : 3.14, e.z);
+      this.markerDummy.rotation.set(0, time * (surface ? 0.16 : -0.12) + e.uid, 0);
+      this.markerDummy.scale.setScalar(e.radius * 1.04);
       this.markerDummy.updateMatrix();
       this.markerMesh.setMatrixAt(count, this.markerDummy.matrix);
-      if (surface) this.markerColor.setRGB(2.7, 1.45, 0.35);
-      else this.markerColor.setRGB(0.65, 1.85, 2.75);
+      if (surface) this.markerColor.setRGB(0.78, 0.44, 0.16);
+      else this.markerColor.setRGB(0.26, 0.52, 0.74);
       this.markerMesh.setColorAt(count, this.markerColor);
       count++;
     }
     this.markerMesh.count = count;
+    this.shadowMesh.count = count;
     if (count > 0) {
       this.markerMesh.instanceMatrix.needsUpdate = true;
+      this.shadowMesh.instanceMatrix.needsUpdate = true;
       if (this.markerMesh.instanceColor) this.markerMesh.instanceColor.needsUpdate = true;
     }
   }
@@ -539,6 +639,10 @@ export class EnemySystem {
     this.effects.explosion(e.x, e.y, e.z, { scale, palette, ringColor });
     if (e.kind === 'asteroid') this.audio.asteroidBreak(scale, e.x / 14);
     else this.audio.explosion(scale, e.x / 14);
+    if (e.kind === 'support') {
+      for (const o of this.enemies) if (o.uid !== e.uid) o.linked = false;
+      this.effects.hitSpark(e.x, e.y, e.z, HDR.cyan, 1.5);
+    }
 
     const evt = e;
     e.state = 'dead';
@@ -573,13 +677,18 @@ export class EnemySystem {
     else if (kind === 'saucer') group = createSaucerModel(this.lib);
     else if (kind === 'asteroid') group = createAsteroidModel(this.lib);
     else if (kind === 'turret') group = createTurretModel(this.lib);
-    else group = createTankModel(this.lib);
+    else if (kind === 'tank') group = createTankModel(this.lib);
+    else if (kind === 'mortar') group = createMortarModel(this.lib);
+    else if (kind === 'strafer') group = createStraferModel(this.lib);
+    else group = createSupportModel(this.lib);
     this.root.add(group);
     return group;
   }
 
   private release(e: Enemy): void {
     e.group.visible = false;
+    const aura = e.group.children.find((c) => c.userData.eliteAura === true);
+    if (aura) e.group.remove(aura);
     if (e.group.parent !== this.root && e.group.parent) e.group.parent.remove(e.group);
     if (!e.group.parent) this.root.add(e.group);
     if (e.kind === 'boss') {
