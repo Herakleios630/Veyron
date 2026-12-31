@@ -89,6 +89,9 @@ export abstract class GameFlow extends GameRuntime {
     this.slowmoTimer = 0;
     this.damageFlash = 0;
     this.flakTimer = 0.5;
+    this.flakBurstActive = false;
+    this.flakBurstRemaining = 0;
+    this.flakAimValid = false;
     this.empTimer = 2.2;
     this.progressWorld = stage.world;
     this.progressLevel = stage.level;
@@ -155,6 +158,9 @@ export abstract class GameFlow extends GameRuntime {
     this.flakShells.length = 0;
     this.pendingEmpPulses.length = 0;
     this.flakTimer = 0.5;
+    this.flakBurstActive = false;
+    this.flakBurstRemaining = 0;
+    this.flakAimValid = false;
     this.ciwsTimer = 0.35;
     this.empTimer = 2.2;
     this.flakIntercepted = 0;

@@ -30,6 +30,7 @@ export interface SpawnOptions {
   bossName?: string;
   domain?: EnemyDomain;
   bossVariant?: BossVariant;
+  armor?: number;
 }
 
 export interface BossRuntime {
@@ -96,6 +97,7 @@ export interface Enemy {
   baseScale: number;
   cycle: number;
   domain: EnemyDomain;
+  armor: number;
   markTimer: number;
   slowTimer: number;
   slowFactor: number;

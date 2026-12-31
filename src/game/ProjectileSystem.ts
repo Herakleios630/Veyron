@@ -393,6 +393,39 @@ export class ProjectileSystem {
     return cleared;
   }
 
+  /** Entfernt alle Gegnerprojektile in einem Korridor um die Strecke (x0,z0)-(x1,z1) (Flak-Strom). */
+  clearEnemyBulletsAlongLine(x0: number, z0: number, x1: number, z1: number, radius: number): number {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len2 = dx * dx + dz * dz || 1;
+    let w = 0;
+    let cleared = 0;
+    for (let i = 0; i < this.enemyBullets.length; i++) {
+      const b = this.enemyBullets[i];
+      const t = Math.max(0, Math.min(1, ((b.x - x0) * dx + (b.z - z0) * dz) / len2));
+      const cx = x0 + dx * t - b.x;
+      const cz = z0 + dz * t - b.z;
+      const rr = radius + b.radius;
+      if (cx * cx + cz * cz <= rr * rr) {
+        cleared++;
+        continue;
+      }
+      this.enemyBullets[w++] = b;
+    }
+    if (cleared > 0) {
+      this.enemyBullets.length = w;
+      this.enemyCount = w;
+      this.renderEnemyBullets(this.lastEnemyRenderTime);
+      if (w === 0) {
+        this.enemyMesh.count = 0;
+        this.shellMesh.count = 0;
+        this.enemyHaloMesh.count = 0;
+        this.shellHaloMesh.count = 0;
+      }
+    }
+    return cleared;
+  }
+
   clear(): void {
     this.playerBullets.length = 0;
     this.enemyBullets.length = 0;

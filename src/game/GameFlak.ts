@@ -1,10 +1,8 @@
-import { HDR, WORLD, clamp, type PlayerMode } from './constants';
+import { clamp, HDR, type PlayerMode } from './constants';
 import { type Enemy } from './EnemySystem';
 import { EMP_LEVELS, FLAK_LEVELS, OVERDRIVE_DAMAGE_STEP, OVERDRIVE_RATE_FACTOR } from './weapons';
 import { GameFlow } from './GameFlow';
 import { type FlakThreat } from './flakTypes';
-
-const FLAK_PALETTE = [HDR.gold, HDR.amber, [3.2, 1.85, 0.55], HDR.ice] as [number, number, number][];
 
 export abstract class GameFlak extends GameFlow {
   /** FLAK-Geschütz und EMP-Impuls (automatische Sekundärwaffen). */
@@ -38,63 +36,6 @@ export abstract class GameFlak extends GameFlow {
     return threats;
   }
 
-  protected fireFlakShell(
-    targetX: number,
-    targetZ: number,
-    offsetX: number,
-    speed: number,
-    damage: number,
-    radius: number,
-    clearRadius: number,
-    mark: number,
-    fuse: boolean,
-    kind: 'main' | 'ciws',
-    sourceMode: PlayerMode,
-  ): void {
-    const player = this.player;
-    const sx = clamp(player.x + offsetX, -this.fieldHalfWidth - 0.5, this.fieldHalfWidth + 0.5);
-    const sz = player.z - 1.3;
-    const dx = targetX - sx;
-    const dz = targetZ - sz;
-    const travel = Math.max(0.05, Math.hypot(dx, dz) / speed);
-    if (this.flakShells.length >= 48) this.flakShells.shift();
-    this.flakShells.push({
-      x: sx,
-      z: sz,
-      vx: dx / travel,
-      vz: dz / travel,
-      t: travel,
-      travel,
-      damage,
-      radius,
-      clearRadius,
-      mark,
-      fuse,
-      kind,
-      sourceMode,
-      trailAcc: 0,
-    });
-    // Sichtbare Vulcan-/CIWS-Leuchtspursalve (rein visuell, Logik unveraendert).
-    const density = this.effects.density >= 0.99 ? 1 : this.effects.density >= 0.6 ? 0.55 : 0.32;
-    const flakLevel = Math.max(1, player.flakLevel);
-    const burstCount = Math.max(2, Math.round((kind === 'ciws' ? 8 + flakLevel * 2 : 5 + flakLevel) * density));
-    const tracerColor: [number, number, number] = kind === 'ciws' ? [1.5, 2.8, 3.6] : [3.4, 1.8, 0.45];
-    this.tracers.fireBurst(
-      sx,
-      player.y + (kind === 'ciws' ? 0.5 : 0.1),
-      sz,
-      targetX,
-      5.2,
-      targetZ,
-      travel,
-      burstCount,
-      tracerColor,
-      kind === 'ciws' ? 0.3 : 0.55,
-      kind === 'ciws' ? 0.16 : 0.2,
-    );
-    this.effects.hitSpark(sx, player.y + (kind === 'ciws' ? 0.5 : 0.1), sz, tracerColor, kind === 'ciws' ? 0.8 : 1.0);
-  }
-
   protected applyEmpPulse(cx: number, cz: number, radius: number, damage: number, mark: number, slow: number, slowFrac: number, sourceMode: PlayerMode): void {
     const list = this.enemies.enemies;
     for (let k = list.length - 1; k >= 0; k--) {
@@ -126,7 +67,7 @@ export abstract class GameFlak extends GameFlow {
       }
     }
 
-    // --- Flak: Hauptgeschütz + CIWS-Abfangschirm gegen feindliche Projektile ---
+    // --- Flak: Phalanx-CIWS-Dauerfeuer in 2-5-Sekunden-Bursts -----------------
     const flakLevel = player.flakLevel;
     if (flakLevel > 0) {
       const spec = FLAK_LEVELS[Math.min(flakLevel, FLAK_LEVELS.length) - 1];
@@ -134,187 +75,175 @@ export abstract class GameFlak extends GameFlow {
       const rateScale = Math.pow(OVERDRIVE_RATE_FACTOR, player.overdriveLevel * 0.5);
       const threats = this.collectFlakThreats(spec.envelope, spec.threatTime);
 
-      this.flakTimer -= dt;
-      if (this.flakTimer <= 0) {
-        if (threats.length > 0) {
-          // Luftbursts auf die gefährlichsten Projektile: Abfangen vor dem Schiff
-          this.flakTimer = spec.interval * rateScale;
-          const count = Math.min(spec.count, Math.max(1, threats.length));
-          for (let i = 0; i < count; i++) {
-            const threat = threats[i % threats.length];
-            const hitT = threat.dist / 96;
-            const px = clamp(threat.x + threat.vx * hitT, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
-            const pz = clamp(threat.z + threat.vz * hitT, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
-            this.fireFlakShell(
-              px,
-              pz,
-              (i - (count - 1) / 2) * 0.42,
-              96,
-              spec.damage * damageScale * 0.6,
-              spec.radius,
-              spec.clearRadius,
-              spec.mark,
-              spec.fuse,
-              'main',
-              player.mode,
-            );
-          }
-          this.audio.flak();
-        } else {
-          let target: Enemy | null = null;
-          let best = Infinity;
-          const list = this.enemies.enemies;
-          for (let i = 0; i < list.length; i++) {
-            const e = list[i];
-            if (e.state !== 'active' || !e.hittable) continue;
-            if (!this.enemies.canDamage(e, player.mode)) continue;
-            const dx = e.x - player.x;
-            const dz = e.z - player.z;
-            const d = dx * dx + dz * dz;
-            if (d < best) {
-              best = d;
-              target = e;
-            }
-          }
-          if (target && best <= 900) {
-            this.flakTimer = spec.interval * rateScale;
-            const dmg = spec.damage * damageScale;
-            for (let i = 0; i < spec.count; i++) {
-              const tx = clamp(target.x + (Math.random() - 0.5) * 1.8, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
-              const tz = clamp(target.z + (Math.random() - 0.5) * 1.8, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
-              this.fireFlakShell(
-                tx,
-                tz,
-                (i - (spec.count - 1) / 2) * 0.42,
-                96,
-                dmg,
-                spec.radius,
-                spec.clearRadius,
-                spec.mark,
-                spec.fuse,
-                'main',
-                player.mode,
-              );
-            }
-            this.audio.flak();
-          } else {
-            this.flakTimer = 0.2;
-          }
-        }
-      }
-
-      // CIWS: schnelle Punktverteidigung nur gegen Projektile auf Kollisionskurs
-      if (spec.ciwsInterval > 0) {
-        this.ciwsTimer -= dt;
-        if (this.ciwsTimer <= 0) {
-          if (threats.length > 0) {
-            this.ciwsTimer = spec.ciwsInterval * rateScale;
-            const shots = Math.min(spec.ciwsShots, threats.length);
-            for (let i = 0; i < shots; i++) {
-              const threat = threats[i];
-              const hitT = threat.dist / 120;
-              const px = clamp(threat.x + threat.vx * hitT, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
-              const pz = clamp(threat.z + threat.vz * hitT, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
-              this.fireFlakShell(
-                px,
-                pz,
-                (i - (shots - 1) / 2) * 0.36,
-                120,
-                spec.damage * damageScale * 0.5,
-                Math.max(1.1, spec.ciwsRadius * 0.75),
-                spec.ciwsRadius,
-                spec.mark,
-                true,
-                'ciws',
-                player.mode,
-              );
-            }
-            this.audio.flak();
-          } else {
-            this.ciwsTimer = 0.12;
-          }
-        }
-      }
-    }
-
-    for (let i = this.flakShells.length - 1; i >= 0; i--) {
-      const shell = this.flakShells[i];
-      shell.t -= dt;
-      shell.x += shell.vx * dt;
-      shell.z += shell.vz * dt;
-      shell.trailAcc += dt;
-      const trailStep = shell.kind === 'ciws' ? 0.018 : 0.024;
-      while (shell.trailAcc >= trailStep) {
-        shell.trailAcc -= trailStep;
-        const trailColor: [number, number, number] = shell.kind === 'ciws' ? [1.5, 2.5, 3.0] : [3.0, 1.8, 0.5];
-        this.effects.engineTrail(shell.x, 5.35, shell.z, trailColor, shell.kind === 'ciws' ? 0.62 : 0.82, shell.kind === 'ciws' ? 0.17 : 0.22);
-      }
-      if (shell.fuse && shell.t > 0.015 && shell.clearRadius > 0) {
-        // Annäherungszünder: früh zünden, wenn ein feindliches Projektil nahe genug ist
-        const fuseR2 = Math.pow(shell.clearRadius * 0.8, 2);
-        const bullets = this.projectiles.enemyBullets;
-        for (let bi = 0; bi < bullets.length; bi++) {
-          const bullet = bullets[bi];
-          if (bullet.life <= 0) continue;
-          const bx = bullet.x - shell.x;
-          const bz = bullet.z - shell.z;
-          if (bx * bx + bz * bz <= fuseR2 + bullet.radius * bullet.radius) {
-            shell.t = 0;
-            break;
-          }
-        }
-      }
-      if (shell.t <= 0) {
-        if (shell.clearRadius > 0) {
-          const cleared = this.projectiles.clearEnemyBulletsInRadius(shell.x, shell.z, shell.clearRadius);
-          this.flakIntercepted += cleared;
-        }
+      let aimX = 0;
+      let aimZ = 0;
+      let hasTarget = false;
+      if (threats.length > 0) {
+        // Phalanx-Prioritaet: Projektile auf Kollisionskurs zuerst abfangen.
+        const threat = threats[0];
+        const lead = Math.min(0.45, threat.dist / 170);
+        aimX = clamp(threat.x + threat.vx * lead, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
+        aimZ = threat.z + threat.vz * lead;
+        hasTarget = true;
+      } else {
+        let target: Enemy | null = null;
+        let best = Infinity;
         const list = this.enemies.enemies;
-        let nearest: Enemy | null = null;
-        let nearestDist = Infinity;
-        for (let k = list.length - 1; k >= 0; k--) {
-          const e = list[k];
-          if (e.state !== 'active' || !e.hittable) continue;
-          const dx = e.x - shell.x;
-          const dz = e.z - shell.z;
-          const rr = shell.radius + e.radius;
-          const d2 = dx * dx + dz * dz;
-          if (d2 <= rr * rr && d2 < nearestDist) {
-            nearestDist = d2;
-            nearest = e;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (e.state !== 'active' || !e.hittable || !this.enemies.canDamage(e, player.mode)) continue;
+          const dx = e.x - player.x;
+          const dz = e.z - player.z;
+          const d = dx * dx + dz * dz;
+          if (d < best) {
+            best = d;
+            target = e;
           }
         }
-        for (let k = list.length - 1; k >= 0; k--) {
-          const e = list[k];
-          if (e.state !== 'active' || !e.hittable) continue;
-          const dx = e.x - shell.x;
-          const dz = e.z - shell.z;
-          const rr = shell.radius + e.radius;
-          if (dx * dx + dz * dz <= rr * rr) {
-            const result = this.enemies.hitEnemy(e, e === nearest ? shell.damage : shell.damage * 0.5, e.x, e.y, e.z, shell.sourceMode);
-            if (shell.mark > 0 && e.state === 'active' && result !== 'immune' && result !== 'ignored') this.applyStatus(e, shell.mark, 0);
-          }
+        if (target) {
+          aimX = target.x;
+          aimZ = target.z;
+          hasTarget = true;
         }
-        this.effects.explosion(shell.x, 5.4, shell.z, {
-          scale: shell.kind === 'ciws' ? 0.34 : 0.52,
-          palette: FLAK_PALETTE,
-          ringColor: shell.kind === 'ciws' ? HDR.ice : HDR.amber,
-          flashIntensity: shell.kind === 'ciws' ? 14 : 22,
-          kick: 0.03,
-        });
-        this.effects.shockwaves.spawn(
-          shell.x,
-          4.4,
-          shell.z,
-          shell.kind === 'ciws' ? 0.14 : 0.2,
-          shell.kind === 'ciws' ? 2.7 : 3.8,
-          0.22,
-          shell.kind === 'ciws' ? HDR.ice : HDR.amber,
-          1.3,
-        );
-        this.audio.explosion(shell.kind === 'ciws' ? 0.3 : 0.5, shell.x / 14);
-        this.flakShells.splice(i, 1);
       }
+
+      if (!this.flakBurstActive) {
+        this.flakTimer = Math.max(0, this.flakTimer - dt * rateScale);
+        if (this.flakTimer <= 0 && hasTarget) {
+          this.flakBurstActive = true;
+          this.flakBurstRemaining = spec.burstDuration;
+          this.flakTickAcc = 0;
+          this.flakStreamAcc = 0;
+          this.flakAudioAcc = 0;
+          this.flakBurstIndex = 0;
+          this.flakAimX = aimX;
+          this.flakAimZ = aimZ;
+          this.flakAimValid = true;
+          this.audio.flak();
+        }
+      } else {
+        this.flakBurstRemaining -= dt * (hasTarget ? 1 : 4);
+        if (hasTarget) {
+          if (!this.flakAimValid) {
+            this.flakAimX = aimX;
+            this.flakAimZ = aimZ;
+            this.flakAimValid = true;
+          } else {
+            const k = 1 - Math.exp(-14 * dt);
+            this.flakAimX += (aimX - this.flakAimX) * k;
+            this.flakAimZ += (aimZ - this.flakAimZ) * k;
+          }
+          this.flakAudioAcc += dt;
+          if (this.flakAudioAcc >= 0.27) {
+            this.flakAudioAcc -= 0.27;
+            this.audio.flak();
+          }
+
+          // Dichter Leuchtspur-Strom (rein visuell, drehzahlabhaengig ~50-90 Schuss/s)
+          const density = this.effects.density >= 0.99 ? 1 : this.effects.density >= 0.6 ? 0.55 : 0.32;
+          const emitInterval = (density >= 1 ? 0.011 : density >= 0.55 ? 0.018 : 0.03);
+          this.flakStreamAcc += dt;
+          while (this.flakStreamAcc >= emitInterval) {
+            this.flakStreamAcc -= emitInterval;
+            const side = this.flakBurstIndex % 2 === 0 ? -1 : 1;
+            const ground = player.mode === 'ground';
+            const ox = player.x + side * 0.52;
+            const oy = ground ? player.y - 0.86 : player.y + 0.12;
+            const oz = player.z - (ground ? 2.0 : 1.2);
+            const sweep = Math.sin(this.visualTime * 41 + this.flakBurstIndex * 0.6) * 0.34 + (Math.random() - 0.5) * 0.42;
+            const tx = this.flakAimX + sweep;
+            const tz = this.flakAimZ + (Math.random() - 0.5) * 0.34;
+            const dist = Math.hypot(tx - ox, tz - oz);
+            const travel = Math.max(0.03, dist / 150);
+            const palette: [number, number, number][] = [
+              [2.25, 0.65, 0.2],
+              [2.15, 1.5, 0.98],
+              [2.25, 0.98, 0.3],
+              [1.95, 0.52, 0.18],
+            ];
+            const color = palette[this.flakBurstIndex % palette.length];
+            this.tracers.fireBurst(ox, oy, oz, tx, 5.3, tz, travel, 1, color, 0.16, 0);
+            if (this.flakBurstIndex % 3 === 0) {
+              this.effects.hitSpark(ox, oy, oz, [3.3, 1.4, 0.45], 0.5);
+            }
+            this.flakBurstIndex++;
+          }
+
+          // Spiel-Ticks (10 Hz, mit Overdrive schneller): Schaden + Abfangen entlang der Linie
+          const tickInterval = 0.1 * rateScale;
+          this.flakTickAcc += dt;
+          let ticks = 0;
+          while (this.flakTickAcc >= tickInterval && ticks < 3) {
+            ticks++;
+            this.flakTickAcc -= tickInterval;
+            const ox = player.x;
+            const oz = player.z;
+            let cleared = this.projectiles.clearEnemyBulletsAlongLine(
+              ox,
+              oz,
+              this.flakAimX,
+              this.flakAimZ,
+              spec.streamRadius,
+            );
+            cleared += this.projectiles.clearEnemyBulletsInRadius(
+              this.flakAimX,
+              this.flakAimZ,
+              spec.clearRadius * 0.55,
+            );
+            this.flakIntercepted += cleared;
+
+            const list = this.enemies.enemies;
+            let nearest: Enemy | null = null;
+            let nearestDist = Infinity;
+            for (let k = list.length - 1; k >= 0; k--) {
+              const e = list[k];
+              if (e.state !== 'active' || !e.hittable) continue;
+              const dx = e.x - this.flakAimX;
+              const dz = e.z - this.flakAimZ;
+              const rr = spec.radius + e.radius;
+              const d2 = dx * dx + dz * dz;
+              if (d2 <= rr * rr && d2 < nearestDist) {
+                nearestDist = d2;
+                nearest = e;
+              }
+            }
+            if (nearest) {
+              for (let k = list.length - 1; k >= 0; k--) {
+                const e = list[k];
+                if (e.state !== 'active' || !e.hittable) continue;
+                const dx = e.x - this.flakAimX;
+                const dz = e.z - this.flakAimZ;
+                const rr = spec.radius + e.radius;
+                if (dx * dx + dz * dz <= rr * rr) {
+                  const result = this.enemies.hitEnemy(
+                    e,
+                    spec.tickDamage * damageScale * (e === nearest ? 1 : 0.5),
+                    this.flakAimX,
+                    6.2,
+                    this.flakAimZ,
+                    player.mode,
+                  );
+                  if (spec.mark > 0 && e.state === 'active' && result !== 'immune' && result !== 'ignored') {
+                    this.applyStatus(e, spec.mark, 0);
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          this.flakAimValid = false;
+        }
+        if (this.flakBurstRemaining <= 0) {
+          this.flakBurstActive = false;
+          this.flakBurstRemaining = 0;
+          this.flakAimValid = false;
+          this.flakTimer = spec.burstCooldown;
+        }
+      }
+    } else if (this.flakBurstActive) {
+      this.flakBurstActive = false;
+      this.flakBurstRemaining = 0;
+      this.flakAimValid = false;
     }
 
     // --- EMP: Impulswelle löscht Projektile, schädigt & markiert Gegner -------

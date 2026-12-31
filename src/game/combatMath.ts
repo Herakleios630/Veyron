@@ -1,0 +1,99 @@
+import type { EnemyKind } from './enemies/types';
+
+/**
+ * Zentrales Kampf-Mathematik-Modul (RPG-Stil):
+ *  - Hyperbolische Schadensreduktion: DR = Ruestung / (Ruestung + K)
+ *  - Nichtlineare Ruestungsskalierung mit Welt/Level und Ausruestungs-Vorsprung (Diminishing Returns)
+ *  - Ruestungsdurchdringung (Armor Penetration), Effektive Lebenspunkte (EHP)
+ * Alle Balancing-Parameter sind hier zentral konfigurierbar.
+ */
+export const COMBAT_CONFIG = {
+  /** K in DR = armor / (armor + K); hoeher = flacherer Verlauf. */
+  armorK: 100,
+  /** Ruestung waechst pro Welt. */
+  worldArmorScale: 0.06,
+  /** Ruestung waechst pro Level innerhalb der Welt. */
+  levelArmorScale: 0.025,
+  /** Zusaetzliche Ruestung, wenn die Ausruestung ueber dem Welten-Baseline liegt. */
+  overTierArmorScale: 0.45,
+  /** Erwartete Sekundaerstufe relativ zum Welten-Baseline (Baseline*0.75). */
+  baselineSecondaryFactor: 0.75,
+  /** Maximaler Ueberhang an Waffenstufen, der in Ruestung einfliesst. */
+  maxOverTier: 9,
+  /** HP-Wachstum pro Level innerhalb einer Welt. */
+  hpPerLevel: 0.05,
+  /** Ruestungsdurchdringung pro Overdrive-Stufe. */
+  overdriveArmorPen: 0.06,
+  /** Maximale Ruestungsdurchdringung aus Overdrive. */
+  maxOverdriveArmorPen: 0.3,
+  /** Ruestungsdurchdringung bei einem Schwachstellen-Treffer (ignoriert Ruestung). */
+  weakPointArmorPen: 1,
+} as const;
+
+const BASE_ARMOR: Record<EnemyKind, number> = {
+  wasp: 16,
+  lancer: 22,
+  saucer: 22,
+  asteroid: 18,
+  manta: 28,
+  turret: 24,
+  tank: 36,
+  boss: 46,
+};
+
+export function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/** Schadensreduktion (0..1) fuer Ruestung nach Penetration: effArmor / (effArmor + K). */
+export function damageMitigation(armor: number, armorPenetration = 0, armorK = COMBAT_CONFIG.armorK): number {
+  const effectiveArmor = Math.max(0, armor) * (1 - clamp01(armorPenetration));
+  if (effectiveArmor <= 0) return 0;
+  return effectiveArmor / (effectiveArmor + armorK);
+}
+
+export function mitigatedDamage(damage: number, armor: number, armorPenetration = 0): number {
+  return Math.max(0, damage) * (1 - damageMitigation(armor, armorPenetration));
+}
+
+/** Effektive Lebenspunkte unter Beruecksichtigung der Ruestung (EHP). */
+export function effectiveHealth(hp: number, armor: number, armorPenetration = 0, armorK = COMBAT_CONFIG.armorK): number {
+  const mitigation = damageMitigation(armor, armorPenetration, armorK);
+  return hp / Math.max(0.05, 1 - mitigation);
+}
+
+export function baseArmorFor(kind: EnemyKind): number {
+  return BASE_ARMOR[kind] ?? 16;
+}
+
+/** Durchschnittliches Ausruestungsniveau (Primaer + Sekundaer) der aktiven Slots. */
+export function computePlayerPowerLevel(primaryLevels: readonly number[], secondaryLevels: readonly number[]): number {
+  const avgPrimary = primaryLevels.length > 0 ? primaryLevels.reduce((a, b) => a + b, 0) / primaryLevels.length : 1;
+  const avgSecondary = secondaryLevels.length > 0 ? secondaryLevels.reduce((a, b) => a + b, 0) / secondaryLevels.length : 1;
+  return (avgPrimary + avgSecondary) / 2;
+}
+
+/** Wie weit die Ausruestung ueber dem Welten-Baseline liegt (0 = kein Vorsprung). */
+export function overTierFor(worldIndex: number, powerLevel: number): number {
+  const expected = 1 + worldIndex * ((1 + COMBAT_CONFIG.baselineSecondaryFactor) / 2);
+  return Math.max(0, Math.min(COMBAT_CONFIG.maxOverTier, powerLevel - expected));
+}
+
+/** Multiplikator fuer alle Gegner-Ruestungswerte der aktuellen Welt/Stufe. */
+export function computeArmorScale(worldIndex: number, levelIndex: number, powerLevel: number): number {
+  const overTier = overTierFor(worldIndex, powerLevel);
+  return (
+    1 +
+    worldIndex * COMBAT_CONFIG.worldArmorScale +
+    (levelIndex - 1) * COMBAT_CONFIG.levelArmorScale +
+    overTier * COMBAT_CONFIG.overTierArmorScale
+  );
+}
+
+export function computeEnemyArmor(kind: EnemyKind, armorScale: number, override?: number): number {
+  return override !== undefined ? Math.max(0, override) : baseArmorFor(kind) * Math.max(0.2, armorScale);
+}
+
+export function computeOverdriveArmorPen(overdriveLevel: number): number {
+  return Math.min(COMBAT_CONFIG.maxOverdriveArmorPen, Math.max(0, overdriveLevel) * COMBAT_CONFIG.overdriveArmorPen);
+}

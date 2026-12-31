@@ -1,5 +1,6 @@
 import { WORLD } from './constants';
 import type { BossVariant } from '../graphics/models';
+import { COMBAT_CONFIG } from './combatMath';
 import type { EnemySystem, SpawnOptions } from './EnemySystem';
 import {
   LEVELS_PER_WORLD,
@@ -175,12 +176,12 @@ export class WaveDirector {
 
   private durationFor(world: WorldDef, levelIndex: number, _kind: StageKind): number {
     // Jedes Level ~ so lang wie früher der Weg bis zum Zwischenboss (Level 5): 30 s + 2 s/Welt.
-    return 30 + world.index * 2 + ((levelIndex - 1) % 3);
+    return 48 + world.index * 3 + ((levelIndex - 1) % 3) * 1.5;
   }
 
   private diffFor(world: WorldDef, levelIndex: number): { hpMul: number; fireMul: number; speedMul: number; scoreMul: number } {
     return {
-      hpMul: world.hpMul * (1 + (levelIndex - 1) * 0.035),
+      hpMul: world.hpMul * (1 + (levelIndex - 1) * COMBAT_CONFIG.hpPerLevel),
       fireMul: world.fireMul * (1 + (levelIndex - 1) * 0.014),
       speedMul: world.speedMul * (1 + (levelIndex - 1) * 0.008),
       scoreMul: 1 + world.index * 0.28 + (levelIndex - 1) * 0.06,

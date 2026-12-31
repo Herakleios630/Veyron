@@ -207,7 +207,7 @@ export async function runCombat(ctx) {
     g.debugSetFlak(2); g.debugSetEmp(2); g.debugSetNano(3);
     g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clear(); g.pickups.clear();
     g.player.hull = 60; g.player.x = 0; g.player.z = 2; g.player.alive = true; g.player.invulnerable = 0;
-    g.flakTimer = 0.05; g.empTimer = 0.2;
+    g.flakTimer = 0.05; g.flakBurstActive = false; g.flakBurstRemaining = 0; g.flakAimValid = false; g.empTimer = 0.2;
     g.enemies.spawn({ kind: 'wasp', x: 0, z: -7.5, hpMul: 0.5, amplitude: 0, cycle: 1 });
     g.enemies.spawn({ kind: 'wasp', x: 2.2, z: -8.2, hpMul: 0.5, amplitude: 0, cycle: 1 });
     for (let i = 0; i < 6; i++) g.projectiles.spawnEnemy(0, 5.3, 0, 0, 0, 0.25, 0.3, [2.5, 0.8, 0.2]);
@@ -232,12 +232,13 @@ export async function runCombat(ctx) {
     g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clear(); g.pickups.clear();
     g.player.x = 0; g.player.z = 2; g.player.hull = g.player.maxHull; g.player.invulnerable = 0;
     g.player.shieldCharges = 0;
+    g.flakTimer = 0.05; g.flakBurstActive = false; g.flakBurstRemaining = 0; g.flakAimValid = false;
     g.syncHud();
     for (let i = 0; i < 8; i++) {
       g.projectiles.spawnEnemy(g.player.x - 0.9 + i * 0.26, 5.3, g.player.z - 8 - i * 0.12, 0, 0, 14, 0.34, [2.5, 0.8, 0.2]);
     }
   });
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1800);
   s = await state();
   check('Flak CIWS fängt gegnerische Projektile ab (Schild bleibt unberührt)', s.flakIntercepted >= 4 && s.bullets.enemy === 0 && s.hull === s.hullMax, JSON.stringify({ intercepted: s.flakIntercepted, bullets: s.bullets, hull: s.hull }));
 
@@ -370,7 +371,7 @@ export async function runCombat(ctx) {
   await page.click('#btn-pause');
   await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('Grafik-Button zeigt NIEDRIG', (await page.textContent('#btn-pause-quality')) === 'GRAFIK: NIEDRIG');
-  check('Pause zeigt Build-Version 1.5.0', (await page.textContent('#build-version')) === 'VERSION 1.5.0', String(await page.textContent('#build-version')));
+  check('Pause zeigt Build-Version 1.6.0', (await page.textContent('#build-version')) === 'VERSION 1.6.0', String(await page.textContent('#build-version')));
   await page.click('#btn-pause-quality');
   await page.waitForTimeout(150);
   check('Grafik-Button wechselt auf AUTO', (await state()).qualityPreference === 'auto');

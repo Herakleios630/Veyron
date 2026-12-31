@@ -42,6 +42,7 @@ import {
   type SecondarySlots,
 } from './player/loadout';
 import { PlayerDrones } from './player/drones';
+import { computeOverdriveArmorPen } from './combatMath';
 import { PlayerRig } from './player/rig';
 
 export type { DamageResult, PlayerControl } from './player/loadout';
@@ -112,6 +113,11 @@ export class Player {
     if (slot) return slot;
     const fallback = this.primarySlots.find((id): id is WeaponId => id !== null) ?? 'pulse';
     return fallback;
+  }
+
+  /** Ruestungsdurchdringung aus Feuerleitung (Overdrive). */
+  get armorPenetration(): number {
+    return computeOverdriveArmorPen(this.overdriveLevel);
   }
 
   get primaryCount(): number {

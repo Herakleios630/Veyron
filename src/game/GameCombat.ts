@@ -6,11 +6,24 @@ import { type Enemy } from './EnemySystem';
 import { type GameOverStats } from '../ui/Hud';
 import { COMBO_WINDOW } from './gameConfig';
 import { GameUpgrades } from './GameUpgrades';
+import { computeArmorScale, computePlayerPowerLevel } from './combatMath';
 
 export abstract class GameCombat extends GameUpgrades {
   protected updateRun(dt: number, rawDt: number): void {
     const boss = this.enemies.boss;
     const cycle = this.waves.cycle;
+    const primaryLevels = this.player.primarySlots
+      .filter((id): id is NonNullable<typeof id> => id !== null)
+      .map((id) => this.player.weaponLevels[id] ?? 1);
+    const secondaryLevels = this.player.secondarySlots
+      .filter((id): id is NonNullable<typeof id> => id !== null)
+      .map((id) => this.player.secondaryLevels[id] ?? 0);
+    this.enemies.armorScale = computeArmorScale(
+      this.waves.worldIndex,
+      this.waves.levelIndex,
+      computePlayerPowerLevel(primaryLevels, secondaryLevels),
+    );
+    this.enemies.playerArmorPen = this.player.armorPenetration;
     const scrollSpeed = WORLD.scrollBase * (1 + Math.min(0.18, cycle * 0.04)) * (boss ? 0.82 : 1);
     const scrollDelta = scrollSpeed * dt;
     this.scroll += scrollDelta;

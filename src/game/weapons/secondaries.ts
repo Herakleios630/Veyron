@@ -101,16 +101,24 @@ export interface FlakLevelSpec {
   threatTime: number;
   fuse: boolean;
   ciwsShots: number;
+  /** Dauer eines Vulcan-/CIWS-Dauerfeuerbursts in Sekunden (2–5 s). */
+  burstDuration: number;
+  /** Pause zwischen zwei Bursts in Sekunden. */
+  burstCooldown: number;
+  /** Schaden pro 10-Hz-Spiel-Tick im Strom (auf das Hauptziel, 50 % Splash). */
+  tickDamage: number;
+  /** Radius des Abfangkorridors entlang der Leuchtspurlinie. */
+  streamRadius: number;
 }
 
 /** Flak: MK I–VI wird vom Anti-Schiff-Geschütz zum CIWS-Abwehrschirm gegen Projektile. */
 export const FLAK_LEVELS: FlakLevelSpec[] = [
-  { interval: 1.5, count: 2, damage: 9, radius: 1.8, clearRadius: 1.2, mark: 0, ciwsInterval: 0, ciwsRadius: 0, envelope: 0, threatTime: 0, fuse: false, ciwsShots: 0 },
-  { interval: 1.38, count: 2, damage: 11, radius: 1.95, clearRadius: 1.95, mark: 0, ciwsInterval: 0.7, ciwsRadius: 1.35, envelope: 10.5, threatTime: 0.65, fuse: false, ciwsShots: 1 },
-  { interval: 1.28, count: 3, damage: 13, radius: 2.1, clearRadius: 2.2, mark: 0, ciwsInterval: 0.55, ciwsRadius: 1.55, envelope: 12.0, threatTime: 0.8, fuse: true, ciwsShots: 1 },
-  { interval: 1.18, count: 3, damage: 15, radius: 2.25, clearRadius: 2.4, mark: 2.0, ciwsInterval: 0.48, ciwsRadius: 1.75, envelope: 13.5, threatTime: 0.9, fuse: true, ciwsShots: 1 },
-  { interval: 1.08, count: 4, damage: 17, radius: 2.4, clearRadius: 2.7, mark: 2.5, ciwsInterval: 0.4, ciwsRadius: 2.0, envelope: 15.0, threatTime: 1.0, fuse: true, ciwsShots: 1 },
-  { interval: 0.98, count: 4, damage: 20, radius: 2.55, clearRadius: 3.2, mark: 3.0, ciwsInterval: 0.3, ciwsRadius: 2.3, envelope: 17.0, threatTime: 1.15, fuse: true, ciwsShots: 2 },
+  { interval: 1.5, count: 2, damage: 9, radius: 1.8, clearRadius: 1.25, mark: 0, ciwsInterval: 0, ciwsRadius: 0, envelope: 11.0, threatTime: 0.75, fuse: false, ciwsShots: 0, burstDuration: 2.0, burstCooldown: 2.4, tickDamage: 4.2, streamRadius: 0.55 },
+  { interval: 1.38, count: 2, damage: 11, radius: 1.95, clearRadius: 1.65, mark: 0, ciwsInterval: 0.7, ciwsRadius: 1.35, envelope: 12.5, threatTime: 0.85, fuse: true, ciwsShots: 1, burstDuration: 2.5, burstCooldown: 2.3, tickDamage: 5.2, streamRadius: 0.62 },
+  { interval: 1.28, count: 3, damage: 13, radius: 2.1, clearRadius: 1.95, mark: 0, ciwsInterval: 0.55, ciwsRadius: 1.55, envelope: 14.0, threatTime: 0.95, fuse: true, ciwsShots: 1, burstDuration: 3.0, burstCooldown: 2.2, tickDamage: 6.4, streamRadius: 0.7 },
+  { interval: 1.18, count: 3, damage: 15, radius: 2.25, clearRadius: 2.2, mark: 2.0, ciwsInterval: 0.48, ciwsRadius: 1.75, envelope: 15.5, threatTime: 1.05, fuse: true, ciwsShots: 1, burstDuration: 3.5, burstCooldown: 2.1, tickDamage: 7.8, streamRadius: 0.78 },
+  { interval: 1.08, count: 4, damage: 17, radius: 2.4, clearRadius: 2.5, mark: 2.5, ciwsInterval: 0.4, ciwsRadius: 2.0, envelope: 17.0, threatTime: 1.15, fuse: true, ciwsShots: 1, burstDuration: 4.2, burstCooldown: 2.0, tickDamage: 9.4, streamRadius: 0.86 },
+  { interval: 0.98, count: 4, damage: 20, radius: 2.55, clearRadius: 2.9, mark: 3.0, ciwsInterval: 0.3, ciwsRadius: 2.3, envelope: 18.5, threatTime: 1.25, fuse: true, ciwsShots: 2, burstDuration: 5.0, burstCooldown: 1.9, tickDamage: 11.2, streamRadius: 0.94 },
 ];
 
 export interface DroneLevelSpec {
@@ -169,7 +177,7 @@ export function secondaryTrait(id: SecondaryId, level: number): string {
     }
     case 'flak': {
       const f = FLAK_LEVELS[lvl - 1];
-      return `${f.count} Granaten · ${f.damage} Schaden · Radius ${f.radius.toFixed(1)} m · Abfang ${f.clearRadius.toFixed(1)} m${f.ciwsInterval > 0 ? ` · CIWS ${f.ciwsInterval.toFixed(2)} s` : ''}${f.mark > 0 ? ' · Mark' : ''}`;
+      return `CIWS-Burst ${f.burstDuration.toFixed(1)} s · ${Math.round(f.tickDamage * 10)} DPS · Korridor ${f.streamRadius.toFixed(2)} m · Radius ${f.radius.toFixed(1)} m · Abfang ${f.clearRadius.toFixed(1)} m${f.mark > 0 ? ' · Mark' : ''} · Pause ${f.burstCooldown.toFixed(1)} s`;
     }
     case 'drone': {
       const d = DRONE_LEVELS[lvl - 1];

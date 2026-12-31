@@ -64,7 +64,11 @@ export abstract class GameDebug extends GameCombat {
       armor: this.player.armorLevel,
       missileShots: this.missiles.missiles.length,
       flakShells: this.flakShells.length,
+      flakBurstActive: this.flakBurstActive,
+      flakBurstRemaining: this.flakBurstRemaining,
       flakIntercepted: this.flakIntercepted,
+      enemyArmorScale: this.enemies.armorScale,
+      armorPenetration: this.player.armorPenetration,
       empPulses: this.pendingEmpPulses.length,
       hazards: this.hazards.hazards.length,
       alive: this.player.alive,
@@ -124,6 +128,9 @@ export abstract class GameDebug extends GameCombat {
     this.pickups.clear();
     this.flakShells.length = 0;
     this.flakTimer = 0.5;
+    this.flakBurstActive = false;
+    this.flakBurstRemaining = 0;
+    this.flakAimValid = false;
     this.empTimer = 2.2;
     this.waves.jumpTo(stage.world, stage.level);
   }
@@ -224,7 +231,7 @@ export abstract class GameDebug extends GameCombat {
     const boss = this.enemies.boss;
     if (!boss || !boss.boss || boss.state !== 'active') return;
     if (fraction <= 0) {
-      this.enemies.hitEnemy(boss, boss.hp + 1, boss.x, boss.y, boss.z);
+      this.enemies.hitEnemy(boss, boss.hp + 1, boss.x, boss.y, boss.z, undefined, 1);
       return;
     }
     boss.hp = Math.max(1, boss.maxHp * clamp(fraction, 0.01, 1));

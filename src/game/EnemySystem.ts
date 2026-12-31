@@ -1,6 +1,7 @@
 ﻿import * as THREE from 'three';
 import { clamp, HDR, WORLD, type PlayerMode, type Rgb } from './constants';
 import { hdrColor, type MaterialLibrary } from '../graphics/materials';
+import { computeEnemyArmor, damageMitigation } from './combatMath';
 import { getWorld, type WorldDef } from './campaign';
 import {
   createAsteroidModel,
@@ -76,6 +77,10 @@ export class EnemySystem {
   private nextUid = 1;
   private readonly bossLight: THREE.PointLight;
   private readonly baseColors: Record<string, THREE.Color>;
+  /** Aktueller Ruestungs-Multiplikator (Welt/Level/Ausruestungs-Vorsprung), vom Game gesetzt. */
+  armorScale = 1;
+  /** Ruestungsdurchdringung des Spielers, vom Game gesetzt. */
+  playerArmorPen = 0;
   private readonly bossCtx: BossContext;
   private readonly regularCtx: RegularBehaviorContext;
 
@@ -298,6 +303,7 @@ export class EnemySystem {
       baseScale,
       cycle,
       domain: options.domain ?? (kind === 'turret' || kind === 'tank' ? 'surface' : 'air'),
+      armor: computeEnemyArmor(kind, this.armorScale, options.armor),
       markTimer: 0,
       slowTimer: 0,
       slowFactor: 1,
@@ -384,6 +390,7 @@ export class EnemySystem {
     hitY: number,
     hitZ: number,
     mode?: PlayerMode,
+    armorPen = this.playerArmorPen,
   ): 'ignored' | 'hit' | 'killed' | 'immune' {
     if (enemy.state !== 'active' || !enemy.hittable) return 'ignored';
     if (mode) {
@@ -394,18 +401,24 @@ export class EnemySystem {
       }
       damage *= modeMul;
     }
-    // Boss-Schwachstelle: leuchtender Frontkern, 2x Schaden bei Direkttreffern.
+    // Boss-Schwachstelle: leuchtender Frontkern, 2x Schaden & ignoriert Ruestung.
+    let weakHit = false;
     if (enemy.kind === 'boss' && enemy.boss && !enemy.boss.dying) {
       const dxWeak = hitX - enemy.x;
       const dzWeak = hitZ - enemy.z;
       if (Math.abs(dxWeak) <= 2.0 && dzWeak >= enemy.radius * 0.15 && dzWeak <= enemy.radius + 1.6) {
+        weakHit = true;
         damage *= 2.0;
         enemy.boss.weakFlash = 0.18;
         this.effects.hitSpark(hitX, hitY, hitZ, [3.4, 2.5, 0.8], 1.6);
       }
     }
     // Markierung: +20 % Schaden aus allen Quellen, solange der Timer läuft.
-    const finalDamage = enemy.markTimer > 0 ? damage * 1.2 : damage;
+    let finalDamage = enemy.markTimer > 0 ? damage * 1.2 : damage;
+    // Ruestung: hyperbolische Schadensreduktion DR = armor / (armor + K), Schwachstelle ignoriert Ruestung.
+    if (!weakHit && enemy.armor > 0) {
+      finalDamage *= 1 - damageMitigation(enemy.armor, armorPen);
+    }
     enemy.hp -= finalDamage;
     enemy.hitFlash = 0.12;
 

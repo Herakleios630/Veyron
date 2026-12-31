@@ -8,7 +8,7 @@ export async function runCore(ctx) {
   await page.waitForTimeout(1100);
   s = await state();
   check('Titelmodus aktiv', s.mode === 'title', JSON.stringify({ mode: s.mode }));
-  check('Build-Version 1.5.0', s.version === '1.5.0', String(s.version));
+  check('Build-Version 1.6.0', s.version === '1.6.0', String(s.version));
   check('Branding: VEYRON als Titel & Logo', (await page.title()) === 'VEYRON' && (await page.textContent('.title-logo')) === 'VEYRON' && (await page.textContent('.boot-mark')) === 'VEYRON');
   check('Titel-Overlay sichtbar, HUD verborgen', !(await isHidden('#overlay-title')) && (await isHidden('#hud')));
   check('Attract-Modus feuert (Spieler-Bolzen)', s.bullets.player > 0);
@@ -102,7 +102,7 @@ export async function runCore(ctx) {
   await page.waitForTimeout(2300);
   s = await state();
   check('Welt 1 / Level 1 aktiv (Iron Frontier, Mini-Boss am Ende)', s.world === 0 && s.levelIndex === 1 && s.levelKind === 'miniboss' && s.zoneName === 'IRON FRONTIER', JSON.stringify({ world: s.world, level: s.levelIndex, kind: s.levelKind, zone: s.zoneName }));
-  check('Jedes Level dauert ~30 s + 2 s/Welt (Welt 1: 30–32 s)', s.stageDuration >= 30 && s.stageDuration <= 32, String(s.stageDuration));
+  check('Level deutlich länger (Welt 1: 48–51 s vor dem Boss)', s.stageDuration >= 48 && s.stageDuration <= 51, String(s.stageDuration));
   check('Level läuft & spawnt Gegner', s.stageTime > 1 && s.enemies > 0, JSON.stringify({ time: s.stageTime, enemies: s.enemies }));
   check('HUD zeigt WELT 01 · LEVEL 01', (await page.textContent('#wave-value')) === 'WELT 01 · LEVEL 01', await page.textContent('#wave-value'));
   const hudLayout = await page.evaluate(() => {
@@ -248,8 +248,8 @@ export async function runCore(ctx) {
   const domainTest = await page.evaluate(() => {
     const g = window.__veyron;
     g.waves.state = 'idle'; g.enemies.clear(); g.hazards.clear();
-    const t = g.enemies.spawn({ kind: 'turret', x: -3, z: -4, hpMul: 2, cycle: 0 });
-    const w = g.enemies.spawn({ kind: 'wasp', x: 3, z: -4, hpMul: 2, cycle: 0 });
+    const t = g.enemies.spawn({ kind: 'turret', x: -3, z: -4, hpMul: 2, cycle: 0, armor: 0 });
+    const w = g.enemies.spawn({ kind: 'wasp', x: 3, z: -4, hpMul: 2, cycle: 0, armor: 0 });
     const t0 = t.hp; const w0 = w.hp;
     const r1 = g.enemies.hitEnemy(t, 10, 1, 5, -4, 'flight'); const t1 = t.hp;
     const r2 = g.enemies.hitEnemy(t, 10, 1, 5, -4, 'ground'); const t2 = t.hp;
@@ -275,11 +275,34 @@ export async function runCore(ctx) {
     }))));
   });
   check('Gegner- & Projektil-Sichtbarkeit: Domänen-Ringe + Leucht-Halos aktiv', visibleInfo.markers >= 2 && visibleInfo.orbs >= 1 && visibleInfo.shells >= 1 && visibleInfo.orbsHalo >= 1 && visibleInfo.shellsHalo >= 1, JSON.stringify(visibleInfo));
+  const armorTest = await page.evaluate(() => {
+    const g = window.__veyron;
+    g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets();
+    const e1 = g.enemies.spawn({ kind: 'wasp', x: 0, z: -4, hpMul: 5, armor: 100, cycle: 0 }); e1.hp = 1000;
+    const r1 = g.enemies.hitEnemy(e1, 100, 1, 5, -4, 'flight', 0); const h1 = e1.hp;
+    g.enemies.clear();
+    const e2 = g.enemies.spawn({ kind: 'wasp', x: 0, z: -4, hpMul: 5, armor: 100, cycle: 0 }); e2.hp = 1000;
+    const r2 = g.enemies.hitEnemy(e2, 100, 1, 5, -4, 'flight', 0.5); const h2 = e2.hp;
+    g.enemies.clear();
+    return { r1, h1, r2, h2 };
+  });
+  check('Rüstung: hyperbolische Reduktion (100 Rüstung = 50 %, 50 % Penetration = 66,7 Schaden)', armorTest.r1 === 'hit' && Math.abs((1000 - armorTest.h1) - 50) < 0.01 && armorTest.r2 === 'hit' && Math.abs((1000 - armorTest.h2) - 66.67) < 0.05, JSON.stringify(armorTest));
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']);
+    for (const id of ['pulse', 'scatter', 'arc']) g.player.setWeaponLevel(id, 4);
+    for (const id of ['missile', 'drone', 'shield']) g.player.setSecondaryLevel(id, 4);
+    g.player.setOverdriveLevel(3);
+    g.waves.state = 'idle';
+  });
+  await page.waitForTimeout(140);
+  s = await state();
+  check('Adaptive Rüstung & Rüstungsdurchdringung skalieren mit Ausrüstung/Overdrive', s.enemyArmorScale > 1.6 && s.armorPenetration >= 0.17 && s.armorPenetration <= 0.19, JSON.stringify({ scale: s.enemyArmorScale, pen: s.armorPenetration }));
 
   const bossDomain = await page.evaluate(() => {
     const g = window.__veyron;
     g.enemies.clear(); g.player.forceMode('flight');
-    const b = g.enemies.spawn({ kind: 'boss', x: 0, z: -8, hpMul: 1, mini: true, bossName: 'TESTBOSS' });
+    const b = g.enemies.spawn({ kind: 'boss', x: 0, z: -8, hpMul: 1, mini: true, bossName: 'TESTBOSS', armor: 0 });
     b.hittable = true; b.boss.entering = false; b.state = 'active'; b.z = -8;
     const res = {};
     res.weak = [...b.boss.weakDomains];

@@ -95,6 +95,15 @@ export abstract class GameCore {
   protected runBaselineSecondary = 1;
   protected flakTimer = 0.6;
   protected ciwsTimer = 0.4;
+  protected flakBurstActive = false;
+  protected flakBurstRemaining = 0;
+  protected flakTickAcc = 0;
+  protected flakStreamAcc = 0;
+  protected flakAudioAcc = 0;
+  protected flakAimX = 0;
+  protected flakAimZ = -8;
+  protected flakAimValid = false;
+  protected flakBurstIndex = 0;
   protected empTimer = 2.4;
   protected flakIntercepted = 0;
   protected readonly flakShells: FlakShell[] = [];

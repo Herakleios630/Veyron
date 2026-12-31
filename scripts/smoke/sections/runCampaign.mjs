@@ -12,7 +12,7 @@ export async function runCampaign(ctx) {
   });
   await page.waitForTimeout(350);
   s = await state();
-  check('Level 5 ist ein Zwischenboss-Level', s.world === 0 && s.levelIndex === 5 && s.levelKind === 'miniboss' && s.stageDuration >= 30, JSON.stringify({ level: s.levelIndex, kind: s.levelKind, dur: s.stageDuration }));
+  check('Level 5 ist ein Zwischenboss-Level', s.world === 0 && s.levelIndex === 5 && s.levelKind === 'miniboss' && s.stageDuration >= 48, JSON.stringify({ level: s.levelIndex, kind: s.levelKind, dur: s.stageDuration }));
   const scoreBeforeMini = s.score;
   await page.evaluate(() => window.__veyron.debugSkipToBoss());
   await page.waitForFunction(() => Boolean(window.__veyron.enemies.boss && window.__veyron.enemies.boss.hittable), null, { timeout: 9000, polling: 80 });
@@ -77,7 +77,7 @@ export async function runCampaign(ctx) {
     audioZones.push(await page.evaluate(() => window.__veyron.audio.debugInfo().zone));
   }
   check('Alle 10 Welten sind anspringbar', worlds.every((x, i) => x.world === i && x.levelIndex === 1 && x.zoneName.length > 0) && new Set(worlds.map((x) => x.zoneName)).size === 10, JSON.stringify(worlds.map((x) => x.zoneName)));
-  check('Jedes Level in Welt 1/10 endet mit Boss & wird pro Welt länger', worlds[9].stageDuration > worlds[0].stageDuration && worlds[0].stageDuration >= 30 && worlds.every((x) => x.levelKind === 'miniboss'), `${worlds[0].stageDuration} -> ${worlds[9].stageDuration}`);
+  check('Jedes Level in Welt 1/10 endet mit Boss & wird pro Welt länger', worlds[9].stageDuration > worlds[0].stageDuration && worlds[0].stageDuration >= 48 && worlds[0].stageDuration <= 51 && worlds.every((x) => x.levelKind === 'miniboss'), `${worlds[0].stageDuration} -> ${worlds[9].stageDuration}`);
   check('Audio-Zonen decken city/asteroid/planet ab', audioZones.includes('city') && audioZones.includes('asteroid') && audioZones.includes('planet'), JSON.stringify(audioZones));
   check('Welt 10 heißt OMEGA PRIME', worlds[9].zoneName === 'OMEGA PRIME', worlds[9].zoneName);
   const w1Kinds = [];
@@ -86,7 +86,7 @@ export async function runCampaign(ctx) {
     await page.waitForTimeout(60);
     w1Kinds.push(await state());
   }
-  check('Welt 1: Level 1–9 mit Mini-Boss, Level 10 mit Weltboss (je 30–32 s)', w1Kinds.slice(0, 9).every((x) => x.levelKind === 'miniboss') && w1Kinds[9].levelKind === 'boss' && w1Kinds.every((x) => x.stageDuration >= 30 && x.stageDuration <= 32), JSON.stringify(w1Kinds.map((x) => ({ l: x.levelIndex, k: x.levelKind, d: x.stageDuration }))));
+  check('Welt 1: Level 1–9 mit Mini-Boss, Level 10 mit Weltboss (je 48–51 s)', w1Kinds.slice(0, 9).every((x) => x.levelKind === 'miniboss') && w1Kinds[9].levelKind === 'boss' && w1Kinds.every((x) => x.stageDuration >= 48 && x.stageDuration <= 51), JSON.stringify(w1Kinds.map((x) => ({ l: x.levelIndex, k: x.levelKind, d: x.stageDuration }))));
   await resetArena();
   await page.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.debugJumpToStage(9, 10); });
   await page.waitForTimeout(300);
