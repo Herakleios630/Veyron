@@ -20,3 +20,7 @@ captures/
 # Generierte Web-Assets für Android (per npm run android:sync erzeugen)
 app/src/main/assets/www/
 android-build.log
+
+# Python
+__pycache__/
+*.pyc
