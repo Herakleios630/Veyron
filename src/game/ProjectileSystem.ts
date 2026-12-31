@@ -1,0 +1,253 @@
+import * as THREE from 'three';
+import type { Rgb } from './constants';
+
+export interface PlayerBullet {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  damage: number;
+  life: number;
+  scale: number;
+  r: number;
+  g: number;
+  b: number;
+  /** Anzahl zusätzlicher Gegner, die dieser Bolzen durchschlagen kann (0 = stoppt beim ersten Treffer). */
+  pierce: number;
+  /** Flächenschaden-Radius in Weltunits (0 = keiner). */
+  splash: number;
+  /** Anzahl Kettenblitz-Sprünge auf weitere Ziele (0 = kein Kettenblitz). */
+  chain: number;
+  /** Maximale Distanz eines Kettenblitz-Sprungs. */
+  chainRange: number;
+  /** Bereits getroffene Gegner-UIDs (verhindert Mehrfachtreffer durchschlagender Bolzen). */
+  hitUids: number[];
+}
+
+export interface PlayerBulletOptions {
+  pierce?: number;
+  splash?: number;
+  life?: number;
+  chain?: number;
+  chainRange?: number;
+}
+
+export interface EnemyBullet {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  radius: number;
+  life: number;
+  phase: number;
+  r: number;
+  g: number;
+  b: number;
+}
+
+const PLAYER_CAP = 180;
+const ENEMY_CAP = 520;
+
+/**
+ * Instanzierte Projektilsysteme: Spieler-Bolzen (gestreckte Oktaeder) und
+ * gegnerische Plasma-Orbs (Kugeln), jeweils als ein InstancedMesh mit
+ * HDR-Instanzfarben, additivem Blending und Bloom.
+ */
+export class ProjectileSystem {
+  readonly playerBullets: PlayerBullet[] = [];
+  readonly enemyBullets: EnemyBullet[] = [];
+
+  private readonly playerMesh: THREE.InstancedMesh;
+  private readonly enemyMesh: THREE.InstancedMesh;
+  private readonly dummy = new THREE.Object3D();
+  private readonly color = new THREE.Color();
+  private playerCount = 0;
+  private enemyCount = 0;
+
+  constructor(scene: THREE.Scene) {
+    const playerGeo = new THREE.OctahedronGeometry(0.5, 0);
+    playerGeo.scale(0.3, 0.3, 2.35);
+    const playerMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+    });
+    this.playerMesh = new THREE.InstancedMesh(playerGeo, playerMat, PLAYER_CAP);
+    this.playerMesh.name = 'InstancedPlayerBolts';
+    this.playerMesh.frustumCulled = false;
+    this.playerMesh.renderOrder = 21;
+    this.playerMesh.count = 0;
+    scene.add(this.playerMesh);
+
+    const enemyGeo = new THREE.SphereGeometry(0.36, 12, 8);
+    const enemyMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+    });
+    this.enemyMesh = new THREE.InstancedMesh(enemyGeo, enemyMat, ENEMY_CAP);
+    this.enemyMesh.name = 'InstancedEnemyOrbs';
+    this.enemyMesh.frustumCulled = false;
+    this.enemyMesh.renderOrder = 21;
+    this.enemyMesh.count = 0;
+    scene.add(this.enemyMesh);
+
+    this.color.setRGB(0, 0, 0);
+    for (let i = 0; i < PLAYER_CAP; i++) this.playerMesh.setColorAt(i, this.color);
+    for (let i = 0; i < ENEMY_CAP; i++) this.enemyMesh.setColorAt(i, this.color);
+    if (this.playerMesh.instanceColor) this.playerMesh.instanceColor.needsUpdate = true;
+    if (this.enemyMesh.instanceColor) this.enemyMesh.instanceColor.needsUpdate = true;
+  }
+
+  spawnPlayer(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    damage: number,
+    color: Rgb,
+    scale = 1,
+    options: PlayerBulletOptions = {},
+  ): void {
+    if (this.playerBullets.length >= PLAYER_CAP) return;
+    this.playerBullets.push({
+      x,
+      y,
+      z,
+      vx,
+      vy,
+      vz,
+      damage,
+      life: options.life ?? 1.5,
+      scale,
+      r: color[0],
+      g: color[1],
+      b: color[2],
+      pierce: options.pierce ?? 0,
+      splash: options.splash ?? 0,
+      chain: options.chain ?? 0,
+      chainRange: options.chainRange ?? 0,
+      hitUids: [],
+    });
+  }
+
+  spawnEnemy(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    radius: number,
+    color: Rgb,
+    brightness = 1,
+  ): void {
+    if (this.enemyBullets.length >= ENEMY_CAP) return;
+    this.enemyBullets.push({
+      x,
+      y,
+      z,
+      vx,
+      vy,
+      vz,
+      radius,
+      life: 9,
+      phase: Math.random() * Math.PI * 2,
+      r: color[0] * brightness,
+      g: color[1] * brightness,
+      b: color[2] * brightness,
+    });
+  }
+
+  update(dt: number, time: number): void {
+    // --- Spieler-Bolzen ---
+    let w = 0;
+    for (let i = 0; i < this.playerBullets.length; i++) {
+      const b = this.playerBullets[i];
+      b.life -= dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      if (b.life <= 0 || b.z < -54 || Math.abs(b.x) > 30) continue;
+      this.playerBullets[w++] = b;
+    }
+    this.playerBullets.length = w;
+    this.playerCount = w;
+    this.playerMesh.count = w;
+    for (let i = 0; i < w; i++) {
+      const b = this.playerBullets[i];
+      this.dummy.position.set(b.x, b.y, b.z);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.setScalar(b.scale);
+      this.dummy.updateMatrix();
+      this.playerMesh.setMatrixAt(i, this.dummy.matrix);
+      this.color.setRGB(b.r, b.g, b.b);
+      this.playerMesh.setColorAt(i, this.color);
+    }
+    if (w > 0) {
+      this.playerMesh.instanceMatrix.needsUpdate = true;
+      if (this.playerMesh.instanceColor) this.playerMesh.instanceColor.needsUpdate = true;
+    }
+
+    // --- Gegner-Orbs ---
+    w = 0;
+    for (let i = 0; i < this.enemyBullets.length; i++) {
+      const b = this.enemyBullets[i];
+      b.life -= dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      if (b.life <= 0 || b.z > 17 || Math.abs(b.x) > 32 || b.y < 0.2) continue;
+      this.enemyBullets[w++] = b;
+    }
+    this.enemyBullets.length = w;
+    this.enemyCount = w;
+    this.enemyMesh.count = w;
+    for (let i = 0; i < w; i++) {
+      const b = this.enemyBullets[i];
+      const pulse = 1 + 0.12 * Math.sin(time * 9 + b.phase);
+      this.dummy.position.set(b.x, b.y, b.z);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.setScalar(pulse * (b.radius / 0.36) * 0.92);
+      this.dummy.updateMatrix();
+      this.enemyMesh.setMatrixAt(i, this.dummy.matrix);
+      this.color.setRGB(b.r, b.g, b.b);
+      this.enemyMesh.setColorAt(i, this.color);
+    }
+    if (w > 0) {
+      this.enemyMesh.instanceMatrix.needsUpdate = true;
+      if (this.enemyMesh.instanceColor) this.enemyMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  clearEnemyBullets(): void {
+    this.enemyBullets.length = 0;
+    this.enemyMesh.count = 0;
+    this.enemyCount = 0;
+  }
+
+  clear(): void {
+    this.playerBullets.length = 0;
+    this.enemyBullets.length = 0;
+    this.playerMesh.count = 0;
+    this.enemyMesh.count = 0;
+    this.playerCount = 0;
+    this.enemyCount = 0;
+  }
+
+  get debugCounts(): { player: number; enemy: number } {
+    return { player: this.playerCount, enemy: this.enemyCount };
+  }
+}

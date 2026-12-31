@@ -1,0 +1,22 @@
+node_modules
+dist
+.vite
+*.log
+.DS_Store
+test-output
+
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Generierte Web-Assets für Android (per npm run android:sync erzeugen)
+app/src/main/assets/www/
+android-build.log

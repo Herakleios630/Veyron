@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="space_950">#02050E</color>
+    <color name="space_900">#040713</color>
+    <color name="cyan_400">#52F1FF</color>
+    <color name="ice">#EEFAFF</color>
+    <color name="muted">#8FA8C7</color>
+    <color name="danger">#FFD7E6</color>
+    <color name="ic_launcher_background">#040713</color>
+</resources>

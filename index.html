@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#040713" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23040713'/%3E%3Cpath d='M14 12h12l12 16 12-16h12L42 36l20 16H50L32 36 14 52H2l20-16z' fill='%2352f1ff'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="XENON // RECLAMATION – ein vertikaler Shoot-'em-up-Klon im Geist des C64-/PC-Klassikers von 1988, mit PBR, planaren Reflexionen, Bloom, volumetrischem Licht und Color Grading."
+    />
+    <title>XENON // RECLAMATION</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="Xenon-RECLAMATION-Spielfeld"></canvas>
+
+      <div id="fx-damage" class="fx-damage" aria-hidden="true"></div>
+      <div id="fx-pickup" class="fx-pickup" aria-hidden="true"></div>
+
+      <div id="hud" class="hud is-hidden" aria-live="off">
+        <header class="hud-top">
+          <section class="hud-block hud-score">
+            <span class="eyebrow">SCORE</span>
+            <strong id="score-value" class="score-value">000000</strong>
+            <span class="hud-sub">BEST <b id="highscore-value">000000</b></span>
+          </section>
+
+          <section class="hud-block hud-wave">
+            <span class="eyebrow">SEKTOR</span>
+            <strong id="wave-value" class="wave-value">WELLE 01</strong>
+            <span id="zone-value" class="zone-value">IONENMEER</span>
+            <div class="cycle-pips" aria-hidden="true">
+              <i class="pip"></i><i class="pip"></i><i class="pip"></i><i class="pip is-boss"></i>
+            </div>
+          </section>
+
+          <section class="hud-block hud-status">
+            <div class="status-line">
+              <span class="eyebrow">HÜLLE</span>
+              <span class="hull-readout">
+                <b id="shield-value" class="shield-value" aria-label="Schildladungen"></b>
+                <b id="hull-value">100</b>
+              </span>
+            </div>
+            <div class="meter meter-hull"><div id="hull-fill" class="meter-fill"></div></div>
+            <div class="status-line status-meta">
+              <span>LEBEN <b id="lives-value">◆ ◆ ◆</b></span>
+              <span>WAFFE <b id="weapon-value">PULS I</b></span>
+            </div>
+            <div class="status-line status-meta status-meta-sub">
+              <span>RAKETEN <b id="missile-value">–</b></span>
+              <span>DROHNEN <b id="wing-value">–</b></span>
+              <span>BONUS <b id="bonus-value">+0 %</b></span>
+            </div>
+          </section>
+
+          <div id="boss-bar" class="boss-bar is-hidden">
+            <div class="boss-head">
+              <span id="boss-name">XENON-KERN</span>
+              <span id="boss-phase">PHASE I</span>
+            </div>
+            <div class="boss-track">
+              <div id="boss-fill" class="boss-fill"></div>
+              <i class="boss-tick" style="left: 33.333%"></i>
+              <i class="boss-tick" style="left: 66.666%"></i>
+            </div>
+          </div>
+        </header>
+
+        <div id="combo" class="combo is-hidden">
+          <strong id="combo-value">×2</strong>
+          <span>COMBO</span>
+          <div class="combo-track"><i id="combo-fill"></i></div>
+        </div>
+
+        <div id="announce" class="announce" aria-live="polite">
+          <span id="announce-kicker" class="announce-kicker"></span>
+          <strong id="announce-title" class="announce-title"></strong>
+          <span id="announce-sub" class="announce-sub"></span>
+        </div>
+
+        <footer class="hud-bottom">
+          <span class="hud-hint">
+            <span class="hud-hint-desktop">WASD / PFEILE bewegen · LEERTASTE / KLICK feuern · SHIFT Präzision</span>
+            <span class="hud-hint-touch">LINKS: JOYSTICK · RECHTS: FEUER · II: PAUSE</span>
+          </span>
+          <div class="hud-controls">
+            <span class="hud-toggles"><b id="mute-indicator">TON AN</b><b>M TON · P PAUSE</b></span>
+            <button id="btn-pause" class="hud-pause" type="button" aria-label="Pause">
+              <i class="pause-glyph" aria-hidden="true"></i>
+              <span>PAUSE</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+
+      <div id="popups" class="popups" aria-hidden="true"></div>
+
+      <div id="touch-controls" class="touch-controls" aria-hidden="true">
+        <div id="touch-stick" class="touch-stick">
+          <span class="touch-stick-knob"></span>
+        </div>
+        <div id="touch-fire" class="touch-fire">
+          <span>FEUER</span>
+        </div>
+      </div>
+
+      <section id="overlay-title" class="overlay overlay-title">
+        <div class="title-panel">
+          <p class="title-kicker"><span class="kicker-dot"></span>BITMAP-BROTHERS-HOMMAGE · 1988 → 2088</p>
+          <h1 class="title-logo" data-text="XENON">XENON</h1>
+          <p class="title-sub">RECLAMATION</p>
+          <p class="title-copy">
+            Die Biosphäre ist gefallen. Über dem ionisierten Meer erhebt sich der Xenon-Kern.
+            Steuere deinen Interzeptor durch das Sperrfeuer, sammle Upgrade-Kapseln und wähle zwischen
+            Primärwaffen, Zielraketen, Feuerleitung und Panzerung – dann brenne den Kern aus.
+          </p>
+
+          <ul class="feature-chips" aria-label="Grafiktechniken">
+            <li>PROZEDURALES INSTANCING</li>
+            <li>PBR-TEXTUREN</li>
+            <li>PLANARE REFLEXION</li>
+            <li>EMISSIVES BLOOM</li>
+            <li>VOLUMETRISCHES LICHT</li>
+            <li>COLOR GRADING</li>
+          </ul>
+
+          <div class="controls-grid controls-desktop">
+            <div class="control-card">
+              <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span class="or">/</span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></div>
+              <span>Bewegen</span>
+            </div>
+            <div class="control-card">
+              <div class="keys"><kbd class="wide">LEERTASTE</kbd><span class="or">/</span><kbd class="wide">KLICK</kbd></div>
+              <span>Feuern (halten)</span>
+            </div>
+            <div class="control-card">
+              <div class="keys"><kbd class="wide">SHIFT</kbd></div>
+              <span>Präzisionsflug</span>
+            </div>
+            <div class="control-card">
+              <div class="keys"><kbd>P</kbd><kbd>M</kbd></div>
+              <span>Pause / Ton</span>
+            </div>
+          </div>
+          <div class="controls-grid controls-touch">
+            <div class="control-card">
+              <div class="keys"><kbd class="wide">JOYSTICK</kbd></div>
+              <span>Links: bewegen</span>
+            </div>
+            <div class="control-card">
+              <div class="keys"><kbd class="wide">FEUER</kbd></div>
+              <span>Rechts: feuern (halten)</span>
+            </div>
+            <div class="control-card">
+              <div class="keys"><kbd class="wide">TIPPEN</kbd></div>
+              <span>Upgrade wählen</span>
+            </div>
+            <div class="control-card">
+              <div class="keys"><kbd class="wide">II</kbd></div>
+              <span>Pause / Ton</span>
+            </div>
+          </div>
+
+          <div class="title-actions">
+            <button id="btn-start" class="btn btn-primary" type="button">
+              <span>EINSATZ STARTEN</span>
+              <kbd>ENTER</kbd>
+            </button>
+            <p class="title-best">REKORD <b id="title-highscore">000000</b></p>
+          </div>
+          <p class="title-note title-note-desktop">Maus oder Touch: gedrückt halten &amp; ziehen, um zu steuern und zu feuern.</p>
+          <p class="title-note title-note-touch">Touch: links Joystick, rechts Feuerknopf (halten) – Upgrade-Karten antippen.</p>
+        </div>
+        <p class="title-credit">Inspiriert von <b>XENON</b> (The Bitmap Brothers, 1988) · Eigenständige Neuinterpretation, keine Original-Assets</p>
+      </section>
+
+      <section id="overlay-upgrade" class="overlay overlay-upgrade is-hidden" aria-label="Upgrade wählen">
+        <div class="upgrade-panel">
+          <p class="title-kicker gold"><span class="kicker-dot"></span>UPGRADE-KAPSEL GESICHERT // WÄHLE EIN MODUL</p>
+          <h2 class="upgrade-title">UPGRADE WÄHLEN</h2>
+          <p class="upgrade-sub">
+            <span class="upgrade-sub-desktop">Die Auswahl wird sofort installiert. Tippe <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> oder klicke eine Karte an.</span>
+            <span class="upgrade-sub-touch">Die Auswahl wird sofort installiert. Tippe eine Karte an.</span>
+          </p>
+          <div id="upgrade-cards" class="upgrade-cards" role="group" aria-label="Verfügbare Upgrades"></div>
+        </div>
+      </section>
+
+      <section id="overlay-pause" class="overlay overlay-mini is-hidden" aria-label="Pause">
+        <div class="mini-panel">
+          <p class="title-kicker">SYSTEM ANGEHALTEN</p>
+          <h2>PAUSE</h2>
+          <p class="mini-copy">Der Sektor wartet nicht ewig.</p>
+          <div class="mini-actions">
+            <button id="btn-resume" class="btn btn-primary" type="button"><span>FORTSETZEN</span><kbd>P</kbd></button>
+            <button id="btn-pause-restart" class="btn btn-ghost" type="button">NEUSTART</button>
+            <button id="btn-pause-mute" class="btn btn-ghost" type="button">TON: AN</button>
+            <button id="btn-pause-quality" class="btn btn-ghost" type="button">GRAFIK: AUTO</button>
+            <button id="btn-pause-title" class="btn btn-ghost" type="button">ZUM TITEL</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="overlay-gameover" class="overlay overlay-gameover is-hidden" aria-label="Game Over">
+        <div class="gameover-panel">
+          <p class="title-kicker danger">VERBINDUNG ZUM INTERZEPTOR VERLOREN</p>
+          <h2 class="gameover-title">SIGNAL VERLOREN</h2>
+          <p id="gameover-note" class="gameover-note">Der Xenon-Kern übernimmt den Sektor.</p>
+
+          <div class="stats-grid">
+            <div class="stat stat-main">
+              <span>ENDPUNKTZAHL</span>
+              <strong id="stat-score">000000</strong>
+            </div>
+            <div class="stat">
+              <span>REKORD</span>
+              <strong id="stat-best">000000</strong>
+            </div>
+            <div class="stat">
+              <span>WELLE</span>
+              <strong id="stat-wave">01</strong>
+            </div>
+            <div class="stat">
+              <span>ABSCHÜSSE</span>
+              <strong id="stat-kills">0</strong>
+            </div>
+            <div class="stat">
+              <span>TREFFERQUOTE</span>
+              <strong id="stat-accuracy">0 %</strong>
+            </div>
+            <div class="stat">
+              <span>MAX. COMBO</span>
+              <strong id="stat-combo">×1.0</strong>
+            </div>
+            <div class="stat">
+              <span>XENON-KERN</span>
+              <strong id="stat-core">AKTIV</strong>
+            </div>
+          </div>
+
+          <div class="mini-actions">
+            <button id="btn-retry" class="btn btn-primary" type="button"><span>NEUER VERSUCH</span><kbd>ENTER</kbd></button>
+            <button id="btn-gameover-title" class="btn btn-ghost" type="button">ZUM TITELBILDSCHIRM</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="rotate-hint" class="rotate-hint is-hidden" role="dialog" aria-label="Bildschirm drehen">
+        <div class="rotate-icon" aria-hidden="true"><span></span></div>
+        <p class="title-kicker">LANDSCAPE ERFORDERLICH</p>
+        <h2>BITTE GERÄT DREHEN</h2>
+        <p class="rotate-copy">XENON // RECLAMATION benötigt für den vollen Spielbereich das Querformat.</p>
+      </div>
+
+      <div id="boot" class="boot">
+        <div class="boot-inner">
+          <span class="boot-mark">XENON</span>
+          <span class="boot-label">SYSTEM WIRD INITIALISIERT</span>
+          <div class="boot-bar"><i></i></div>
+        </div>
+      </div>
+
+      <div id="fatal" class="fatal is-hidden" role="alert"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+{
+  "name": "xenon-reclamation",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Xenon-inspirierter vertikaler Shoot-'em-up-Klon mit moderner Three.js-Grafikpipeline",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs",
+    "android:sync": "node scripts/android-build.mjs sync",
+    "android:debug": "node scripts/android-build.mjs debug",
+    "android:release": "node scripts/android-build.mjs release"
+  },
+  "dependencies": {
+    "@fontsource/orbitron": "^6.0.0",
+    "@fontsource/rajdhani": "^6.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  }
+}
