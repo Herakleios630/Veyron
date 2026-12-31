@@ -472,9 +472,9 @@ export function getWorld(index: number): WorldDef {
 }
 
 export function stageKind(levelIndex: number): StageKind {
-  if (levelIndex === 5) return 'miniboss';
+  // Jedes Level endet mit einem Boss: Level 1–9 mit dem Welt-Mini-Boss, Level 10 mit dem Welt-Endboss.
   if (levelIndex === 10) return 'boss';
-  return 'normal';
+  return 'miniboss';
 }
 
 export function levelNumber(worldIndex: number, levelIndex: number): number {

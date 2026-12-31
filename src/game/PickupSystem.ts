@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { clamp, damp, WORLD, type Rgb } from './constants';
 import { hdrColor } from '../graphics/materials';
 
-export type PickupKind = 'upgrade' | 'repair';
+export type PickupKind = 'upgrade' | 'repair' | 'life' | 'shield' | 'credits';
+export const PICKUP_KINDS: readonly PickupKind[] = ['upgrade', 'repair', 'life', 'shield', 'credits'];
 
 export interface Pickup {
   kind: PickupKind;
@@ -18,8 +19,21 @@ export interface Pickup {
   seed: number;
 }
 
-const UPGRADE_COLOR: Rgb = [2.35, 1.05, 0.3];
-const REPAIR_COLOR: Rgb = [0.34, 2.0, 1.0];
+interface PickupStyle {
+  color: Rgb;
+  accent: string;
+  glyph: string;
+  font: string;
+  name: string;
+}
+
+const PICKUP_STYLES: Record<PickupKind, PickupStyle> = {
+  upgrade: { color: [2.35, 1.05, 0.3], accent: '#ffc45c', glyph: 'U', font: '900 58px "Arial Black", Impact, sans-serif', name: 'PickupUpgrade' },
+  repair: { color: [0.34, 2.0, 1.0], accent: '#7dffc7', glyph: '+', font: '900 58px "Arial Black", Impact, sans-serif', name: 'PickupRepair' },
+  life: { color: [2.3, 0.6, 1.0], accent: '#ff9cc4', glyph: '♥', font: '900 56px "Arial Black", Impact, sans-serif', name: 'PickupLife' },
+  shield: { color: [0.4, 1.8, 2.9], accent: '#8fe9ff', glyph: '◆', font: '900 54px "Arial Black", Impact, sans-serif', name: 'PickupShield' },
+  credits: { color: [2.35, 1.65, 0.4], accent: '#ffe08a', glyph: '$', font: '900 60px "Arial Black", Impact, sans-serif', name: 'PickupCredits' },
+};
 
 function createLabelTexture(kind: PickupKind): THREE.CanvasTexture {
   const size = 128;
@@ -28,7 +42,8 @@ function createLabelTexture(kind: PickupKind): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas context unavailable');
-  const accent = kind === 'upgrade' ? '#ffc45c' : '#7dffc7';
+  const style = PICKUP_STYLES[kind];
+  const accent = style.accent;
 
   ctx.clearRect(0, 0, size, size);
   ctx.fillStyle = 'rgba(3, 9, 22, 0.82)';
@@ -45,8 +60,8 @@ function createLabelTexture(kind: PickupKind): THREE.CanvasTexture {
   ctx.fillStyle = accent;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '900 58px "Arial Black", Impact, sans-serif';
-  ctx.fillText(kind === 'upgrade' ? 'U' : '+', size / 2, size / 2 + 4);
+  ctx.font = style.font;
+  ctx.fillText(style.glyph, size / 2, size / 2 + 4);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -64,7 +79,7 @@ export class PickupSystem {
   halfWidth: number = WORLD.halfWidth;
 
   private readonly group = new THREE.Group();
-  private readonly pools: Record<PickupKind, Pickup[]> = { upgrade: [], repair: [] };
+  private readonly pools: Record<PickupKind, Pickup[]> = { upgrade: [], repair: [], life: [], shield: [], credits: [] };
   private readonly gemGeometry = new THREE.OctahedronGeometry(0.62, 0);
   private readonly ringGeometry = new THREE.TorusGeometry(1.02, 0.055, 8, 32).rotateX(Math.PI / 2);
   private readonly gemMaterials: Record<PickupKind, THREE.MeshBasicMaterial>;
@@ -93,9 +108,27 @@ export class PickupSystem {
         depthTest: false,
       });
 
-    this.gemMaterials = { upgrade: makeSolid(UPGRADE_COLOR), repair: makeSolid(REPAIR_COLOR) };
-    this.ringMaterials = { upgrade: makeRing(UPGRADE_COLOR), repair: makeRing(REPAIR_COLOR) };
-    this.labelMaterials = { upgrade: makeLabel('upgrade'), repair: makeLabel('repair') };
+    this.gemMaterials = {
+      upgrade: makeSolid(PICKUP_STYLES.upgrade.color),
+      repair: makeSolid(PICKUP_STYLES.repair.color),
+      life: makeSolid(PICKUP_STYLES.life.color),
+      shield: makeSolid(PICKUP_STYLES.shield.color),
+      credits: makeSolid(PICKUP_STYLES.credits.color),
+    };
+    this.ringMaterials = {
+      upgrade: makeRing(PICKUP_STYLES.upgrade.color),
+      repair: makeRing(PICKUP_STYLES.repair.color),
+      life: makeRing(PICKUP_STYLES.life.color),
+      shield: makeRing(PICKUP_STYLES.shield.color),
+      credits: makeRing(PICKUP_STYLES.credits.color),
+    };
+    this.labelMaterials = {
+      upgrade: makeLabel('upgrade'),
+      repair: makeLabel('repair'),
+      life: makeLabel('life'),
+      shield: makeLabel('shield'),
+      credits: makeLabel('credits'),
+    };
   }
 
   spawn(kind: PickupKind, x: number, y: number, z: number): void {
@@ -104,7 +137,7 @@ export class PickupSystem {
       pickup.group.visible = true;
     } else {
       const group = new THREE.Group();
-      group.name = kind === 'upgrade' ? 'PickupUpgrade' : 'PickupRepair';
+      group.name = PICKUP_STYLES[kind].name;
 
       const gem = new THREE.Mesh(this.gemGeometry, this.gemMaterials[kind]);
       gem.scale.set(1, 1.35, 1);

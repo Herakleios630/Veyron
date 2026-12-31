@@ -23,6 +23,9 @@ export interface Missile {
   target: Enemy | null;
   trailAcc: number;
   seed: number;
+  multiTarget: boolean;
+  mark: number;
+  salvoIndex: number;
 }
 
 export interface MissileLaunchOptions {
@@ -30,6 +33,9 @@ export interface MissileLaunchOptions {
   turnRate: number;
   damage: number;
   splash: number;
+  multiTarget?: boolean;
+  mark?: number;
+  salvoIndex?: number;
 }
 
 const MAX_MISSILES = 64;
@@ -108,6 +114,9 @@ export class MissileSystem {
       target: null,
       trailAcc: Math.random() * 0.02,
       seed: Math.random() * 10,
+      multiTarget: options.multiTarget === true,
+      mark: options.mark ?? 0,
+      salvoIndex: options.salvoIndex ?? 0,
     });
   }
 
@@ -181,6 +190,17 @@ export class MissileSystem {
       const e = enemies[i];
       if (e.state !== 'active' || !e.hittable) continue;
       if (e.z > m.z + 4) continue; // Ziele hinter der Rakete ignorieren
+      if (m.multiTarget) {
+        let taken = false;
+        for (let k = 0; k < this.missiles.length; k++) {
+          const other = this.missiles[k];
+          if (other !== m && other.salvoIndex === m.salvoIndex && other.target === e) {
+            taken = true;
+            break;
+          }
+        }
+        if (taken) continue;
+      }
       const dx = e.x - m.x;
       const dz = e.z - m.z;
       let score = Math.hypot(dx, dz * 0.55) + m.seed * 0.02;

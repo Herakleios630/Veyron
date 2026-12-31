@@ -6,9 +6,9 @@ import type { ProjectileSystem } from './ProjectileSystem';
 import type { Effects } from './Effects';
 import type { AudioSystem } from './AudioSystem';
 import type { MissileSystem } from './MissileSystem';
+import type { ShipSkin } from './cosmetics';
 import {
-  DRONE_DAMAGE,
-  DRONE_INTERVAL,
+  DRONE_LEVELS,
   MAX_ARMOR_LEVEL,
   MAX_OVERDRIVE_LEVEL,
   MAX_SECONDARY_LEVELS,
@@ -20,6 +20,8 @@ import {
   OVERDRIVE_DAMAGE_STEP,
   OVERDRIVE_RATE_FACTOR,
   SECONDARY_IDS,
+  SHIELD_INVULN_TIMES,
+  SHIELD_PULSE_RADIUS,
   SHIELD_RECHARGE_TIMES,
   WEAPONS,
   WEAPON_IDS,
@@ -108,6 +110,10 @@ export class Player {
   private missileTimer = 0.6;
   private missileSalvoIndex = 0;
   private droneTimer = 0.3;
+  private rushTimer = 0;
+  private nanoEmergencyCd = 0;
+  private nanoAdrenalineTimer = 0;
+  private nanoPhoenixCd = 0;
   private shieldRechargeTimer = 0;
   private bank = 0;
   private pitch = 0;
@@ -118,6 +124,8 @@ export class Player {
   private readonly tmpB = new THREE.Vector3();
   private readonly droneRoot = new THREE.Group();
   private readonly drones: THREE.Group[] = [];
+  private readonly droneCoreMaterial: THREE.MeshBasicMaterial;
+  private readonly droneRingMaterial: THREE.MeshBasicMaterial;
 
   constructor(
     scene: THREE.Scene,
@@ -133,12 +141,12 @@ export class Player {
     this.droneRoot.name = 'EscortDrones';
     this.droneRoot.visible = false;
     scene.add(this.droneRoot);
-    const coreMaterial = new THREE.MeshBasicMaterial({
+    this.droneCoreMaterial = new THREE.MeshBasicMaterial({
       color: hdrColor(DRONE_COLOR),
       toneMapped: true,
       fog: false,
     });
-    const ringMaterial = new THREE.MeshBasicMaterial({
+    this.droneRingMaterial = new THREE.MeshBasicMaterial({
       color: hdrColor([0.55, 2.1, 2.9]),
       blending: THREE.AdditiveBlending,
       transparent: true,
@@ -146,6 +154,8 @@ export class Player {
       depthWrite: false,
       fog: false,
     });
+    const coreMaterial = this.droneCoreMaterial;
+    const ringMaterial = this.droneRingMaterial;
     const coreGeometry = new THREE.OctahedronGeometry(0.3, 0);
     coreGeometry.scale(1, 1.35, 0.9);
     const ringGeometry = new THREE.TorusGeometry(0.52, 0.035, 6, 18);
@@ -268,7 +278,39 @@ export class Player {
     this.missileTimer = 0.5;
     this.droneTimer = 0.3;
     this.fireTimer = 0;
+    this.rushTimer = 0;
+    this.nanoEmergencyCd = 0;
+    this.nanoAdrenalineTimer = 0;
+    this.nanoPhoenixCd = 0;
     this.syncDrones();
+  }
+
+  /** Wendet eine gekaufte Schiff-Lackierung auf Modell, Flammen, Licht & Drohnen an. */
+  applySkin(skin: ShipSkin): void {
+    this.model.hullMaterial.color.setHex(skin.hull);
+    this.model.wingMaterial.color.setHex(skin.wing);
+    this.model.glowMaterial.color.setRGB(skin.glow[0], skin.glow[1], skin.glow[2]);
+    this.model.glowSolidMaterial.color.setRGB(skin.glowSolid[0], skin.glowSolid[1], skin.glowSolid[2]);
+    this.model.flameMaterial.color.setRGB(skin.flame[0], skin.flame[1], skin.flame[2]);
+    this.model.haloMaterial.color.setRGB(skin.glow[0] * 0.5, skin.glow[1] * 0.55, skin.glow[2] * 0.58);
+    this.model.engineLight.color.setHex(skin.light);
+    this.droneCoreMaterial.color.setRGB(skin.glowSolid[0], skin.glowSolid[1], skin.glowSolid[2]);
+    this.droneRingMaterial.color.setRGB(skin.glow[0], skin.glow[1], skin.glow[2]);
+  }
+
+  /** Kleines Leben-Pickup: +1 Leben bis max. 5. */
+  grantLife(): boolean {
+    if (this.lives >= 5) return false;
+    this.lives += 1;
+    return true;
+  }
+
+  /** Kleines Schild-Pickup: +1 Schildladung (auch als temporäre Ladung ohne Schildsystem). */
+  grantShieldCharge(): boolean {
+    const cap = Math.max(1, this.shieldLevel);
+    if (this.shieldCharges >= cap) return false;
+    this.shieldCharges = Math.min(cap, this.shieldCharges + 1);
+    return true;
   }
 
   switchPrimary(slot: number): boolean {
@@ -540,9 +582,11 @@ export class Player {
       this.x = clamp(this.x + vx * dt, -this.halfWidth, this.halfWidth);
       this.z = clamp(this.z + vz * dt, WORLD.playerMinZ, WORLD.playerMaxZ);
 
+      if (this.rushTimer > 0) this.rushTimer = Math.max(0, this.rushTimer - dt);
       if (control.fire) {
         const spec = WEAPONS[this.activeWeapon].levels[this.activeLevel - 1];
-        const interval = spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, this.overdriveLevel);
+        const rushFactor = this.rushTimer > 0 && spec.perks.killRush ? 0.78 : 1;
+        const interval = spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, this.overdriveLevel) * rushFactor;
         this.fireTimer -= dt;
         let shots = 0;
         while (this.fireTimer <= 0 && shots < 2) {
@@ -576,8 +620,19 @@ export class Player {
 
   private updateNano(dt: number): void {
     const level = this.nanoLevel;
+    if (this.nanoEmergencyCd > 0) this.nanoEmergencyCd = Math.max(0, this.nanoEmergencyCd - dt);
+    if (this.nanoPhoenixCd > 0) this.nanoPhoenixCd = Math.max(0, this.nanoPhoenixCd - dt);
+    if (this.nanoAdrenalineTimer > 0) this.nanoAdrenalineTimer = Math.max(0, this.nanoAdrenalineTimer - dt);
+    if (level >= 2 && this.alive && this.hull > 0 && this.hull < this.maxHull * 0.35 && this.nanoEmergencyCd <= 0) {
+      const amount = level >= 5 ? 20 : 15;
+      this.heal(amount);
+      this.nanoEmergencyCd = level >= 5 ? 15 : 18;
+      this.effects.hitSpark(this.x, this.y + 0.2, this.z, HDR.green, 1.4);
+    }
     if (level <= 0 || this.hull <= 0 || this.hull >= this.maxHull) return;
-    this.hull = Math.min(this.maxHull, this.hull + NANO_REGEN_PER_SECOND[level] * dt);
+    let rate = NANO_REGEN_PER_SECOND[level];
+    if (level >= 4 && this.nanoAdrenalineTimer > 0) rate *= 2;
+    this.hull = Math.min(this.maxHull, this.hull + rate * dt);
   }
 
   private updateShield(dt: number): void {
@@ -585,11 +640,17 @@ export class Player {
     this.shieldRechargeTimer -= dt;
     if (this.shieldRechargeTimer <= 0) {
       this.shieldCharges = Math.min(this.shieldLevel, this.shieldCharges + 1);
-      const recharge = SHIELD_RECHARGE_TIMES[Math.max(0, this.shieldLevel - 1)];
+      let recharge = SHIELD_RECHARGE_TIMES[Math.max(0, this.shieldLevel - 1)];
+      if (this.nanoLevel >= 3) recharge *= 0.8;
       this.shieldRechargeTimer = this.shieldCharges < this.shieldLevel ? recharge : 0;
       this.audio.shieldRestore();
       this.effects.hitSpark(this.x, this.y + 0.2, this.z, HDR.cyan, 0.9);
     }
+  }
+
+  /** Kill-Rush (Streufeuer): kürzere Feuerpause nach einem Abschuss. */
+  triggerKillRush(seconds: number): void {
+    this.rushTimer = Math.max(this.rushTimer, seconds);
   }
 
   private applyPose(time: number): void {
@@ -668,6 +729,7 @@ export class Player {
           life: spec.life,
           chain: spec.chain,
           chainRange: spec.chainRange,
+          perks: spec.perks,
         },
       );
     }
@@ -706,14 +768,16 @@ export class Player {
   }
 
   private launchMissileSalvo(spec: MissileLevelSpec): void {
-    const salvo = Math.max(1, Math.min(3, spec.salvo));
+    const salvo = Math.max(1, Math.min(4, spec.salvo));
     let offsets: number[];
     if (salvo === 1) offsets = [this.missileSalvoIndex % 2 === 0 ? -1 : 1];
     else if (salvo === 2) offsets = [-1, 1];
-    else offsets = [-1.15, 0, 1.15];
+    else if (salvo === 3) offsets = [-1.15, 0, 1.15];
+    else offsets = [-1.35, -0.45, 0.45, 1.35];
     this.missileSalvoIndex++;
 
-    for (const side of offsets) {
+    for (let i = 0; i < offsets.length; i++) {
+      const side = offsets[i];
       const sx = this.x + side * 0.92;
       const sy = this.y + 0.06;
       const sz = this.z - 0.85;
@@ -722,6 +786,9 @@ export class Player {
         turnRate: spec.turnRate,
         damage: spec.damage * (1 + this.overdriveLevel * OVERDRIVE_DAMAGE_STEP),
         splash: spec.splash,
+        multiTarget: spec.multiTarget === true,
+        mark: spec.mark ?? 0,
+        salvoIndex: this.missileSalvoIndex,
       });
       this.effects.engineTrail(sx, sy, sz, MISSILE_COLOR, 1.5, 0.46);
     }
@@ -756,22 +823,31 @@ export class Player {
     let guard = 0;
     while (this.droneTimer <= 0 && guard < 2) {
       guard++;
-      this.droneTimer += DRONE_INTERVAL * Math.pow(OVERDRIVE_RATE_FACTOR, this.overdriveLevel * 0.5);
-      const damage = DRONE_DAMAGE[Math.min(this.wingLevel, 3)] * (1 + this.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
+      const spec = DRONE_LEVELS[Math.min(this.wingLevel, DRONE_LEVELS.length) - 1];
+      this.droneTimer += spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, this.overdriveLevel * 0.5);
+      const damage = spec.damage * (1 + this.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
       for (let i = 0; i < active; i++) {
         const drone = this.drones[i];
-        this.projectiles.spawnPlayer(
-          drone.position.x,
-          drone.position.y,
-          drone.position.z - 0.65,
-          0,
-          0,
-          -(92 + this.wingLevel * 4),
-          damage,
-          [0.35, 1.9, 2.7],
-          0.72,
-          { life: 1.25 },
-        );
+        for (let b = 0; b < spec.bolts; b++) {
+          const vx = spec.bolts > 1 ? (b === 0 ? -9.2 : 9.2) : 0;
+          this.projectiles.spawnPlayer(
+            drone.position.x,
+            drone.position.y,
+            drone.position.z - 0.65,
+            vx,
+            0,
+            -(92 + this.wingLevel * 4),
+            damage,
+            [0.35, 1.9, 2.7],
+            0.72,
+            {
+              life: 1.25,
+              chain: spec.chain,
+              chainRange: spec.chainRange,
+              perks: spec.chain > 0 ? { chainFalloff: spec.chainFalloff, mark: 1.4 } : {},
+            },
+          );
+        }
       }
     }
     if (this.droneTimer < -0.3) this.droneTimer = 0;
@@ -787,10 +863,17 @@ export class Player {
     if (!this.alive || this.invulnerable > 0) return 'ignored';
     if (this.shieldCharges > 0) {
       this.shieldCharges--;
-      this.invulnerable = 0.7;
-      this.shieldRechargeTimer = SHIELD_RECHARGE_TIMES[Math.max(0, this.shieldLevel - 1)];
+      const level = Math.max(0, Math.min(3, this.shieldLevel));
+      this.invulnerable = Math.max(0.7, SHIELD_INVULN_TIMES[level]);
+      const recharge = SHIELD_RECHARGE_TIMES[Math.max(0, level - 1)];
+      this.shieldRechargeTimer = this.nanoLevel >= 3 ? recharge * 0.8 : recharge;
       this.effects.shockwaves.spawn(this.x, 0.16, this.z, 0.8, 6.5, 0.45, HDR.cyan, 1.4);
       this.effects.hitSpark(this.x, this.y + 0.15, this.z - 0.5, HDR.cyan, 1.8);
+      const pulseRadius = SHIELD_PULSE_RADIUS[level];
+      if (pulseRadius > 0) {
+        this.projectiles.clearEnemyBulletsInRadius(this.x, this.z, pulseRadius);
+        this.effects.shockwaves.spawn(this.x, 0.18, this.z, 0.6, pulseRadius * 1.8, 0.35, HDR.cyan, 1.7);
+      }
       this.audio.shieldImpact(this.shieldCharges === 0);
       return 'ignored';
     }
@@ -798,7 +881,17 @@ export class Player {
     this.hull = Math.max(0, this.hull - amount);
     this.invulnerable = 1.7;
     this.effects.kick(0.55);
+    if (this.nanoLevel >= 4) this.nanoAdrenalineTimer = 3;
     if (this.hull <= 0) {
+      if (this.nanoLevel >= 6 && this.nanoPhoenixCd <= 0) {
+        this.nanoPhoenixCd = 45;
+        this.hull = Math.max(1, Math.round(this.maxHull * 0.25));
+        this.invulnerable = 1.5;
+        this.effects.shockwaves.spawn(this.x, 0.2, this.z, 0.7, 10, 0.6, HDR.green, 1.8);
+        this.effects.hitSpark(this.x, this.y + 0.2, this.z, HDR.green, 2.2);
+        this.audio.shieldRestore();
+        return 'ignored';
+      }
       this.alive = false;
       this.lives = Math.max(0, this.lives - 1);
       this.model.group.visible = false;

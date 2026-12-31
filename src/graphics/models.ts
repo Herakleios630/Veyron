@@ -123,6 +123,10 @@ const SHIELD_FRAGMENT = /* glsl */ `
 export interface PlayerModel {
   group: THREE.Group;
   thrusters: THREE.Mesh[];
+  hullMaterial: THREE.MeshStandardMaterial;
+  wingMaterial: THREE.MeshStandardMaterial;
+  glowMaterial: THREE.MeshBasicMaterial;
+  glowSolidMaterial: THREE.MeshBasicMaterial;
   flameMaterial: THREE.MeshBasicMaterial;
   shield: THREE.Mesh;
   shieldMaterial: THREE.ShaderMaterial;
@@ -136,12 +140,18 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
   const group = new THREE.Group();
   group.name = 'PlayerInterceptor';
 
-  const hull = makeMesh(planform(PLAYER_HULL, 0.3, 0.085), lib.hull, 'Hull');
+  // Eigene Materialkopien, damit Ship-Skins nur den Spieler umfärben.
+  const hullMaterial = lib.hull.clone();
+  const wingMaterial = lib.hullWing.clone();
+  const glowMaterial = lib.glowCyan.clone();
+  const glowSolidMaterial = lib.glowCyanSolid.clone();
+
+  const hull = makeMesh(planform(PLAYER_HULL, 0.3, 0.085), hullMaterial, 'Hull');
   group.add(hull);
 
   for (const side of [1, -1]) {
     const wingPoints = side > 0 ? PLAYER_WING_R : mirrorPlanform(PLAYER_WING_R);
-    const wing = makeMesh(planform(wingPoints, 0.15, 0.055), lib.hullWing, `Wing${side > 0 ? 'R' : 'L'}`);
+    const wing = makeMesh(planform(wingPoints, 0.15, 0.055), wingMaterial, `Wing${side > 0 ? 'R' : 'L'}`);
     wing.position.y = -0.045;
     group.add(wing);
 
@@ -151,7 +161,7 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
         new THREE.Vector3(side * 0.44, 0.13, -0.82),
         new THREE.Vector3(side * 2.22, 0.1, 0.27),
         0.062,
-        lib.glowCyan,
+        glowMaterial,
         1.15,
       ),
     );
@@ -168,14 +178,14 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
     const barrel = makeMesh(barrelGeo, lib.gunMetal, 'WingCannon');
     barrel.position.set(side * 1.46, -0.025, 0.14);
     group.add(barrel);
-    const cannonTip = makeMesh(new THREE.SphereGeometry(0.085, 10, 8), lib.glowCyanSolid, 'CannonTip');
+    const cannonTip = makeMesh(new THREE.SphereGeometry(0.085, 10, 8), glowSolidMaterial, 'CannonTip');
     cannonTip.position.set(side * 1.46, -0.025, -0.75);
     group.add(cannonTip);
   }
 
   // Nase: leuchtende Schwerter + heller Bug-Punkt als Wiedererkennungsmerkmal
-  group.add(stripBetween(new THREE.Vector3(0.06, 0.235, -2.25), new THREE.Vector3(0.34, 0.225, -1.02), 0.055, lib.glowCyan, 1.1));
-  group.add(stripBetween(new THREE.Vector3(-0.06, 0.235, -2.25), new THREE.Vector3(-0.34, 0.225, -1.02), 0.055, lib.glowCyan, 1.1));
+  group.add(stripBetween(new THREE.Vector3(0.06, 0.235, -2.25), new THREE.Vector3(0.34, 0.225, -1.02), 0.055, glowMaterial, 1.1));
+  group.add(stripBetween(new THREE.Vector3(-0.06, 0.235, -2.25), new THREE.Vector3(-0.34, 0.225, -1.02), 0.055, glowMaterial, 1.1));
   const noseTip = makeMesh(new THREE.SphereGeometry(0.095, 12, 8), lib.glowWhite, 'NoseBeacon');
   noseTip.scale.set(1, 0.8, 1.5);
   noseTip.position.set(0, 0.05, -2.58);
@@ -191,7 +201,7 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
   const spine = makeMesh(new THREE.BoxGeometry(0.26, 0.14, 1.15), lib.darkMetal, 'Spine');
   spine.position.set(0, 0.275, 1.0);
   group.add(spine);
-  const spineGlow = makeMesh(new THREE.BoxGeometry(0.07, 0.035, 0.56), lib.glowCyan, 'SpineGlow');
+  const spineGlow = makeMesh(new THREE.BoxGeometry(0.07, 0.035, 0.56), glowMaterial, 'SpineGlow');
   spineGlow.position.set(0, 0.355, 0.98);
   group.add(spineGlow);
 
@@ -218,11 +228,11 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
     pod.position.set(side * 0.64, -0.02, 0.96);
     group.add(pod);
 
-    const nozzle = makeMesh(new THREE.TorusGeometry(0.26, 0.045, 10, 24), lib.glowCyan, 'NozzleRing');
+    const nozzle = makeMesh(new THREE.TorusGeometry(0.26, 0.045, 10, 24), glowMaterial, 'NozzleRing');
     nozzle.position.set(side * 0.64, -0.02, 1.83);
     group.add(nozzle);
 
-    const core = makeMesh(new THREE.CircleGeometry(0.15, 20), lib.glowCyanSolid, 'EngineCore');
+    const core = makeMesh(new THREE.CircleGeometry(0.15, 20), glowSolidMaterial, 'EngineCore');
     core.position.set(side * 0.64, -0.02, 1.84);
     group.add(core);
 
@@ -288,7 +298,21 @@ export function createPlayerModel(lib: MaterialLibrary): PlayerModel {
   group.add(haloGroup);
 
   group.scale.setScalar(0.95);
-  return { group, thrusters, flameMaterial, shield, shieldMaterial, haloGroup, haloMaterial, engineLight, engineAnchors };
+  return {
+    group,
+    thrusters,
+    hullMaterial,
+    wingMaterial,
+    glowMaterial,
+    glowSolidMaterial,
+    flameMaterial,
+    shield,
+    shieldMaterial,
+    haloGroup,
+    haloMaterial,
+    engineLight,
+    engineAnchors,
+  };
 }
 
 // ---------------------------------------------------------------------------

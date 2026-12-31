@@ -98,6 +98,9 @@ export interface Enemy {
   bulletSpeedMul: number;
   baseScale: number;
   cycle: number;
+  markTimer: number;
+  slowTimer: number;
+  slowFactor: number;
   boss: BossRuntime | null;
 }
 
@@ -264,6 +267,9 @@ export class EnemySystem {
       bulletSpeedMul: options.bulletSpeedMul ?? 1,
       baseScale,
       cycle,
+      markTimer: 0,
+      slowTimer: 0,
+      slowFactor: 1,
       boss: null,
     };
 
@@ -308,7 +314,9 @@ export class EnemySystem {
 
   hitEnemy(enemy: Enemy, damage: number, hitX: number, hitY: number, hitZ: number): 'ignored' | 'hit' | 'killed' {
     if (enemy.state !== 'active' || !enemy.hittable) return 'ignored';
-    enemy.hp -= damage;
+    // Markierung: +20 % Schaden aus allen Quellen, solange der Timer läuft.
+    const finalDamage = enemy.markTimer > 0 ? damage * 1.2 : damage;
+    enemy.hp -= finalDamage;
     enemy.hitFlash = 0.12;
 
     if (enemy.kind === 'boss') {
@@ -344,17 +352,23 @@ export class EnemySystem {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.state === 'dead') continue;
-      e.age += dt;
+      if (e.markTimer > 0) e.markTimer = Math.max(0, e.markTimer - dt);
+      if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+      const isBoss = e.kind === 'boss';
+      const slow = !isBoss && e.slowTimer > 0 ? clamp(e.slowFactor, 0.15, 1) : 1;
+      const edt = dt * slow;
+      const escroll = scrollDelta * slow;
+      e.age += edt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
 
-      if (e.kind === 'boss') {
+      if (isBoss) {
         this.updateBoss(e, dt, time, player);
       } else {
-        if (e.kind === 'wasp') this.updateWasp(e, dt, time, scrollDelta);
-        else if (e.kind === 'lancer') this.updateLancer(e, dt, time, scrollDelta, player);
-        else if (e.kind === 'manta') this.updateManta(e, dt, time, scrollDelta, player);
-        else if (e.kind === 'saucer') this.updateSaucer(e, dt, time, scrollDelta, player);
-        else this.updateAsteroid(e, dt, time, scrollDelta);
+        if (e.kind === 'wasp') this.updateWasp(e, edt, time, escroll);
+        else if (e.kind === 'lancer') this.updateLancer(e, edt, time, escroll, player);
+        else if (e.kind === 'manta') this.updateManta(e, edt, time, escroll, player);
+        else if (e.kind === 'saucer') this.updateSaucer(e, edt, time, escroll, player);
+        else this.updateAsteroid(e, edt, time, escroll);
 
         const flash = 1 + e.hitFlash * 0.22;
         e.group.scale.setScalar(e.baseScale * flash);

@@ -34,8 +34,8 @@ function pad(v: number): string {
 
 /**
  * Kampagnen-Direktor: 10 Welten × 10 Level (100 Level).
- *  - Level 1–4 & 6–9: lange reguläre Level (60–80 s) mit mehreren Angriffswellen
- *  - Level 5: Zwischenboss (2 Phasen)
+ *  - Jedes Level dauert vor dem Boss ca. 30 s (+2 s pro Welt, plus 0–2 s Level-Offset)
+ *  - Level 1–9: Mini-Boss am Levelende (2 Phasen)
  *  - Level 10: Welt-Endboss (3 Phasen)
  * Nach Level 10 geht es automatisch in der nächsten Welt weiter; nach Level 100
  * ist die Kampagne abgeschlossen.
@@ -168,10 +168,9 @@ export class WaveDirector {
     else this.startStage(this.worldIndex, this.levelIndex + 1);
   }
 
-  private durationFor(world: WorldDef, levelIndex: number, kind: StageKind): number {
-    if (kind === 'miniboss') return 30 + world.index * 2;
-    if (kind === 'boss') return 36 + world.index * 2;
-    return 56 + world.index * 2 + ((levelIndex - 1) % 5) * 2;
+  private durationFor(world: WorldDef, levelIndex: number, _kind: StageKind): number {
+    // Jedes Level ~ so lang wie früher der Weg bis zum Zwischenboss (Level 5): 30 s + 2 s/Welt.
+    return 30 + world.index * 2 + ((levelIndex - 1) % 3);
   }
 
   private diffFor(world: WorldDef, levelIndex: number): { hpMul: number; fireMul: number; speedMul: number; scoreMul: number } {
@@ -200,7 +199,7 @@ export class WaveDirector {
     this.events.onStageStart(world, this.levelIndex);
     this.events.onAnnounce(
       `WELT ${pad(world.index + 1)} // ${world.name}`,
-      `${kind === 'normal' ? 'LEVEL' : kind === 'miniboss' ? 'ZWISCHENBOSS' : 'ENDBOSS'} ${pad(this.levelIndex)}`,
+      `${kind === 'boss' ? 'ENDBOSS' : 'LEVEL'} ${pad(this.levelIndex)}`,
       world.levels[this.levelIndex - 1] ?? world.subtitle,
       'normal',
     );
@@ -215,18 +214,20 @@ export class WaveDirector {
   }
 
   private spawnStageBoss(world: WorldDef, kind: StageKind): void {
-    const mini = kind === 'miniboss';
+    const mini = kind !== 'boss';
     const name = mini ? world.miniBossName : world.bossName;
     this.bossKind = mini ? 'miniboss' : 'boss';
     this.bossName = name;
     this.state = 'boss';
     this.queue = [];
-    const hpMul = mini ? 0.6 + world.index * 0.06 : 0.9 + world.index * 0.16;
-    const scoreMul = mini ? 0.45 + world.index * 0.12 : 1 + world.index * 0.4;
+    const hpMul = mini
+      ? 0.48 + world.index * 0.06 + (this.levelIndex - 1) * 0.032
+      : 0.9 + world.index * 0.16;
+    const scoreMul = mini ? 0.4 + world.index * 0.12 + (this.levelIndex - 1) * 0.02 : 1 + world.index * 0.4;
     this.events.onAnnounce(
       `WARNUNG // WELT ${pad(world.index + 1)} // ${world.name}`,
       name,
-      mini ? 'Zwischenboss – 2 Phasen' : 'Endgegner der Welt – 3 Phasen',
+      mini ? 'Mini-Boss – 2 Phasen' : 'Endgegner der Welt – 3 Phasen',
       'danger',
     );
     this.enemies.spawn({
@@ -342,10 +343,10 @@ export class WaveDirector {
    * aus dem Roster der jeweiligen Welt gemischt. Die zweite Levelhälfte wird
    * dichter, Elite-Wellen (später) verlangen mehr Ausweichen.
    */
-  private scheduleLevel(world: WorldDef, levelIndex: number, kind: StageKind, duration: number, diff: ReturnType<WaveDirector['diffFor']>): void {
+  private scheduleLevel(world: WorldDef, levelIndex: number, _kind: StageKind, duration: number, diff: ReturnType<WaveDirector['diffFor']>): void {
     const roster = world.roster;
     const totalWeight = roster.dart + roster.lancer + roster.manta + roster.saucer + roster.asteroid;
-    const bossLead = kind !== 'normal';
+    const bossLead = true;
     let t = bossLead ? 1.4 : 1.2;
     let beat = 0;
     const endTime = duration - (bossLead ? 1.2 : 1.8);

@@ -1,6 +1,24 @@
 import * as THREE from 'three';
 import type { Rgb } from './constants';
 
+export interface BulletPerks {
+  crit?: number;
+  critMul?: number;
+  mark?: number;
+  slow?: number;
+  slowFrac?: number;
+  pierceGain?: number;
+  closeBonus?: number;
+  closeRange?: number;
+  killRush?: number;
+  bossBonus?: number;
+  execute?: number;
+  chainFalloff?: number;
+  bulletClear?: number;
+  cluster?: number;
+  fragSplash?: number;
+}
+
 export interface PlayerBullet {
   x: number;
   y: number;
@@ -24,6 +42,8 @@ export interface PlayerBullet {
   chainRange: number;
   /** Bereits getroffene Gegner-UIDs (verhindert Mehrfachtreffer durchschlagender Bolzen). */
   hitUids: number[];
+  /** Level-Perks der abfeuernden Waffe. */
+  perks: BulletPerks;
 }
 
 export interface PlayerBulletOptions {
@@ -32,6 +52,7 @@ export interface PlayerBulletOptions {
   life?: number;
   chain?: number;
   chainRange?: number;
+  perks?: BulletPerks;
 }
 
 export interface EnemyBullet {
@@ -140,6 +161,7 @@ export class ProjectileSystem {
       chain: options.chain ?? 0,
       chainRange: options.chainRange ?? 0,
       hitUids: [],
+      perks: options.perks ?? {},
     });
   }
 
@@ -254,6 +276,8 @@ export class ProjectileSystem {
       this.enemyBullets[w++] = b;
     }
     this.enemyBullets.length = w;
+    this.enemyCount = w;
+    this.enemyMesh.count = w;
     return cleared;
   }
 

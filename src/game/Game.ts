@@ -11,7 +11,7 @@ import {
 import { Input } from './Input';
 import { AudioSystem } from './AudioSystem';
 import { Effects } from './Effects';
-import { ProjectileSystem } from './ProjectileSystem';
+import { ProjectileSystem, type PlayerBullet } from './ProjectileSystem';
 import { PickupSystem, type Pickup, type PickupKind } from './PickupSystem';
 import { Player, type PlayerControl } from './Player';
 import { EnemySystem, type Enemy, type EnemyKind } from './EnemySystem';
@@ -26,6 +26,7 @@ import {
   MAX_WEAPON_LEVEL,
   OVERDRIVE_DAMAGE_STEP,
   OVERDRIVE_RATE_FACTOR,
+  WEAPONS,
   rollUpgradeChoices,
   type SecondaryId,
   type UpgradeChoice,
@@ -57,11 +58,14 @@ import { CitySurface } from '../graphics/CitySurface';
 import { MoteField } from '../graphics/InstancedMotes';
 import { ScenerySystem } from '../graphics/ScenerySystem';
 import { Hud, type GameOverStats } from '../ui/Hud';
+import { DEFAULT_SKIN_ID, SHIP_SKINS, getShipSkin } from './cosmetics';
 
 const STORAGE_BEST = 'veyron-best-v1';
 const STORAGE_MUTE = 'veyron-muted-v1';
 const STORAGE_QUALITY = 'veyron-quality-v1';
 const STORAGE_PROGRESS = 'veyron-progress-v1';
+const STORAGE_CREDITS = 'veyron-credits-v1';
+const STORAGE_SHOP = 'veyron-shop-v1';
 const COMBO_WINDOW = 2.9;
 const FLAK_PALETTE = [HDR.gold, HDR.amber, [3.2, 1.85, 0.55], HDR.ice] as [number, number, number][];
 
@@ -74,6 +78,31 @@ interface FlakShell {
   travel: number;
   damage: number;
   radius: number;
+  clearRadius: number;
+  mark: number;
+  fuse: boolean;
+  kind: 'main' | 'ciws';
+}
+
+interface FlakThreat {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  t: number;
+  dist: number;
+  radius: number;
+}
+
+interface PendingEmpPulse {
+  x: number;
+  z: number;
+  timer: number;
+  radius: number;
+  damage: number;
+  mark: number;
+  slow: number;
+  slowFrac: number;
 }
 
 export class Game {
@@ -141,8 +170,11 @@ export class Game {
   private runBaselinePrimary = 1;
   private runBaselineSecondary = 1;
   private flakTimer = 0.6;
+  private ciwsTimer = 0.4;
   private empTimer = 2.4;
+  private flakIntercepted = 0;
   private readonly flakShells: FlakShell[] = [];
+  private readonly pendingEmpPulses: PendingEmpPulse[] = [];
   private endingTimer = 0;
   private hemiLight!: THREE.HemisphereLight;
   private keyLight!: THREE.DirectionalLight;
@@ -168,6 +200,12 @@ export class Game {
   private maxComboMultiplier = 1;
   private bossesDefeated = 0;
   private bossDefeatedThisRun = false;
+  private credits = 0;
+  private ownedSkins: string[] = [DEFAULT_SKIN_ID];
+  private equippedSkin: string = DEFAULT_SKIN_ID;
+  private levelUpgradeTarget = 2;
+  private levelUpgradeDrops = 0;
+  private levelKills = 0;
 
   private upgradeChoices: UpgradeChoice[] = [];
   private swapTargetChoice: UpgradeChoice | null = null;
@@ -256,11 +294,17 @@ export class Game {
       onChooseUpgrade: (index) => this.chooseUpgrade(index),
       onChooseSwapTarget: (slot) => this.chooseSwapTarget(slot),
       onCancelSwap: () => this.cancelSwapTarget(),
-      onSelectPrimary: (slot) => this.selectPrimarySlot(slot),
+      onCyclePrimary: () => this.cyclePrimarySlot(1),
       onSelectWorldLevel: (worldIndex, levelIndex) => this.selectWorldLevel(worldIndex, levelIndex),
+      onOpenShop: () => this.openShop(),
+      onShopBuy: (id) => this.buySkin(id),
+      onShopEquip: (id) => this.equipSkin(id),
     });
+    this.player.applySkin(getShipSkin(this.equippedSkin));
     this.hud.setMuted(this.audio.muted);
+    this.hud.setCredits(this.credits);
     this.hud.updateTitleScore(this.highscore);
+    this.hud.setCredits(this.credits);
     this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(getWorld(this.progressWorld), this.progressLevel);
     this.updateDockUi();
@@ -308,6 +352,18 @@ export class Game {
       // Alte Menü-Loadout-/Build-Keys früherer Versionen aufräumen (nicht mehr verwendet).
       window.localStorage.removeItem('veyron-loadout-v1');
       window.localStorage.removeItem('veyron-build-v1');
+      const storedCredits = Number.parseInt(window.localStorage.getItem(STORAGE_CREDITS) ?? '0', 10);
+      this.credits = Number.isFinite(storedCredits) && storedCredits > 0 ? Math.min(999999, Math.floor(storedCredits)) : 0;
+      this.ownedSkins = [DEFAULT_SKIN_ID];
+      this.equippedSkin = DEFAULT_SKIN_ID;
+      const storedShop = window.localStorage.getItem(STORAGE_SHOP);
+      if (storedShop) {
+        const parsedShop = JSON.parse(storedShop) as { owned?: string[]; equipped?: string };
+        for (const id of parsedShop.owned ?? []) {
+          if (SHIP_SKINS.some((skin) => skin.id === id) && !this.ownedSkins.includes(id)) this.ownedSkins.push(id);
+        }
+        if (parsedShop.equipped && this.ownedSkins.includes(parsedShop.equipped)) this.equippedSkin = parsedShop.equipped;
+      }
       const storedProgress = window.localStorage.getItem(STORAGE_PROGRESS);
       this.progressWorld = 0;
       this.progressLevel = 1;
@@ -356,6 +412,25 @@ export class Game {
       );
     } catch {
       // Storage kann blockiert sein.
+    }
+  }
+
+  private saveCredits(): void {
+    try {
+      window.localStorage.setItem(STORAGE_CREDITS, String(Math.max(0, Math.floor(this.credits))));
+    } catch {
+      // ignorieren
+    }
+  }
+
+  private saveShop(): void {
+    try {
+      window.localStorage.setItem(
+        STORAGE_SHOP,
+        JSON.stringify({ owned: this.ownedSkins, equipped: this.equippedSkin }),
+      );
+    } catch {
+      // ignorieren
     }
   }
 
@@ -741,8 +816,14 @@ export class Game {
     this.runBaselineSecondary = 1 + Math.floor(world.index / 2);
     this.saveProgress();
     this.flakShells.length = 0;
+    this.pendingEmpPulses.length = 0;
     this.flakTimer = 0.5;
+    this.ciwsTimer = 0.35;
     this.empTimer = 2.2;
+    this.flakIntercepted = 0;
+    this.levelUpgradeTarget = Math.random() < 0.5 ? 2 : 3;
+    this.levelUpgradeDrops = 0;
+    this.levelKills = 0;
     if (levelIndex > 1 && this.player.alive) this.player.heal(8);
     this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(world, levelIndex);
@@ -755,6 +836,10 @@ export class Game {
     this.score += bonus;
     if (this.score > this.highscore) this.highscore = this.score;
     this.saveBest();
+    const creditBonus = 40 + world.index * 10 + levelIndex * 4 + (kind === 'boss' ? 60 : 15);
+    this.credits += creditBonus;
+    this.saveCredits();
+    this.hud.setCredits(this.credits);
     // Nächstes Level (bzw. Welt 1 des Folgezyklus) freischalten; Endboss schaltet Welt 10 komplett frei.
     if (world.index === TOTAL_WORLDS - 1 && levelIndex === LEVELS_PER_WORLD) {
       this.unlockAtLeast(world.index, LEVELS_PER_WORLD);
@@ -765,7 +850,7 @@ export class Game {
     }
     this.hud.announce(
       'LEVEL GESCHAFFT',
-      `+${bonus} BONUS`,
+      `+${bonus} BONUS · +${creditBonus} CR`,
       `${world.name} · Level ${levelIndex.toString().padStart(2, '0')}`,
       'gold',
       1.35,
@@ -859,6 +944,35 @@ export class Game {
     } catch {
       // ignorieren
     }
+  }
+
+  private openShop(): void {
+    this.audio.ensure();
+    this.audio.click();
+    this.hud.openShop(this.credits, this.ownedSkins, this.equippedSkin);
+  }
+
+  private buySkin(id: string): void {
+    const skin = SHIP_SKINS.find((entry) => entry.id === id);
+    if (!skin || this.ownedSkins.includes(id) || this.credits < skin.price) return;
+    this.credits -= skin.price;
+    this.ownedSkins.push(id);
+    this.equippedSkin = id;
+    this.saveCredits();
+    this.saveShop();
+    this.player.applySkin(skin);
+    this.hud.setCredits(this.credits);
+    this.hud.openShop(this.credits, this.ownedSkins, this.equippedSkin);
+    this.audio.powerup();
+  }
+
+  private equipSkin(id: string): void {
+    if (!this.ownedSkins.includes(id)) return;
+    this.equippedSkin = id;
+    this.saveShop();
+    this.player.applySkin(getShipSkin(id));
+    this.hud.openShop(this.credits, this.ownedSkins, this.equippedSkin);
+    this.audio.click();
   }
 
   private handleGlobalKeys(): void {
@@ -1038,67 +1152,238 @@ export class Game {
   }
 
   /** FLAK-Geschütz und EMP-Impuls (automatische Sekundärwaffen). */
+  private collectFlakThreats(envelope: number, threatTime: number): FlakThreat[] {
+    const player = this.player;
+    const bullets = this.projectiles.enemyBullets;
+    const threats: FlakThreat[] = [];
+    const threatWidth = 1.5;
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
+      if (b.life <= 0) continue;
+      const dx = b.x - player.x;
+      const dz = b.z - player.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > envelope || b.z > player.z + 1.0) continue;
+      const denom = b.vx * b.vx + b.vz * b.vz;
+      let tClosest = 0;
+      let closestD2 = dx * dx + dz * dz;
+      if (denom > 1e-4) {
+        tClosest = Math.max(0, -(dx * b.vx + dz * b.vz) / denom);
+        const cx = dx + b.vx * tClosest;
+        const cz = dz + b.vz * tClosest;
+        closestD2 = cx * cx + cz * cz;
+      }
+      if (tClosest > threatTime) continue;
+      const width = threatWidth + b.radius;
+      if (closestD2 > width * width) continue;
+      threats.push({ x: b.x, z: b.z, vx: b.vx, vz: b.vz, t: tClosest, dist, radius: b.radius });
+    }
+    threats.sort((a, b) => a.t - b.t || a.dist - b.dist);
+    return threats;
+  }
+
+  private fireFlakShell(
+    targetX: number,
+    targetZ: number,
+    offsetX: number,
+    speed: number,
+    damage: number,
+    radius: number,
+    clearRadius: number,
+    mark: number,
+    fuse: boolean,
+    kind: 'main' | 'ciws',
+  ): void {
+    const player = this.player;
+    const sx = clamp(player.x + offsetX, -this.fieldHalfWidth - 0.5, this.fieldHalfWidth + 0.5);
+    const sz = player.z - 1.3;
+    const dx = targetX - sx;
+    const dz = targetZ - sz;
+    const travel = Math.max(0.05, Math.hypot(dx, dz) / speed);
+    if (this.flakShells.length >= 48) this.flakShells.shift();
+    this.flakShells.push({
+      x: sx,
+      z: sz,
+      vx: dx / travel,
+      vz: dz / travel,
+      t: travel,
+      travel,
+      damage,
+      radius,
+      clearRadius,
+      mark,
+      fuse,
+      kind,
+    });
+  }
+
+  private applyEmpPulse(cx: number, cz: number, radius: number, damage: number, mark: number, slow: number, slowFrac: number): void {
+    const list = this.enemies.enemies;
+    for (let k = list.length - 1; k >= 0; k--) {
+      const e = list[k];
+      if (e.state !== 'active' || !e.hittable) continue;
+      const dx = e.x - cx;
+      const dz = e.z - cz;
+      const rr = radius + e.radius;
+      if (dx * dx + dz * dz <= rr * rr) {
+        this.enemies.hitEnemy(e, damage, e.x, e.y, e.z);
+        if (e.state === 'active') this.applyStatus(e, mark, slow, slowFrac);
+      }
+    }
+    this.projectiles.clearEnemyBulletsInRadius(cx, cz, radius);
+  }
+
   private updateSecondaries(dt: number): void {
     const player = this.player;
 
-    // --- Flak: zielt auf den nächsten Gegner, Granaten detonieren mit AoE ----
+    // --- EMP-Nachimpulse (Doppelimpuls ab MK III) ---
+    for (let i = this.pendingEmpPulses.length - 1; i >= 0; i--) {
+      const pulse = this.pendingEmpPulses[i];
+      pulse.timer -= dt;
+      if (pulse.timer <= 0) {
+        this.applyEmpPulse(pulse.x, pulse.z, pulse.radius, pulse.damage, pulse.mark, pulse.slow, pulse.slowFrac);
+        this.effects.shockwaves.spawn(pulse.x, 0.16, pulse.z, 1.1, pulse.radius * 2.1, 0.45, HDR.cyan, 1.3);
+        this.effects.hitSpark(pulse.x, 5.2, pulse.z, HDR.cyan, 1.2);
+        this.pendingEmpPulses.splice(i, 1);
+      }
+    }
+
+    // --- Flak: Hauptgeschütz + CIWS-Abfangschirm gegen feindliche Projektile ---
     const flakLevel = player.flakLevel;
     if (flakLevel > 0) {
+      const spec = FLAK_LEVELS[Math.min(flakLevel, FLAK_LEVELS.length) - 1];
+      const damageScale = 1 + player.overdriveLevel * OVERDRIVE_DAMAGE_STEP;
+      const rateScale = Math.pow(OVERDRIVE_RATE_FACTOR, player.overdriveLevel * 0.5);
+      const threats = this.collectFlakThreats(spec.envelope, spec.threatTime);
+
       this.flakTimer -= dt;
       if (this.flakTimer <= 0) {
-        let target: Enemy | null = null;
-        let best = Infinity;
-        const list = this.enemies.enemies;
-        for (let i = 0; i < list.length; i++) {
-          const e = list[i];
-          if (e.state !== 'active' || !e.hittable) continue;
-          const dx = e.x - player.x;
-          const dz = e.z - player.z;
-          const d = dx * dx + dz * dz;
-          if (d < best) {
-            best = d;
-            target = e;
-          }
-        }
-        if (target && best <= 900) {
-          const spec = FLAK_LEVELS[Math.min(flakLevel, FLAK_LEVELS.length) - 1];
-          this.flakTimer = spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, player.overdriveLevel * 0.5);
-          const dmg = spec.damage * (1 + player.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
-          for (let i = 0; i < spec.count; i++) {
-            const tx = clamp(target.x + (Math.random() - 0.5) * 1.8, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
-            const tz = clamp(target.z + (Math.random() - 0.5) * 1.8, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
-            const sx = player.x + (i - (spec.count - 1) / 2) * 0.42;
-            const sz = player.z - 1.3;
-            const dx = tx - sx;
-            const dz = tz - sz;
-            const travel = Math.max(0.08, Math.hypot(dx, dz) / 96);
-            if (this.flakShells.length >= 36) this.flakShells.shift();
-            this.flakShells.push({
-              x: sx,
-              z: sz,
-              vx: dx / travel,
-              vz: dz / travel,
-              t: travel,
-              travel,
-              damage: dmg,
-              radius: spec.radius,
-            });
+        if (threats.length > 0) {
+          // Luftbursts auf die gefährlichsten Projektile: Abfangen vor dem Schiff
+          this.flakTimer = spec.interval * rateScale;
+          const count = Math.min(spec.count, Math.max(1, threats.length));
+          for (let i = 0; i < count; i++) {
+            const threat = threats[i % threats.length];
+            const hitT = threat.dist / 96;
+            const px = clamp(threat.x + threat.vx * hitT, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
+            const pz = clamp(threat.z + threat.vz * hitT, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
+            this.fireFlakShell(
+              px,
+              pz,
+              (i - (count - 1) / 2) * 0.42,
+              96,
+              spec.damage * damageScale * 0.6,
+              spec.radius,
+              spec.clearRadius,
+              spec.mark,
+              spec.fuse,
+              'main',
+            );
           }
           this.audio.flak();
         } else {
-          this.flakTimer = 0.2;
+          let target: Enemy | null = null;
+          let best = Infinity;
+          const list = this.enemies.enemies;
+          for (let i = 0; i < list.length; i++) {
+            const e = list[i];
+            if (e.state !== 'active' || !e.hittable) continue;
+            const dx = e.x - player.x;
+            const dz = e.z - player.z;
+            const d = dx * dx + dz * dz;
+            if (d < best) {
+              best = d;
+              target = e;
+            }
+          }
+          if (target && best <= 900) {
+            this.flakTimer = spec.interval * rateScale;
+            const dmg = spec.damage * damageScale;
+            for (let i = 0; i < spec.count; i++) {
+              const tx = clamp(target.x + (Math.random() - 0.5) * 1.8, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
+              const tz = clamp(target.z + (Math.random() - 0.5) * 1.8, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
+              this.fireFlakShell(
+                tx,
+                tz,
+                (i - (spec.count - 1) / 2) * 0.42,
+                96,
+                dmg,
+                spec.radius,
+                spec.clearRadius,
+                spec.mark,
+                spec.fuse,
+                'main',
+              );
+            }
+            this.audio.flak();
+          } else {
+            this.flakTimer = 0.2;
+          }
+        }
+      }
+
+      // CIWS: schnelle Punktverteidigung nur gegen Projektile auf Kollisionskurs
+      if (spec.ciwsInterval > 0) {
+        this.ciwsTimer -= dt;
+        if (this.ciwsTimer <= 0) {
+          if (threats.length > 0) {
+            this.ciwsTimer = spec.ciwsInterval * rateScale;
+            const shots = Math.min(spec.ciwsShots, threats.length);
+            for (let i = 0; i < shots; i++) {
+              const threat = threats[i];
+              const hitT = threat.dist / 120;
+              const px = clamp(threat.x + threat.vx * hitT, -this.fieldHalfWidth - 1, this.fieldHalfWidth + 1);
+              const pz = clamp(threat.z + threat.vz * hitT, WORLD.playerMinZ - 10, WORLD.playerMaxZ + 6);
+              this.fireFlakShell(
+                px,
+                pz,
+                (i - (shots - 1) / 2) * 0.36,
+                120,
+                spec.damage * damageScale * 0.5,
+                Math.max(1.1, spec.ciwsRadius * 0.75),
+                spec.ciwsRadius,
+                spec.mark,
+                true,
+                'ciws',
+              );
+            }
+            this.audio.flak();
+          } else {
+            this.ciwsTimer = 0.12;
+          }
         }
       }
     }
+
     for (let i = this.flakShells.length - 1; i >= 0; i--) {
       const shell = this.flakShells[i];
       shell.t -= dt;
       shell.x += shell.vx * dt;
       shell.z += shell.vz * dt;
       if (Math.random() < 0.7) {
-        this.effects.engineTrail(shell.x, 5.35, shell.z, [1.7, 2.1, 2.8], 0.6, 0.18);
+        const trailColor: [number, number, number] = shell.kind === 'ciws' ? [1.5, 2.5, 3.0] : [1.7, 2.1, 2.8];
+        this.effects.engineTrail(shell.x, 5.35, shell.z, trailColor, 0.6, 0.18);
+      }
+      if (shell.fuse && shell.t > 0.015 && shell.clearRadius > 0) {
+        // Annäherungszünder: früh zünden, wenn ein feindliches Projektil nahe genug ist
+        const fuseR2 = Math.pow(shell.clearRadius * 0.8, 2);
+        const bullets = this.projectiles.enemyBullets;
+        for (let bi = 0; bi < bullets.length; bi++) {
+          const bullet = bullets[bi];
+          if (bullet.life <= 0) continue;
+          const bx = bullet.x - shell.x;
+          const bz = bullet.z - shell.z;
+          if (bx * bx + bz * bz <= fuseR2 + bullet.radius * bullet.radius) {
+            shell.t = 0;
+            break;
+          }
+        }
       }
       if (shell.t <= 0) {
+        if (shell.clearRadius > 0) {
+          const cleared = this.projectiles.clearEnemyBulletsInRadius(shell.x, shell.z, shell.clearRadius);
+          this.flakIntercepted += cleared;
+        }
         const list = this.enemies.enemies;
         let nearest: Enemy | null = null;
         let nearestDist = Infinity;
@@ -1122,21 +1407,22 @@ export class Game {
           const rr = shell.radius + e.radius;
           if (dx * dx + dz * dz <= rr * rr) {
             this.enemies.hitEnemy(e, e === nearest ? shell.damage : shell.damage * 0.5, e.x, e.y, e.z);
+            if (shell.mark > 0 && e.state === 'active') this.applyStatus(e, shell.mark, 0);
           }
         }
         this.effects.explosion(shell.x, 5.4, shell.z, {
-          scale: 0.5,
+          scale: shell.kind === 'ciws' ? 0.32 : 0.5,
           palette: FLAK_PALETTE,
           ringColor: HDR.amber,
-          flashIntensity: 22,
-          kick: 0.04,
+          flashIntensity: shell.kind === 'ciws' ? 14 : 22,
+          kick: 0.03,
         });
-        this.audio.explosion(0.5, shell.x / 14);
+        this.audio.explosion(shell.kind === 'ciws' ? 0.3 : 0.5, shell.x / 14);
         this.flakShells.splice(i, 1);
       }
     }
 
-    // --- EMP: Impulswelle löscht Projektile & beschädigt nahe Gegner --------
+    // --- EMP: Impulswelle löscht Projektile, schädigt & markiert Gegner -------
     const empLevel = player.empLevel;
     if (empLevel > 0) {
       this.empTimer -= dt;
@@ -1146,18 +1432,20 @@ export class Game {
         const cx = player.x;
         const cz = player.z;
         const dmg = spec.damage * (1 + player.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
-        const list = this.enemies.enemies;
-        for (let k = list.length - 1; k >= 0; k--) {
-          const e = list[k];
-          if (e.state !== 'active' || !e.hittable) continue;
-          const dx = e.x - cx;
-          const dz = e.z - cz;
-          const rr = spec.radius + e.radius;
-          if (dx * dx + dz * dz <= rr * rr) {
-            this.enemies.hitEnemy(e, dmg, e.x, e.y, e.z);
-          }
+        this.applyEmpPulse(cx, cz, spec.radius, dmg, spec.mark, spec.slow, spec.slowFrac);
+        if (spec.pulses > 1) {
+          this.pendingEmpPulses.push({
+            x: cx,
+            z: cz,
+            timer: 0.24,
+            radius: spec.radius,
+            damage: dmg * spec.secondMul,
+            mark: spec.mark,
+            slow: spec.slow,
+            slowFrac: spec.slowFrac,
+          });
         }
-        this.projectiles.clearEnemyBulletsInRadius(cx, cz, spec.radius);
+        if (spec.shieldRestore > 0) player.grantShieldCharge();
         this.effects.shockwaves.spawn(cx, 0.15, cz, 1.4, spec.radius * 2.6, 0.55, HDR.cyan, 1.6);
         this.effects.hitSpark(cx, 5.2, cz, HDR.cyan, 1.6);
         this.effects.kick(0.25);
@@ -1256,23 +1544,38 @@ export class Game {
     this.popupWorld(`+${points}`, enemy.x, enemy.y + 0.8, enemy.z, 'score', false);
     this.hud.setCombo(this.combo, mult, 1, true);
 
-    // Pickups bleiben selten, aber Waffen/Upgrades kommen jetzt nur noch aus Kapseln
-    // (kein Menü-Loadout). Elite-Gegner haben eine höhere Kapselchance.
+    this.levelKills++;
+    const eliteMul =
+      enemy.kind === 'manta' || enemy.kind === 'saucer'
+        ? 2.4
+        : enemy.kind === 'lancer'
+          ? 1.6
+          : enemy.kind === 'asteroid'
+            ? 0.8
+            : 0.75;
     let drop: PickupKind | null = enemy.drop;
     if (!drop) {
-      const eliteMul =
-        enemy.kind === 'manta' || enemy.kind === 'saucer'
-          ? 2.4
-          : enemy.kind === 'lancer'
-            ? 1.6
-            : enemy.kind === 'asteroid'
-              ? 0.8
-              : 0.75;
-      const roll = Math.random();
-      if (roll < 0.008 * eliteMul) drop = 'upgrade';
-      else if (roll < 0.013 * eliteMul) drop = 'repair';
+      // Waffen-Upgrade: leicht erhöhte Chance, aber pro Level auf Ziel-1 gedeckelt
+      // (der Boss füllt auf das Levelziel von 2–3 Waffen-Drops auf).
+      const cap = Math.max(0, this.levelUpgradeTarget - 1);
+      if (this.levelUpgradeDrops < cap && Math.random() < 0.010 * eliteMul) drop = 'upgrade';
+      if (!drop && this.levelUpgradeDrops < cap && this.levelUpgradeDrops === 0 && this.levelKills >= 8) drop = 'upgrade';
+      if (!drop && this.levelUpgradeDrops < cap && this.levelUpgradeDrops === 1 && this.levelUpgradeTarget >= 3 && this.levelKills >= 18) drop = 'upgrade';
     }
-    if (drop) this.pickups.spawn(drop, enemy.x, clamp(enemy.y - 0.4, 4.8, 7.0), enemy.z);
+    if (!drop) {
+      const smallRoll = Math.random();
+      if (smallRoll < 0.10 * eliteMul) {
+        const kindRoll = Math.random();
+        if (kindRoll < 0.55) drop = 'credits';
+        else if (kindRoll < 0.77) drop = 'shield';
+        else if (kindRoll < 0.9) drop = 'repair';
+        else drop = 'life';
+      }
+    }
+    if (drop) {
+      if (drop === 'upgrade') this.levelUpgradeDrops++;
+      this.pickups.spawn(drop, enemy.x, clamp(enemy.y - 0.4, 4.8, 7.0), enemy.z);
+    }
   }
 
   private addPickupScore(points: number, pickup: Pickup, variant: 'power' | 'repair', label: string): void {
@@ -1281,10 +1584,63 @@ export class Game {
     this.popupWorld(label, pickup.x, pickup.y + 0.8, pickup.z, variant, false);
   }
 
+  private applyStatus(enemy: Enemy, markSeconds: number, slowSeconds: number, slowFrac = 0.45): void {
+    if (enemy.state !== 'active') return;
+    if (markSeconds > 0) enemy.markTimer = Math.max(enemy.markTimer, markSeconds);
+    if (slowSeconds > 0 && enemy.kind !== 'boss') {
+      enemy.slowTimer = Math.max(enemy.slowTimer, slowSeconds);
+      enemy.slowFactor = Math.min(enemy.slowFactor, clamp(slowFrac, 0.15, 1));
+    }
+  }
+
+  private rollBulletDamage(b: PlayerBullet, enemy: Enemy, playerX: number, playerZ: number): number {
+    let damage = b.damage;
+    const perks = b.perks;
+    if (perks.pierceGain) damage *= 1 + perks.pierceGain * b.hitUids.length;
+    if (perks.closeBonus) {
+      const range = perks.closeRange ?? 9;
+      if (Math.hypot(enemy.x - playerX, enemy.z - playerZ) <= range) damage *= 1 + perks.closeBonus;
+    }
+    if (perks.bossBonus && enemy.kind === 'boss') damage *= 1 + perks.bossBonus;
+    if (perks.execute && enemy.hp <= enemy.maxHp * 0.35) damage *= 1 + perks.execute;
+    if (perks.crit && Math.random() < perks.crit) {
+      damage *= perks.critMul ?? 2;
+      this.effects.hitSpark(enemy.x, enemy.y + 0.4, enemy.z, HDR.gold, 0.9);
+    }
+    return damage;
+  }
+
+  private spawnClusterFragments(b: PlayerBullet, hitX: number, hitY: number, hitZ: number): void {
+    const count = Math.min(6, b.perks.cluster ?? 0);
+    if (count <= 0 || this.projectiles.playerBullets.length >= 170) return;
+    const color: [number, number, number] = [b.r, b.g, b.b];
+    for (let i = 0; i < count; i++) {
+      const angle = count === 1 ? 0 : -0.9 + (1.8 * i) / (count - 1);
+      this.projectiles.spawnPlayer(
+        hitX,
+        hitY,
+        hitZ,
+        Math.sin(angle) * 46,
+        0,
+        -Math.cos(angle) * 46,
+        b.damage * 0.4,
+        color,
+        0.62,
+        {
+          life: 0.4,
+          splash: b.perks.fragSplash ?? 0,
+          perks: b.perks.slow ? { slow: b.perks.slow * 0.5 } : {},
+        },
+      );
+    }
+  }
+
   private handlePlayerBulletHits(): void {
     const bullets = this.projectiles.playerBullets;
     const list = this.enemies.enemies;
-    for (let i = 0; i < bullets.length; i++) {
+    // Nur die Bolzen verarbeiten, die zu Beginn des Frames existieren (Splitter entstehen währenddessen).
+    const initialBulletCount = bullets.length;
+    for (let i = 0; i < initialBulletCount; i++) {
       const b = bullets[i];
       if (b.life <= 0) continue;
       for (let j = 0; j < list.length; j++) {
@@ -1297,19 +1653,23 @@ export class Game {
         if (dx * dx + dz * dz > rr * rr) continue;
 
         const firstHit = b.hitUids.length === 0;
+        const damage = this.rollBulletDamage(b, e, this.player.x, this.player.z);
         b.hitUids.push(e.uid);
         if (firstHit) this.shotsHit++;
 
         const hitX = b.x;
         const hitY = b.y;
         const hitZ = b.z;
-        this.enemies.hitEnemy(e, b.damage, hitX, hitY, hitZ);
+        const result = this.enemies.hitEnemy(e, damage, hitX, hitY, hitZ);
+        if (result === 'killed' && b.perks.killRush) this.player.triggerKillRush(b.perks.killRush);
         this.audio.hit(e.x / 14);
+        this.applyStatus(e, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
 
         if (b.chain > 0) {
           // Kettenblitz: springt auf das jeweils nächste noch nicht getroffene Ziel über
+          const falloff = b.perks.chainFalloff ?? 0.72;
           let jumpsLeft = b.chain;
-          let jumpDamage = b.damage * 0.72;
+          let jumpDamage = b.damage * falloff;
           let srcX = e.x;
           let srcZ = e.z;
           while (jumpsLeft > 0) {
@@ -1330,19 +1690,22 @@ export class Game {
             if (!next) break;
             b.hitUids.push(next.uid);
             jumpsLeft--;
+            if (b.perks.killRush) jumpDamage *= 1;
             this.effects.hitSpark((srcX + next.x) * 0.5, next.y, (srcZ + next.z) * 0.5, HDR.cyan, 0.85);
             this.effects.hitSpark(next.x, next.y, next.z, HDR.cyan, 0.8);
-            this.enemies.hitEnemy(next, jumpDamage, next.x, next.y, next.z);
+            const chainResult = this.enemies.hitEnemy(next, jumpDamage, next.x, next.y, next.z);
+            if (chainResult === 'killed' && b.perks.killRush) this.player.triggerKillRush(b.perks.killRush);
+            this.applyStatus(next, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
             srcX = next.x;
             srcZ = next.z;
-            jumpDamage *= 0.72;
+            jumpDamage *= falloff;
           }
           b.life = 0;
           break;
         }
 
         if (b.splash > 0) {
-          // Nova-Werfer: Plasmadetonation mit Flächenschaden
+          // Nova-Werfer: Plasmadetonation mit Flächenschaden, Slow und Projektil-Druckwelle
           b.life = 0;
           this.effects.explosion(hitX, hitY, hitZ, {
             scale: 0.62,
@@ -1351,6 +1714,10 @@ export class Game {
             kick: 0.06,
             flashIntensity: 30,
           });
+          if (b.perks.bulletClear) {
+            this.projectiles.clearEnemyBulletsInRadius(hitX, hitZ, b.splash * b.perks.bulletClear);
+          }
+          if (b.perks.cluster) this.spawnClusterFragments(b, hitX, hitY, hitZ);
           for (let k = 0; k < list.length; k++) {
             const other = list[k];
             if (other.uid === e.uid || other.state !== 'active' || !other.hittable) continue;
@@ -1359,6 +1726,7 @@ export class Game {
             const srr = b.splash + other.radius * 0.8;
             if (sdx * sdx + sdz * sdz <= srr * srr) {
               this.enemies.hitEnemy(other, b.damage * 0.5, other.x, other.y, other.z + 0.5);
+              this.applyStatus(other, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
             }
           }
           break;
@@ -1400,6 +1768,7 @@ export class Game {
         });
         this.audio.explosion(0.55);
         this.enemies.hitEnemy(e, m.damage, m.x, m.y, m.z);
+        if (m.mark > 0) this.applyStatus(e, m.mark, 0);
 
         // Raketen-Flächenschaden auf umliegende Gegner
         for (let k = 0; k < list.length; k++) {
@@ -1410,6 +1779,7 @@ export class Game {
           const srr = m.splash + other.radius * 0.8;
           if (sdx * sdx + sdz * sdz <= srr * srr) {
             this.enemies.hitEnemy(other, m.damage * 0.5, other.x, other.y, other.z + 0.5);
+            if (m.mark > 0) this.applyStatus(other, m.mark, 0);
           }
         }
         break;
@@ -1477,22 +1847,60 @@ export class Game {
 
   private applyPickup(pickup: Pickup): void {
     this.pickups.collect(pickup);
-    if (pickup.kind === 'upgrade') {
-      this.effects.pickupBurst(pickup.x, pickup.y, pickup.z, HDR.amber);
-      this.hud.flashPickup();
-      this.openUpgradeChoice();
-      return;
+    switch (pickup.kind) {
+      case 'upgrade':
+        this.effects.pickupBurst(pickup.x, pickup.y, pickup.z, HDR.amber);
+        this.hud.flashPickup();
+        this.openUpgradeChoice();
+        return;
+      case 'repair': {
+        if (this.player.hull < this.player.maxHull) {
+          const healed = this.player.heal(40);
+          this.popupWorld(`+${healed} HÜLLE`, pickup.x, pickup.y + 0.8, pickup.z, 'repair', true);
+        } else {
+          this.addPickupScore(300, pickup, 'repair', '+300');
+        }
+        this.audio.repair();
+        this.effects.pickupBurst(pickup.x, pickup.y, pickup.z, HDR.green);
+        this.hud.flashPickup();
+        break;
+      }
+      case 'life': {
+        if (this.player.grantLife()) {
+          this.popupWorld('+1 LEBEN', pickup.x, pickup.y + 0.8, pickup.z, 'power', true);
+          this.audio.powerup();
+        } else {
+          this.addPickupScore(500, pickup, 'power', '+500');
+        }
+        this.effects.pickupBurst(pickup.x, pickup.y, pickup.z, [2.2, 0.6, 1.0]);
+        this.hud.flashPickup();
+        break;
+      }
+      case 'shield': {
+        if (this.player.grantShieldCharge()) {
+          this.popupWorld('+1 SCHILD', pickup.x, pickup.y + 0.8, pickup.z, 'power', true);
+          this.audio.shieldRestore();
+        } else {
+          this.addPickupScore(400, pickup, 'power', '+400');
+          this.audio.click();
+        }
+        this.effects.pickupBurst(pickup.x, pickup.y, pickup.z, HDR.ice);
+        this.hud.flashPickup();
+        break;
+      }
+      case 'credits': {
+        const gain = 15 + Math.floor(Math.random() * 11);
+        this.credits += gain;
+        this.saveCredits();
+        this.addPickupScore(150, pickup, 'power', `+${gain} CR`);
+        this.audio.click();
+        this.effects.pickupBurst(pickup.x, pickup.y, pickup.z, HDR.gold);
+        this.hud.flashPickup();
+        this.hud.setCredits(this.credits);
+        break;
+      }
     }
-
-    if (this.player.hull < this.player.maxHull) {
-      const healed = this.player.heal(40);
-      this.popupWorld(`+${healed} HÜLLE`, pickup.x, pickup.y + 0.8, pickup.z, 'repair', true);
-    } else {
-      this.addPickupScore(300, pickup, 'repair', '+300');
-    }
-    this.audio.repair();
-    this.effects.pickupBurst(pickup.x, pickup.y, pickup.z, HDR.green);
-    this.hud.flashPickup();
+    this.syncHud();
   }
 
   private openUpgradeChoice(): void {
@@ -1668,14 +2076,20 @@ export class Game {
 
     const bossName = enemy.boss?.name ?? 'VEYRON-KERN';
     const mini = enemy.boss?.mini === true;
-    const drops: PickupKind[] = ['upgrade', 'repair'];
+    // Levelziel 2–3 Waffen-Drops: was Gegner nicht geliefert haben, gibt der Boss (mind. 1) + 1 Reparatur.
+    const remainingUpgrades = Math.max(1, this.levelUpgradeTarget - this.levelUpgradeDrops);
+    const drops: PickupKind[] = [];
+    for (let i = 0; i < remainingUpgrades; i++) drops.push('upgrade');
+    drops.push('repair');
     drops.forEach((kind, index) => {
+      const offset = (index - (drops.length - 1) / 2) * 1.7;
       this.pickups.spawn(
         kind,
-        clamp(this.player.x + (index === 0 ? -1.4 : 1.4), -this.fieldHalfWidth + 0.8, this.fieldHalfWidth - 0.8),
-        5.7 + (index % 2) * 0.5,
-        0.9 + index * 0.7,
+        clamp(this.player.x + offset, -this.fieldHalfWidth + 0.8, this.fieldHalfWidth - 0.8),
+        5.7 + (index % 2) * 0.45,
+        0.8 + index * 0.55,
       );
+      if (kind === 'upgrade') this.levelUpgradeDrops++;
     });
 
     this.waves.notifyBossDefeated();
@@ -1730,6 +2144,7 @@ export class Game {
 
   private syncHud(): void {
     this.hud.setScore(this.score, this.highscore);
+    this.hud.setCredits(this.credits);
     this.hud.setStage(this.zone, this.waves.levelIndex);
     this.hud.setHull(this.player.hull, this.player.maxHull);
     this.hud.setShield(this.player.shieldCharges, this.player.shieldLevel);
@@ -1780,6 +2195,12 @@ export class Game {
       version: __APP_VERSION__,
       score: this.score,
       highscore: this.highscore,
+      credits: this.credits,
+      equippedSkin: this.equippedSkin,
+      ownedSkins: [...this.ownedSkins],
+      levelUpgradeTarget: this.levelUpgradeTarget,
+      levelUpgradeDrops: this.levelUpgradeDrops,
+      levelKills: this.levelKills,
       wave: this.waves.wave,
       waveState: this.waves.state,
       cycle: this.waves.cycle,
@@ -1805,6 +2226,7 @@ export class Game {
       primarySlots: [...this.player.primarySlots],
       primaryCount: this.player.primaryCount,
       weaponLevel: this.player.activeLevel,
+      activePerks: { ...WEAPONS[this.player.activeWeapon].levels[Math.max(0, this.player.activeLevel - 1)].perks },
       weaponLevels: { ...this.player.weaponLevels },
       secondarySlots: [...this.player.secondarySlots],
       secondaryCount: this.player.secondaryCount,
@@ -1820,6 +2242,8 @@ export class Game {
       armor: this.player.armorLevel,
       missileShots: this.missiles.missiles.length,
       flakShells: this.flakShells.length,
+      flakIntercepted: this.flakIntercepted,
+      empPulses: this.pendingEmpPulses.length,
       alive: this.player.alive,
       invulnerable: Number(this.player.invulnerable.toFixed(2)),
       playerX: Number(this.player.x.toFixed(2)),
@@ -1990,6 +2414,12 @@ export class Game {
   debugBossPosition(): { x: number; y: number; z: number } | null {
     const boss = this.enemies.boss;
     return boss ? { x: boss.x, y: boss.y, z: boss.z } : null;
+  }
+
+  debugAddCredits(amount: number): void {
+    this.credits = Math.max(0, this.credits + Math.floor(amount));
+    this.saveCredits();
+    this.hud.setCredits(this.credits);
   }
 
   debugSpawnPickup(kind: PickupKind, x = 0): void {

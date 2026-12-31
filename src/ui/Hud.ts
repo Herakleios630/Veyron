@@ -8,6 +8,7 @@ import {
   type UpgradeChoice,
   type WeaponId,
 } from '../game/weapons';
+import { SHIP_SKINS } from '../game/cosmetics';
 import {
   LEVELS_PER_WORLD,
   WORLDS_LIST,
@@ -27,8 +28,11 @@ export interface HudCallbacks {
   onChooseUpgrade: (index: number) => void;
   onChooseSwapTarget: (slot: number) => void;
   onCancelSwap: () => void;
-  onSelectPrimary: (slot: number) => void;
+  onCyclePrimary: () => void;
   onSelectWorldLevel: (worldIndex: number, levelIndex: number) => void;
+  onOpenShop: () => void;
+  onShopBuy: (id: string) => void;
+  onShopEquip: (id: string) => void;
 }
 
 export interface GameOverStats {
@@ -85,9 +89,13 @@ export class Hud {
   private readonly worldsOverlay = el('overlay-worlds');
   private readonly worldList = el('world-list');
   private readonly btnWorlds = el<HTMLButtonElement>('btn-worlds');
-  private readonly titleMenuButtons = document.querySelector<HTMLElement>('.title-menu-buttons');
   private readonly titleProgress = el('title-progress');
-  private readonly primaryDock = el('primary-dock');
+  private readonly titleCreditsValue = el('title-credits-value');
+  private readonly creditsValue = el('credits-value');
+  private readonly shopOverlay = el('overlay-shop');
+  private readonly shopCredits = el('shop-credits');
+  private readonly shopList = el('shop-list');
+  private readonly weaponSwitch = el<HTMLButtonElement>('weapon-switch');
   private readonly secondaryDock = el('secondary-dock');
   private readonly pauseOverlay = el('overlay-pause');
   private readonly gameoverOverlay = el('overlay-gameover');
@@ -118,6 +126,7 @@ export class Hud {
   private lastLives = -1;
   private lastShield = '';
   private lastCombo = -1;
+  private lastCredits = -1;
   private lastStageKey = '';
   private lastDockKey = '';
   private lastProgressKey = '';
@@ -148,14 +157,20 @@ export class Hud {
     bind('btn-pause-quality', callbacks.onCycleQuality);
     bind('btn-worlds', () => this.openWorldSelect());
     bind('btn-worlds-back', () => this.closeSelectOverlays());
+    bind('btn-shop', () => callbacks.onOpenShop());
+    bind('btn-shop-back', () => this.closeSelectOverlays());
     bind('btn-swap-cancel', callbacks.onCancelSwap);
-
-    this.primaryDock.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.primary-slot') : null;
-      if (!target) return;
-      const slot = Number(target.dataset.slot ?? '-1');
-      target.blur();
-      if (slot >= 0) callbacks.onSelectPrimary(slot);
+    this.shopList.addEventListener('click', (event) => {
+      const btn = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-skin-action]') : null;
+      if (!btn || btn.disabled) return;
+      const id = btn.dataset.skinId ?? '';
+      btn.blur();
+      if (btn.dataset.skinAction === 'buy') this.callbacks.onShopBuy(id);
+      else if (btn.dataset.skinAction === 'equip') this.callbacks.onShopEquip(id);
+    });
+    this.weaponSwitch.addEventListener('click', () => {
+      this.weaponSwitch.blur();
+      this.callbacks.onCyclePrimary();
     });
     this.buildDock();
 
@@ -198,6 +213,7 @@ export class Hud {
 
   closeSelectOverlays(): void {
     this.worldsOverlay.classList.add('is-hidden');
+    this.shopOverlay.classList.add('is-hidden');
   }
 
   setProgress(worldIndex: number, levelIndex: number, unlockedWorld: number, unlockedLevel: number): void {
@@ -214,7 +230,80 @@ export class Hud {
     const hasUnlockedChoice = this.unlockedWorld > 0 || this.unlockedLevel > 1;
     this.btnWorlds.hidden = !hasUnlockedChoice;
     this.btnWorlds.disabled = !hasUnlockedChoice;
-    if (this.titleMenuButtons) this.titleMenuButtons.hidden = !hasUnlockedChoice;
+  }
+
+  setCredits(credits: number): void {
+    const value = Math.max(0, Math.floor(credits));
+    if (value === this.lastCredits) return;
+    this.lastCredits = value;
+    this.creditsValue.textContent = String(value);
+    this.titleCreditsValue.textContent = String(value);
+  }
+
+  openShop(credits: number, owned: readonly string[], equipped: string): void {
+    this.worldsOverlay.classList.add('is-hidden');
+    this.setCredits(credits);
+    this.shopCredits.textContent = String(Math.max(0, Math.floor(credits)));
+    this.shopList.replaceChildren();
+    for (const skin of SHIP_SKINS) {
+      const isOwned = owned.includes(skin.id);
+      const isEquipped = equipped === skin.id;
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.classList.toggle('is-equipped', isEquipped);
+      card.classList.toggle('is-owned', isOwned);
+      card.style.setProperty('--skin-accent', skin.accent);
+
+      const preview = document.createElement('div');
+      preview.className = 'shop-preview';
+      preview.style.background = `linear-gradient(135deg, ${skin.swatches[0]} 0%, ${skin.swatches[1]} 52%, ${skin.swatches[2]} 100%)`;
+      const previewGlyph = document.createElement('span');
+      previewGlyph.textContent = '✦';
+      previewGlyph.style.color = skin.accent;
+      preview.appendChild(previewGlyph);
+
+      const names = document.createElement('div');
+      names.className = 'shop-names';
+      const title = document.createElement('strong');
+      title.textContent = skin.name;
+      const sub = document.createElement('span');
+      sub.textContent = skin.subtitle;
+      names.append(title, sub);
+
+      const swatches = document.createElement('div');
+      swatches.className = 'shop-swatches';
+      for (const color of skin.swatches) {
+        const dot = document.createElement('i');
+        dot.style.background = color;
+        swatches.appendChild(dot);
+      }
+
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'shop-action';
+      action.dataset.skinId = skin.id;
+      if (isEquipped) {
+        action.textContent = 'AKTIV';
+        action.disabled = true;
+        action.classList.add('is-active');
+      } else if (isOwned) {
+        action.textContent = 'AUSRÜSTEN';
+        action.dataset.skinAction = 'equip';
+      } else {
+        action.textContent = `KAUFEN · ${skin.price} CR`;
+        action.dataset.skinAction = 'buy';
+        if (credits < skin.price) {
+          action.disabled = true;
+          action.classList.add('is-locked');
+          action.title = 'Nicht genug Credits';
+        }
+      }
+
+      card.append(preview, names, swatches, action);
+      this.shopList.appendChild(card);
+    }
+    this.shopOverlay.classList.remove('is-hidden');
+    this.shopOverlay.scrollTop = 0;
   }
 
   setStage(world: WorldDef, levelIndex: number): void {
@@ -226,7 +315,7 @@ export class Hud {
     this.pips.forEach((pip, index) => {
       pip.classList.toggle('is-done', index < levelIndex - 1);
       pip.classList.toggle('is-active', index === levelIndex - 1);
-      pip.classList.toggle('is-miniboss', index === 4);
+      pip.classList.toggle('is-miniboss', index < LEVELS_PER_WORLD - 1);
       pip.classList.toggle('is-boss', index === LEVELS_PER_WORLD - 1);
     });
   }
@@ -234,19 +323,6 @@ export class Hud {
   private buildDock(): void {
     if (this.dockBuilt) return;
     this.dockBuilt = true;
-    this.primaryDock.replaceChildren();
-    for (let i = 0; i < 3; i++) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'primary-slot';
-      btn.dataset.slot = String(i);
-      for (const cls of ['slot-key', 'slot-glyph', 'slot-name', 'slot-level']) {
-        const span = document.createElement('span');
-        span.className = cls;
-        btn.appendChild(span);
-      }
-      this.primaryDock.appendChild(btn);
-    }
     this.secondaryDock.replaceChildren();
     for (let i = 0; i < 3; i++) {
       const chip = document.createElement('span');
@@ -272,36 +348,37 @@ export class Hud {
     const key = `${primaries.map((id) => id ?? '-').join(',')}|${primaries.map((id) => (id ? weaponLevels[id] ?? 0 : 0)).join(',')}|${activeSlot}|${secondaries.map((id) => id ?? '-').join(',')}|${secondaries.map((id) => (id ? secondaryLevels[id] ?? 0 : 0)).join(',')}`;
     if (key === this.lastDockKey) return;
     this.lastDockKey = key;
-    const primaryButtons = Array.from(this.primaryDock.querySelectorAll<HTMLButtonElement>('.primary-slot'));
-    primaryButtons.forEach((btn, i) => {
+
+    const activeId = primaries[activeSlot] ?? primaries.find((id) => id !== null) ?? null;
+    const pips = Array.from(this.weaponSwitch.querySelectorAll<HTMLElement>('.ws-pips i'));
+    pips.forEach((pip, i) => {
       const id = primaries[i] ?? null;
-      const keyEl = btn.querySelector('.slot-key')!;
-      const glyphEl = btn.querySelector('.slot-glyph')!;
-      const nameEl = btn.querySelector('.slot-name')!;
-      const levelEl = btn.querySelector('.slot-level')!;
-      keyEl.textContent = String(i + 1);
-      if (!id) {
-        btn.classList.remove('is-active');
-        btn.classList.add('is-empty');
-        btn.disabled = true;
-        btn.style.removeProperty('--slot-accent');
-        btn.setAttribute('aria-label', `Primärwaffe ${i + 1}: freier Slot`);
-        glyphEl.textContent = '·';
-        nameEl.textContent = 'FREI';
-        levelEl.textContent = '';
-        return;
-      }
-      const meta = WEAPONS[id];
-      const lvl = Math.max(1, weaponLevels[id] ?? 1);
-      btn.disabled = false;
-      btn.classList.remove('is-empty');
-      btn.style.setProperty('--slot-accent', meta.accent);
-      btn.classList.toggle('is-active', i === activeSlot);
-      btn.setAttribute('aria-label', `Primärwaffe ${i + 1}: ${meta.name} ${roman(lvl)}`);
+      pip.classList.toggle('is-occupied', id !== null);
+      pip.classList.toggle('is-active', id !== null && i === activeSlot);
+      pip.classList.remove('is-empty');
+      if (!id) pip.classList.add('is-empty');
+    });
+    const glyphEl = this.weaponSwitch.querySelector<HTMLElement>('.ws-glyph')!;
+    const nameEl = this.weaponSwitch.querySelector<HTMLElement>('.ws-name')!;
+    const levelEl = this.weaponSwitch.querySelector<HTMLElement>('.ws-level')!;
+    if (activeId) {
+      const meta = WEAPONS[activeId];
+      const lvl = Math.max(1, weaponLevels[activeId] ?? 1);
+      const occupied = primaries.filter((id) => id !== null).length;
+      this.weaponSwitch.style.setProperty('--slot-accent', meta.accent);
       glyphEl.textContent = meta.glyph;
       nameEl.textContent = meta.short;
       levelEl.textContent = roman(lvl);
-    });
+      this.weaponSwitch.disabled = occupied <= 1;
+      this.weaponSwitch.title = occupied > 1 ? 'Primärwaffe wechseln (Q/E · 1/2/3)' : 'Weitere Primärwaffen über Kapseln freischalten';
+      this.weaponSwitch.setAttribute('aria-label', `Primärwaffe wechseln: ${meta.name} ${roman(lvl)} (${occupied}/3 Slots)`);
+    } else {
+      glyphEl.textContent = '·';
+      nameEl.textContent = 'FREI';
+      levelEl.textContent = '';
+      this.weaponSwitch.disabled = true;
+    }
+
     const secondaryChips = Array.from(this.secondaryDock.querySelectorAll<HTMLElement>('.secondary-chip'));
     secondaryChips.forEach((chip, i) => {
       const id = secondaries[i] ?? null;
@@ -359,7 +436,7 @@ export class Hud {
       head.append(idx, names);
       const bosses = document.createElement('p');
       bosses.className = 'world-bosses';
-      bosses.textContent = `Level 05: ${world.miniBossName}  ·  Level 10: ${world.bossName}`;
+      bosses.textContent = `Level 01–09: ${world.miniBossName}  ·  Level 10: ${world.bossName}`;
       const levels = document.createElement('div');
       levels.className = 'world-levels';
       for (let lvl = 1; lvl <= LEVELS_PER_WORLD; lvl++) {
