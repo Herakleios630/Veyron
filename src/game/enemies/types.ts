@@ -57,6 +57,7 @@ export interface BossRuntime {
   wallTimer: number;
   sporeTimer: number;
   wallIndex: number;
+  weakFlash: number;
 }
 
 export interface Enemy {

@@ -12,6 +12,7 @@ export abstract class GameFlow extends GameRuntime {
     this.state = 'title';
     this.endingTimer = 0;
     this.effects.clear();
+    this.tracers.clear();
     this.projectiles.clear();
     this.missiles.clear();
     this.pickups.clear();
@@ -45,14 +46,24 @@ export abstract class GameFlow extends GameRuntime {
     this.audio.update('title', false);
   }
 
+  /** Setzt den Run auf dem Level fort, auf dem er begonnen wurde (Game-Over-Retry). */
+  protected retryRun(): void {
+    this.startRun(this.runStartWorld, this.runStartLevel, true);
+  }
+
   /** Startet einen frischen Run auf dem gewählten bzw. gespeicherten Level. */
-  startRun(worldIndex: number = this.progressWorld, levelIndex: number = this.progressLevel): void {
+  startRun(worldIndex: number = this.progressWorld, levelIndex: number = this.progressLevel, preserveRunStart = false): void {
     const stage = clampStage(worldIndex, levelIndex);
+    if (!preserveRunStart) {
+      this.runStartWorld = stage.world;
+      this.runStartLevel = stage.level;
+    }
     this.audio.ensure();
     this.audio.click();
     this.saveBest();
 
     this.effects.clear();
+    this.tracers.clear();
     this.projectiles.clear();
     this.missiles.clear();
     this.pickups.clear();
@@ -340,7 +351,7 @@ export abstract class GameFlow extends GameRuntime {
         else if (this.input.wasPressed('Digit3') || this.input.wasPressed('Numpad3')) this.chooseUpgrade(2);
         break;
       case 'gameover':
-        if (this.input.confirm) this.startRun();
+        if (this.input.confirm) this.retryRun();
         break;
     }
   }

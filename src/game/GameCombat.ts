@@ -69,7 +69,7 @@ export abstract class GameCombat extends GameUpgrades {
       }
     }
 
-    this.waves.update(dt);
+    if (this.pendingGameOver <= 0) this.waves.update(dt);
 
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
@@ -89,6 +89,7 @@ export abstract class GameCombat extends GameUpgrades {
     }
 
     this.effects.update(dt);
+    this.tracers.update(dt);
     this.damageFlash = Math.max(0, this.damageFlash - rawDt * 2.2);
     if (this.immuneHintTimer > 0) this.immuneHintTimer = Math.max(0, this.immuneHintTimer - rawDt);
 
@@ -254,6 +255,7 @@ export abstract class GameCombat extends GameUpgrades {
         }
         if (result === 'killed' && b.perks.killRush) this.player.triggerKillRush(b.perks.killRush);
         this.audio.hit(e.x / 14);
+        this.effects.hitSpark(hitX, hitY, hitZ, [b.r * 0.8, b.g * 0.8, b.b * 0.8], 0.55);
         this.applyStatus(e, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
 
         if (b.chain > 0) {
@@ -282,8 +284,11 @@ export abstract class GameCombat extends GameUpgrades {
             b.hitUids.push(next.uid);
             jumpsLeft--;
             if (b.perks.killRush) jumpDamage *= 1;
-            this.effects.hitSpark((srcX + next.x) * 0.5, next.y, (srcZ + next.z) * 0.5, HDR.cyan, 0.85);
-            this.effects.hitSpark(next.x, next.y, next.z, HDR.cyan, 0.8);
+            for (let sIdx = 1; sIdx <= 4; sIdx++) {
+              const f = sIdx / 5;
+              this.effects.hitSpark(srcX + (next.x - srcX) * f, next.y, srcZ + (next.z - srcZ) * f, HDR.cyan, 0.55 + 0.09 * sIdx);
+            }
+            this.effects.hitSpark(next.x, next.y, next.z, HDR.cyan, 0.9);
             const chainResult = this.enemies.hitEnemy(next, jumpDamage, next.x, next.y, next.z, b.sourceMode);
             if (chainResult === 'killed' && b.perks.killRush) this.player.triggerKillRush(b.perks.killRush);
             if (chainResult !== 'immune' && chainResult !== 'ignored') this.applyStatus(next, b.perks.mark ?? 0, b.perks.slow ?? 0, b.perks.slowFrac);
@@ -557,6 +562,7 @@ export abstract class GameCombat extends GameUpgrades {
     this.enemies.clear();
     this.projectiles.clear();
     this.missiles.clear();
+    this.tracers.clear();
     this.pickups.clear();
     this.upgradeChoices = [];
     this.player.setVisible(false);

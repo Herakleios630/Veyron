@@ -33,3 +33,38 @@ html[data-input='touch'] .weapon-switch {
     bottom: 110px;
   }
 }
+
+
+/* Buttons auf der rechten Seite oberhalb des Feuerknopfs (Waffen oben, Modus unten) */
+html[data-input='touch'] .weapon-switch,
+html[data-input='touch'] .mode-switch {
+  left: auto;
+  right: max(12px, env(safe-area-inset-right));
+  transform: none;
+  height: 40px;
+  opacity: 0.86;
+}
+
+html[data-input='touch'] .mode-switch {
+  bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+}
+
+html[data-input='touch'] .weapon-switch {
+  bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (orientation: portrait) {
+  html[data-input='touch'] .weapon-switch,
+  html[data-input='touch'] .mode-switch {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+  }
+
+  html[data-input='touch'] .mode-switch {
+    bottom: calc(138px + env(safe-area-inset-bottom, 0px));
+  }
+
+  html[data-input='touch'] .weapon-switch {
+    bottom: calc(184px + env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -8,7 +8,7 @@ export async function runCore(ctx) {
   await page.waitForTimeout(1100);
   s = await state();
   check('Titelmodus aktiv', s.mode === 'title', JSON.stringify({ mode: s.mode }));
-  check('Build-Version 1.4.0', s.version === '1.4.0', String(s.version));
+  check('Build-Version 1.5.0', s.version === '1.5.0', String(s.version));
   check('Branding: VEYRON als Titel & Logo', (await page.title()) === 'VEYRON' && (await page.textContent('.title-logo')) === 'VEYRON' && (await page.textContent('.boot-mark')) === 'VEYRON');
   check('Titel-Overlay sichtbar, HUD verborgen', !(await isHidden('#overlay-title')) && (await isHidden('#hud')));
   check('Attract-Modus feuert (Spieler-Bolzen)', s.bullets.player > 0);
@@ -259,6 +259,22 @@ export async function runCore(ctx) {
   });
   check('Oberflächenziele sind nur im Bodenmodus verwundbar (Flug = immun)', domainTest.surfaceDomain === 'surface' && domainTest.r1 === 'immune' && domainTest.t1 === domainTest.t0 && domainTest.r2 === 'hit' && Math.abs(domainTest.t0 - domainTest.t2 - 10) < 0.01, JSON.stringify(domainTest));
   check('Luftziele im Bodenmodus nur 35 % Schaden, im Flugmodus voll', domainTest.airDomain === 'air' && domainTest.r3 === 'hit' && Math.abs(domainTest.w0 - domainTest.w1 - 3.5) < 0.01 && domainTest.r4 === 'hit' && Math.abs(domainTest.w1 - domainTest.w2 - 10) < 0.01, JSON.stringify(domainTest));
+  const visibleInfo = await page.evaluate(() => {
+    const g = window.__veyron;
+    g.waves.state = 'idle'; g.enemies.clear(); g.projectiles.clearEnemyBullets();
+    g.enemies.spawn({ kind: 'wasp', x: -3, z: -6, hpMul: 1, cycle: 0 });
+    g.enemies.spawn({ kind: 'turret', x: 3, z: -6, hpMul: 1, cycle: 0, hoverZ: -6 });
+    g.projectiles.spawnEnemy(0, 6.2, -5, 0, 0, 14, 0.34, [2.6, 1.0, 0.3]);
+    g.projectiles.spawnEnemy(1, 5.6, -5, 0, 0, 12, 0.34, [2.6, 1.0, 0.3], 1, true);
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve({
+      markers: g.enemies.markerMesh.count,
+      orbsHalo: g.projectiles.enemyHaloMesh.count,
+      shellsHalo: g.projectiles.shellHaloMesh.count,
+      orbs: g.projectiles.enemyMesh.count,
+      shells: g.projectiles.shellMesh.count,
+    }))));
+  });
+  check('Gegner- & Projektil-Sichtbarkeit: Domänen-Ringe + Leucht-Halos aktiv', visibleInfo.markers >= 2 && visibleInfo.orbs >= 1 && visibleInfo.shells >= 1 && visibleInfo.orbsHalo >= 1 && visibleInfo.shellsHalo >= 1, JSON.stringify(visibleInfo));
 
   const bossDomain = await page.evaluate(() => {
     const g = window.__veyron;
@@ -274,9 +290,12 @@ export async function runCore(ctx) {
     res.p2 = g.enemies.requiredMode(b);
     res.ground2 = g.enemies.hitEnemy(b, 10, 0, 7, -8, 'ground'); res.hp3 = b.hp;
     res.flight2 = g.enemies.hitEnemy(b, 10, 0, 7, -8, 'flight'); res.hp4 = b.hp;
+    b.boss.phase = 1; b.hp = 12000;
+    res.weakHit = g.enemies.hitEnemy(b, 10, 0, 7, b.z + b.radius * 0.6, 'ground'); res.hpWeak = b.hp;
     return res;
   });
   check('Boss-Phasen fordern Moduswechsel (Phase I Boden, Phase II Flug)', bossDomain.weak.join(',') === 'surface,air' && bossDomain.p1 === 'ground' && bossDomain.flight1 === 'immune' && bossDomain.hp1 === 12000 && bossDomain.ground1 === 'hit' && bossDomain.hp2 === 11990 && bossDomain.p2 === 'flight' && bossDomain.ground2 === 'immune' && bossDomain.hp3 === 11990 && bossDomain.flight2 === 'hit' && bossDomain.hp4 === 11980, JSON.stringify(bossDomain));
+  check('Boss-Schwachstelle (Frontkern) verdoppelt den Schaden', bossDomain.weakHit === 'hit' && bossDomain.hpWeak === 11980, JSON.stringify({ result: bossDomain.weakHit, hp: bossDomain.hpWeak }));
 
   await resetArena();
   await page.evaluate(() => {

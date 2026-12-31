@@ -1,5 +1,6 @@
 import { CAMERA, WORLD, clamp, type GameMode } from './constants';
 import { Input } from './Input';
+import { TracerSystem } from './TracerSystem';
 import { AudioSystem } from './AudioSystem';
 import { Effects } from './Effects';
 import { ProjectileSystem } from './ProjectileSystem';
@@ -36,6 +37,7 @@ export abstract class GameCore {
   protected readonly audio = new AudioSystem();
   protected readonly hud: Hud;
   protected readonly effects: Effects;
+  protected readonly tracers: TracerSystem;
   protected readonly projectiles: ProjectileSystem;
   protected readonly missiles: MissileSystem;
   protected readonly pickups: PickupSystem;
@@ -85,6 +87,8 @@ export abstract class GameCore {
   protected zone: WorldDef = getWorld(0);
   protected progressWorld = 0;
   protected progressLevel = 1;
+  protected runStartWorld = 0;
+  protected runStartLevel = 1;
   protected unlockedWorld = 0;
   protected unlockedLevel = 1;
   protected runBaselinePrimary = 1;
@@ -158,7 +162,8 @@ export abstract class GameCore {
   protected abstract handleStageStart(world: WorldDef, levelIndex: number): void;
   protected abstract handleStageCleared(world: WorldDef, levelIndex: number, kind: 'normal' | 'miniboss' | 'boss'): void;
   protected abstract handleCampaignComplete(): void;
-  public abstract startRun(worldIndex?: number, levelIndex?: number): void;
+  public abstract startRun(worldIndex?: number, levelIndex?: number, preserveRunStart?: boolean): void;
+  protected abstract retryRun(): void;
   protected abstract pause(): void;
   protected abstract resume(): void;
   protected abstract enterTitle(): void;
@@ -210,6 +215,7 @@ export abstract class GameCore {
     this.pipeline.reflection.hidden.add(this.motes.mesh);
 
     this.effects = new Effects(this.scene);
+    this.tracers = new TracerSystem(this.scene);
     this.projectiles = new ProjectileSystem(this.scene);
     this.missiles = new MissileSystem(this.scene);
     this.pickups = new PickupSystem(this.scene);
@@ -239,8 +245,8 @@ export abstract class GameCore {
       onStart: () => this.startRun(),
       onPause: () => this.pause(),
       onResume: () => this.resume(),
-      onRetry: () => this.startRun(),
-      onPauseRestart: () => this.startRun(),
+      onRetry: () => this.retryRun(),
+      onPauseRestart: () => this.retryRun(),
       onBackToTitle: () => this.enterTitle(),
       onToggleMute: () => this.toggleMute(),
       onCycleQuality: () => this.cycleQuality(),

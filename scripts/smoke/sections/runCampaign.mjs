@@ -17,7 +17,7 @@ export async function runCampaign(ctx) {
   await page.evaluate(() => window.__veyron.debugSkipToBoss());
   await page.waitForFunction(() => Boolean(window.__veyron.enemies.boss && window.__veyron.enemies.boss.hittable), null, { timeout: 9000, polling: 80 });
   s = await state();
-  check('Zwischenboss IRON CRUSHER erscheint (Mini, Phase I)', s.bossName === 'IRON CRUSHER' && s.bossMini === true && s.bossPhase === 1 && (await page.textContent('#boss-name')) === 'IRON CRUSHER', JSON.stringify({ name: s.bossName, mini: s.bossMini }));
+  check('Zwischenboss IRON CRUSHER (Level-Variante) erscheint (Mini, Phase I)', s.bossName.startsWith('IRON CRUSHER') && s.bossMini === true && s.bossPhase === 1 && ((await page.textContent('#boss-name')) ?? '').startsWith('IRON CRUSHER'), JSON.stringify({ name: s.bossName, mini: s.bossMini }));
   check('Boss-Leiste fordert in Phase I den Bodenmodus', (await page.textContent('#boss-phase')) === 'PHASE I · BODEN', String(await page.textContent('#boss-phase')));
   const bossLayout = await page.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; }; return { bar: rect('#boss-bar'), dock: rect('#weapon-switch'), score: rect('.hud-score'), wave: rect('.hud-wave'), status: rect('.hud-status'), vh: innerHeight }; });
   check('Boss-Leiste sichtbar & kompakt unter dem oberen HUD', !(await isHidden('#boss-bar')) && bossLayout.bar.height <= 36 && bossLayout.bar.top >= Math.max(bossLayout.wave.bottom, bossLayout.status.bottom) - 1 && bossLayout.bar.bottom < bossLayout.vh * 0.2 && bossLayout.bar.bottom < bossLayout.dock.top, JSON.stringify(bossLayout));
@@ -150,7 +150,7 @@ export async function runCampaign(ctx) {
     g.projectiles.clearEnemyBullets();
     return out;
   });
-  const expectedMini = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'raptor', 'hive', 'bastion', 'raptor', 'bastion'];
+  const expectedMini = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'leviathan'];
   const expectedWorld = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'leviathan', 'hive', 'bastion', 'leviathan', 'bastion'];
   check('Alle 10 Welten nutzen ihre eigenen Mini-/Weltboss-Archetypen', variantReport.every((r, i) => r.mini === expectedMini[i] && r.world === expectedWorld[i]), JSON.stringify(variantReport.map((r) => [r.w, r.mini, r.world])));
   check('Gegner-/Boss-Paletten unterscheiden sich pro Welt (W1 klassisch, Rest gethemt)', variantReport[0].colors.gold !== variantReport[2].colors.gold && variantReport[0].colors.hull !== variantReport[7].colors.hull && new Set(variantReport.map((r) => r.colors.gold)).size >= 6 && new Set(variantReport.map((r) => r.colors.hull)).size >= 6, JSON.stringify(variantReport.map((r) => r.colors)));
@@ -212,4 +212,25 @@ export async function runCampaign(ctx) {
   s = await state();
   check('Retry startet gespeichertes Level mit Highscore-Erhalt', s.levelIndex === 2 && s.world === 0 && s.highscore >= 4321, JSON.stringify({ world: s.world, level: s.levelIndex, high: s.highscore }));
   check('Game-Over-Overlay wieder verborgen', await isHidden('#overlay-gameover'));
+  // Tod im Bosskampf: Retry muss am Run-Anfang (Level 1) starten, nicht ein Level spaeter.
+  await page.evaluate(() => window.__veyron.debugStartRun(0, 1));
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 4000);
+  await resetArena();
+  await page.evaluate(() => {
+    const g = window.__veyron;
+    g.debugGod = false;
+    g.player.lives = 1; g.player.hull = 10; g.player.invulnerable = 0;
+    g.player.setSecondaryLevel('shield', 0); g.player.shieldCharges = 0;
+    g.projectiles.clear(); g.enemies.clear(); g.pickups.clear();
+    g.debugJumpToStage(0, 5);
+    g.waves.state = 'idle';
+    g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z - 1.2, 0, 0, 28, 0.36, [2.2, 0.3, 1.2]);
+  });
+  await waitState(() => window.__veyron.debugState().mode === 'gameover', 5000);
+  s = await state();
+  check('Game Over im Boss-Level (Level 5) angekommen', s.mode === 'gameover' && s.levelIndex === 5, JSON.stringify({ mode: s.mode, level: s.levelIndex }));
+  await page.keyboard.press('Enter');
+  await waitState(() => window.__veyron.debugState().mode === 'playing', 4000);
+  s = await state();
+  check('Retry nach Boss-Tod startet am Run-Anfang (Level 1)', s.levelIndex === 1 && s.world === 0, JSON.stringify({ world: s.world, level: s.levelIndex, mode: s.mode }));
 }

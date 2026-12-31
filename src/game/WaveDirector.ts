@@ -29,7 +29,8 @@ interface ScheduledSpawn {
   run: () => void;
 }
 
-const MINI_BOSS_VARIANTS: BossVariant[] = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'raptor', 'hive', 'bastion', 'raptor', 'bastion'];
+const MINI_BOSS_VARIANTS: BossVariant[] = ['bastion', 'leviathan', 'raptor', 'hive'];
+const BOSS_LEVEL_SUFFIX = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const WORLD_BOSS_VARIANTS: BossVariant[] = ['bastion', 'leviathan', 'raptor', 'hive', 'bastion', 'leviathan', 'hive', 'bastion', 'leviathan', 'bastion'];
 
 function pad(v: number): string {
@@ -219,21 +220,25 @@ export class WaveDirector {
 
   private spawnStageBoss(world: WorldDef, kind: StageKind): void {
     const mini = kind !== 'boss';
-    const name = mini ? world.miniBossName : world.bossName;
+    const variant = mini
+      ? MINI_BOSS_VARIANTS[(world.index + this.levelIndex - 1) % MINI_BOSS_VARIANTS.length]
+      : WORLD_BOSS_VARIANTS[world.index % WORLD_BOSS_VARIANTS.length];
+    const variantLabel = variant === 'raptor' ? 'RAPTOR' : variant === 'hive' ? 'HIVE' : variant === 'leviathan' ? 'LEVIATHAN' : 'BASTION';
+    // Jeder Mini-Boss eines Levels erhaelt eine eigene Modell-Rotation + Stufensuffix;
+    // Weltenbosse bleiben dem Welt-Archetyp treu.
+    const name = mini ? `${world.miniBossName} ${BOSS_LEVEL_SUFFIX[(this.levelIndex - 1) % BOSS_LEVEL_SUFFIX.length]} · ${variantLabel}` : world.bossName;
     this.bossKind = mini ? 'miniboss' : 'boss';
     this.bossName = name;
     this.state = 'boss';
     this.queue = [];
     const hpMul = mini
-      ? 0.48 + world.index * 0.06 + (this.levelIndex - 1) * 0.032
-      : 0.9 + world.index * 0.16;
+      ? 0.3 + world.index * 0.05 + (this.levelIndex - 1) * 0.02
+      : 0.65 + world.index * 0.14;
     const scoreMul = mini ? 0.4 + world.index * 0.12 + (this.levelIndex - 1) * 0.02 : 1 + world.index * 0.4;
-    const variant = mini ? MINI_BOSS_VARIANTS[world.index] : WORLD_BOSS_VARIANTS[world.index];
-    const variantLabel = variant === 'raptor' ? 'RAPTOR' : variant === 'hive' ? 'HIVE' : variant === 'leviathan' ? 'LEVIATHAN' : 'BASTION';
     this.events.onAnnounce(
       `WARNUNG // WELT ${pad(world.index + 1)} // ${world.name}`,
       name,
-      mini ? `Mini-Boss (${variantLabel}) · Phase I: BODENMODUS` : `Endboss (${variantLabel}) · Phase I: BODEN, Phase II: FLUG`,
+      mini ? `Mini-Boss (${variantLabel}) · Phase I: BODEN · Kern = 2x Schaden` : `Endboss (${variantLabel}) · Phase I: BODEN, Phase II: FLUG · Kern = 2x Schaden`,
       'danger',
     );
     this.enemies.spawn({

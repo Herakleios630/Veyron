@@ -14,6 +14,7 @@ export interface FlakShell {
   fuse: boolean;
   kind: 'main' | 'ciws';
   sourceMode: PlayerMode;
+  trailAcc: number;
 }
 
 export interface FlakThreat {

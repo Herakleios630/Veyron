@@ -15,6 +15,8 @@ export interface BossRefs {
   light: THREE.PointLight;
   pods?: THREE.Object3D[];
   tail?: THREE.Object3D[];
+  weakPoint?: THREE.Group;
+  weakMaterial?: THREE.MeshBasicMaterial;
   tintables?: {
     glowA: THREE.MeshBasicMaterial;
     glowB: THREE.MeshBasicMaterial;
@@ -26,6 +28,28 @@ export interface BossRefs {
 export interface BossModel {
   group: THREE.Group;
   refs: BossRefs;
+}
+
+function createWeakPoint(group: THREE.Group, y: number, z: number): { weakPoint: THREE.Group; weakMaterial: THREE.MeshBasicMaterial } {
+  const material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(3.4, 2.7, 0.9), fog: false });
+  const wp = new THREE.Group();
+  wp.name = 'BossWeakPoint';
+  wp.position.set(0, y, z);
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), material);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.075, 8, 28), material);
+  const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.045, 6, 24, Math.PI * 1.4), material);
+  ringB.rotation.z = 0.7;
+  const tickA = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.1), material);
+  tickA.position.x = 1.32;
+  const tickB = tickA.clone();
+  tickB.position.x = -1.32;
+  const tickC = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.1), material);
+  tickC.position.y = 1.32;
+  const tickD = tickC.clone();
+  tickD.position.y = -1.32;
+  wp.add(core, ring, ringB, tickA, tickB, tickC, tickD);
+  group.add(wp);
+  return { weakPoint: wp, weakMaterial: material };
 }
 
 export function createBossModel(lib: MaterialLibrary, light: THREE.PointLight, variant: BossVariant = 'bastion'): BossModel {
@@ -155,8 +179,9 @@ export function createBossModel(lib: MaterialLibrary, light: THREE.PointLight, v
 
   // Das Punktlicht wird vom EnemySystem dauerhaft in der Szene gehalten,
   // damit beim Boss-Spawn keine Lichtanzahl-Änderung (Shader-Recompile) entsteht.
+  const weak = createWeakPoint(group, 1.0, 2.85);
   group.scale.setScalar(1.08);
-  return { group, refs: { ringA, ringB, eye, light } };
+  return { group, refs: { ringA, ringB, eye, light, weakPoint: weak.weakPoint, weakMaterial: weak.weakMaterial } };
 }
 
 
@@ -247,8 +272,9 @@ function createRaptorBossModel(lib: MaterialLibrary, light: THREE.PointLight): B
     ringB.add(arc);
   }
   group.add(ringB);
+  const weak = createWeakPoint(group, 0.86, 2.55);
   group.scale.setScalar(1.08);
-  return { group, refs: { ringA, ringB, eye, light, tintables: { glowA: arcPink, glowB: arcCyan, eye: eyeMat } } };
+  return { group, refs: { ringA, ringB, eye, light, weakPoint: weak.weakPoint, weakMaterial: weak.weakMaterial, tintables: { glowA: arcPink, glowB: arcCyan, eye: eyeMat } } };
 }
 
 function createHiveBossModel(lib: MaterialLibrary, light: THREE.PointLight): BossModel {
@@ -322,8 +348,9 @@ function createHiveBossModel(lib: MaterialLibrary, light: THREE.PointLight): Bos
       group.add(tent);
     }
   }
+  const weak = createWeakPoint(group, 0.85, 2.7);
   group.scale.setScalar(1.02);
-  return { group, refs: { ringA, ringB, eye, light, pods, tintables: { glowA: acid, glowB: violet, eye: eyeMat } } };
+  return { group, refs: { ringA, ringB, eye, light, pods, weakPoint: weak.weakPoint, weakMaterial: weak.weakMaterial, tintables: { glowA: acid, glowB: violet, eye: eyeMat } } };
 }
 
 function createLeviathanBossModel(lib: MaterialLibrary, light: THREE.PointLight): BossModel {
@@ -402,7 +429,8 @@ function createLeviathanBossModel(lib: MaterialLibrary, light: THREE.PointLight)
     group.add(seg);
     tail.push(seg);
   }
+  const weak = createWeakPoint(group, 0.9, 2.95);
   group.scale.setScalar(1.06);
-  return { group, refs: { ringA, ringB, eye, light, tail, tintables: { glowA: arcAmber, glowB: arcTeal, eye: eyeMat } } };
+  return { group, refs: { ringA, ringB, eye, light, tail, weakPoint: weak.weakPoint, weakMaterial: weak.weakMaterial, tintables: { glowA: arcAmber, glowB: arcTeal, eye: eyeMat } } };
 }
 

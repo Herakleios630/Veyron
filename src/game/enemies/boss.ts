@@ -91,6 +91,13 @@ export function updateBoss(ctx: BossContext, e: Enemy, dt: number, time: number,
     refs.light.position.set(e.x, e.y + 0.9, e.z + 2.6);
     if (variant === 'bastion') ctx.lib.bossCore.emissiveIntensity = 1.9 + 0.6 * Math.sin(t * 4.2) + boss.phase * 0.18;
 
+    if (boss.weakFlash > 0) boss.weakFlash = Math.max(0, boss.weakFlash - dt);
+    if (refs.weakPoint) {
+      const wpPulse = 0.92 + 0.12 * Math.sin(t * 5.2) + boss.weakFlash * 1.8 + (boss.phase - 1) * 0.06;
+      refs.weakPoint.scale.setScalar(wpPulse);
+      refs.weakPoint.rotation.z = t * 1.15;
+      refs.weakPoint.position.y = (variant === 'raptor' ? 0.86 : variant === 'leviathan' ? 0.9 : variant === 'hive' ? 0.85 : 1.0) + Math.sin(t * 2.6) * 0.08;
+    }
     if (refs.pods) {
       const shrink = 1 - (boss.phase - 1) * 0.11;
       for (let i = 0; i < refs.pods.length; i++) {

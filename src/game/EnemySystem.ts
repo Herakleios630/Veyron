@@ -53,6 +53,9 @@ export class EnemySystem {
   fieldHalfWidth: number = WORLD.halfWidth;
 
   private readonly root = new THREE.Group();
+  private readonly markerMesh: THREE.InstancedMesh;
+  private readonly markerDummy = new THREE.Object3D();
+  private readonly markerColor = new THREE.Color();
   private readonly pools: Record<EnemyKind, THREE.Group[]> = {
     wasp: [],
     lancer: [],
@@ -103,6 +106,28 @@ export class EnemySystem {
       bossCore: this.lib.bossCore.color.clone(),
       ring: this.lib.ringMetal.color.clone(),
     };
+    const markerGeo = new THREE.RingGeometry(0.82, 1.0, 26);
+    markerGeo.rotateX(-Math.PI / 2);
+    const markerMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+      fog: false,
+    });
+    this.markerMesh = new THREE.InstancedMesh(markerGeo, markerMat, 72);
+    this.markerMesh.name = 'EnemyDomainMarkers';
+    this.markerMesh.frustumCulled = false;
+    this.markerMesh.renderOrder = 19;
+    this.markerMesh.count = 0;
+    scene.add(this.markerMesh);
+    this.markerColor.setRGB(0, 0, 0);
+    for (let i = 0; i < 72; i++) this.markerMesh.setColorAt(i, this.markerColor);
+    if (this.markerMesh.instanceColor) this.markerMesh.instanceColor.needsUpdate = true;
+
     const self = this;
     this.regularCtx = {
       projectiles: this.projectiles,
@@ -169,6 +194,7 @@ export class EnemySystem {
     tintables.glowB.color.copy(hdrColor([s[0] * 0.85, s[1] * 0.85, s[2] * 0.85]));
     tintables.eye.color.copy(hdrColor([eye[0] * 0.95, eye[1] * 0.95, eye[2] * 0.95]));
     tintables.extra?.forEach((m) => m.color.copy(hdrColor([s[0] * 0.9, s[1] * 0.9, s[2] * 0.9])));
+    refs.weakMaterial?.color.copy(hdrColor([Math.max(2.6, eye[0] * 0.9 + 1.4), Math.max(2.0, eye[1] * 0.9 + 1.2), 0.75]));
   }
 
   /** Erzeugt alle Gegnermodelle (inkl. Boss) im Voraus, damit im Kampf keine
@@ -313,6 +339,7 @@ export class EnemySystem {
         wallTimer: 2.6,
         sporeTimer: 2.8,
         wallIndex: 0,
+        weakFlash: 0,
         // Phasen-Domänen: Phase I nur Bodenmodus, Phase II nur Flugmodus, Phase III (Weltboss) beide.
         weakDomains: miniBoss ? ['surface', 'air'] : ['surface', 'air', 'any'],
       };
@@ -366,6 +393,16 @@ export class EnemySystem {
         return 'immune';
       }
       damage *= modeMul;
+    }
+    // Boss-Schwachstelle: leuchtender Frontkern, 2x Schaden bei Direkttreffern.
+    if (enemy.kind === 'boss' && enemy.boss && !enemy.boss.dying) {
+      const dxWeak = hitX - enemy.x;
+      const dzWeak = hitZ - enemy.z;
+      if (Math.abs(dxWeak) <= 2.0 && dzWeak >= enemy.radius * 0.15 && dzWeak <= enemy.radius + 1.6) {
+        damage *= 2.0;
+        enemy.boss.weakFlash = 0.18;
+        this.effects.hitSpark(hitX, hitY, hitZ, [3.4, 2.5, 0.8], 1.6);
+      }
     }
     // Markierung: +20 % Schaden aus allen Quellen, solange der Timer läuft.
     const finalDamage = enemy.markTimer > 0 ? damage * 1.2 : damage;
@@ -437,6 +474,31 @@ export class EnemySystem {
       if (e.state !== 'dead') this.enemies[write++] = e;
     }
     this.enemies.length = write;
+    this.renderMarkerRings(time);
+  }
+
+  private renderMarkerRings(time: number): void {
+    let count = 0;
+    for (let i = 0; i < this.enemies.length && count < 72; i++) {
+      const e = this.enemies[i];
+      if (e.state !== 'active' || !e.hittable || e.kind === 'boss') continue;
+      const surface = e.domain === 'surface';
+      const pulse = 1 + 0.06 * Math.sin(time * 4.2 + e.uid * 1.7);
+      this.markerDummy.position.set(e.x, surface ? 2.98 : 4.25, e.z);
+      this.markerDummy.rotation.set(0, time * (surface ? 0.35 : -0.28) + e.uid, 0);
+      this.markerDummy.scale.setScalar(e.radius * (surface ? 1.16 : 1.04) * pulse);
+      this.markerDummy.updateMatrix();
+      this.markerMesh.setMatrixAt(count, this.markerDummy.matrix);
+      if (surface) this.markerColor.setRGB(2.7, 1.45, 0.35);
+      else this.markerColor.setRGB(0.65, 1.85, 2.75);
+      this.markerMesh.setColorAt(count, this.markerColor);
+      count++;
+    }
+    this.markerMesh.count = count;
+    if (count > 0) {
+      this.markerMesh.instanceMatrix.needsUpdate = true;
+      if (this.markerMesh.instanceColor) this.markerMesh.instanceColor.needsUpdate = true;
+    }
   }
 
   // -------------------------------------------------------------------------

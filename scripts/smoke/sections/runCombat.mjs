@@ -260,7 +260,7 @@ export async function runCombat(ctx) {
   await page.evaluate(() => window.__veyron.debugSpawnPickup('shield', window.__veyron.player.x));
   await waitState(() => window.__veyron.debugState().shieldCharges === 1, 3500);
   await page.evaluate(() => window.__veyron.debugSpawnPickup('credits', window.__veyron.player.x));
-  await waitState(() => { const st = window.__veyron.debugState(); return st.credits > 0 && st.score > 0; }, 3500);
+  await waitState((creditsBase) => { const st = window.__veyron.debugState(); return st.credits > creditsBase && st.score > 0; }, 3500, pickBefore.credits);
   s = await state();
   check('Kleine Pickups wirken: Reparatur, +1 Leben, +1 Schild, Credits+Score', s.hull === 80 && s.lives === 4 && s.shieldCharges === 1 && s.credits > pickBefore.credits && s.credits <= pickBefore.credits + 25 && s.score >= 150, JSON.stringify({ hull: s.hull, lives: s.lives, shield: s.shieldCharges, credits: s.credits, score: s.score, beforeCredits: pickBefore.credits }));
 
@@ -370,7 +370,7 @@ export async function runCombat(ctx) {
   await page.click('#btn-pause');
   await waitState(() => window.__veyron.debugState().mode === 'paused', 2000);
   check('Grafik-Button zeigt NIEDRIG', (await page.textContent('#btn-pause-quality')) === 'GRAFIK: NIEDRIG');
-  check('Pause zeigt Build-Version 1.4.0', (await page.textContent('#build-version')) === 'VERSION 1.4.0', String(await page.textContent('#build-version')));
+  check('Pause zeigt Build-Version 1.5.0', (await page.textContent('#build-version')) === 'VERSION 1.5.0', String(await page.textContent('#build-version')));
   await page.click('#btn-pause-quality');
   await page.waitForTimeout(150);
   check('Grafik-Button wechselt auf AUTO', (await state()).qualityPreference === 'auto');

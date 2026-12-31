@@ -653,22 +653,27 @@ export class Player {
     this.shotsFired += spec.pattern.length;
     this.audio.shoot(this.activeWeapon, this.activeLevel);
 
-    this.tmpB.set(this.x, y, z - 0.2);
-    this.effects.particles.emitRaw(
-      this.tmpB.x,
-      this.tmpB.y,
-      this.tmpB.z,
-      0,
-      0,
-      -18,
-      0.085,
-      0.42 + Math.min(0.35, spec.pattern.length * 0.04),
-      meta.color[0] * 1.08,
-      meta.color[1] * 1.08,
-      meta.color[2] * 1.08,
-      3,
-      0,
-    );
+    const muzzleY = this.mode === 'ground' ? this.y - 0.86 : y;
+    const muzzleZ = this.mode === 'ground' ? this.z - 2.05 : z;
+    this.tmpB.set(this.x, muzzleY, muzzleZ - 0.2);
+    for (let p = 0; p < Math.min(3, spec.pattern.length); p++) {
+      const bx = this.x + (spec.pattern[p]?.x ?? 0) * 0.95;
+      this.effects.particles.emitRaw(
+        bx,
+        muzzleY,
+        muzzleZ - 0.2,
+        0,
+        0,
+        -18,
+        0.085,
+        0.5 + Math.min(0.45, spec.pattern.length * 0.05),
+        meta.color[0] * 1.2,
+        meta.color[1] * 1.2,
+        meta.color[2] * 1.2,
+        4,
+        0,
+      );
+    }
   }
 
   private updateMissiles(dt: number): void {
@@ -718,7 +723,7 @@ export class Player {
   }
 
   private updateDrones(dt: number, time: number): void {
-    this.droneUnit.update(dt, time, this.x, this.y, this.z, this.wingLevel, this.alive, this.overdriveLevel, this.mode, this.projectiles);
+    this.droneUnit.update(dt, time, this.x, this.y, this.z, this.wingLevel, this.alive, this.overdriveLevel, this.mode, this.projectiles, this.effects);
   }
 
   heal(amount: number): number {

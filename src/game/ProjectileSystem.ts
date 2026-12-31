@@ -91,6 +91,8 @@ export class ProjectileSystem {
   private readonly playerMesh: THREE.InstancedMesh;
   private readonly enemyMesh: THREE.InstancedMesh;
   private readonly shellMesh: THREE.InstancedMesh;
+  private readonly enemyHaloMesh: THREE.InstancedMesh;
+  private readonly shellHaloMesh: THREE.InstancedMesh;
   private readonly dummy = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private playerCount = 0;
@@ -131,6 +133,22 @@ export class ProjectileSystem {
     this.enemyMesh.count = 0;
     scene.add(this.enemyMesh);
 
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+      toneMapped: true,
+      fog: false,
+    });
+    this.enemyHaloMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 10, 7), haloMat, ENEMY_CAP);
+    this.enemyHaloMesh.name = 'InstancedEnemyHalos';
+    this.enemyHaloMesh.frustumCulled = false;
+    this.enemyHaloMesh.renderOrder = 20;
+    this.enemyHaloMesh.count = 0;
+    scene.add(this.enemyHaloMesh);
+
     // Boden-Geschosse: gestreckte, flache Tracer statt runder Orbs
     const shellGeo = new THREE.OctahedronGeometry(0.5, 0);
     shellGeo.scale(0.34, 0.3, 3.1);
@@ -149,13 +167,26 @@ export class ProjectileSystem {
     this.shellMesh.count = 0;
     scene.add(this.shellMesh);
 
+    const shellHaloGeo = shellGeo.clone();
+    shellHaloGeo.scale(1.8, 1.8, 1.35);
+    this.shellHaloMesh = new THREE.InstancedMesh(shellHaloGeo, haloMat, ENEMY_SHELL_CAP);
+    this.shellHaloMesh.name = 'InstancedGroundShellHalos';
+    this.shellHaloMesh.frustumCulled = false;
+    this.shellHaloMesh.renderOrder = 21;
+    this.shellHaloMesh.count = 0;
+    scene.add(this.shellHaloMesh);
+
     this.color.setRGB(0, 0, 0);
     for (let i = 0; i < PLAYER_CAP; i++) this.playerMesh.setColorAt(i, this.color);
     for (let i = 0; i < ENEMY_CAP; i++) this.enemyMesh.setColorAt(i, this.color);
     for (let i = 0; i < ENEMY_SHELL_CAP; i++) this.shellMesh.setColorAt(i, this.color);
+    for (let i = 0; i < ENEMY_CAP; i++) this.enemyHaloMesh.setColorAt(i, this.color);
+    for (let i = 0; i < ENEMY_SHELL_CAP; i++) this.shellHaloMesh.setColorAt(i, this.color);
     if (this.playerMesh.instanceColor) this.playerMesh.instanceColor.needsUpdate = true;
     if (this.enemyMesh.instanceColor) this.enemyMesh.instanceColor.needsUpdate = true;
     if (this.shellMesh.instanceColor) this.shellMesh.instanceColor.needsUpdate = true;
+    if (this.enemyHaloMesh.instanceColor) this.enemyHaloMesh.instanceColor.needsUpdate = true;
+    if (this.shellHaloMesh.instanceColor) this.shellHaloMesh.instanceColor.needsUpdate = true;
   }
 
   spawnPlayer(
@@ -243,7 +274,7 @@ export class ProjectileSystem {
       const b = this.playerBullets[i];
       this.dummy.position.set(b.x, b.y, b.z);
       this.dummy.rotation.set(0, 0, 0);
-      this.dummy.scale.setScalar(b.scale);
+      this.dummy.scale.setScalar(b.scale * 1.12);
       this.dummy.updateMatrix();
       this.playerMesh.setMatrixAt(i, this.dummy.matrix);
       this.color.setRGB(b.r, b.g, b.b);
@@ -281,34 +312,48 @@ export class ProjectileSystem {
         if (shellIndex >= ENEMY_SHELL_CAP) continue;
         this.dummy.position.set(b.x, b.y, b.z);
         this.dummy.rotation.set(0, Math.atan2(b.vx, b.vz), 0);
-        const sc = (b.radius / 0.36) * 0.86;
+        const sc = (b.radius / 0.36) * 1.0;
         this.dummy.scale.set(sc, sc, sc);
         this.dummy.updateMatrix();
         this.shellMesh.setMatrixAt(shellIndex, this.dummy.matrix);
-        this.color.setRGB(b.r, b.g * 0.92, b.b * 0.7);
+        this.shellHaloMesh.setMatrixAt(shellIndex, this.dummy.matrix);
+        this.color.setRGB(b.r * 1.12, b.g * 1.02, b.b * 0.8);
         this.shellMesh.setColorAt(shellIndex, this.color);
+        this.color.setRGB(b.r * 0.8, b.g * 0.62, b.b * 0.3);
+        this.shellHaloMesh.setColorAt(shellIndex, this.color);
         shellIndex++;
       } else {
         if (orbIndex >= ENEMY_CAP) continue;
         this.dummy.position.set(b.x, b.y, b.z);
         this.dummy.rotation.set(0, 0, 0);
-        this.dummy.scale.setScalar(pulse * (b.radius / 0.36) * 0.92);
+        this.dummy.scale.setScalar(pulse * (b.radius / 0.36) * 1.08);
         this.dummy.updateMatrix();
         this.enemyMesh.setMatrixAt(orbIndex, this.dummy.matrix);
-        this.color.setRGB(b.r, b.g, b.b);
+        this.color.setRGB(b.r * 1.08, b.g * 1.04, b.b * 1.04);
         this.enemyMesh.setColorAt(orbIndex, this.color);
+        this.dummy.scale.setScalar(pulse * (b.radius / 0.36) * 2.15);
+        this.dummy.updateMatrix();
+        this.enemyHaloMesh.setMatrixAt(orbIndex, this.dummy.matrix);
+        this.color.setRGB(b.r * 0.72, b.g * 0.62, b.b * 0.62);
+        this.enemyHaloMesh.setColorAt(orbIndex, this.color);
         orbIndex++;
       }
     }
     this.enemyMesh.count = orbIndex;
     this.shellMesh.count = shellIndex;
+    this.enemyHaloMesh.count = orbIndex;
+    this.shellHaloMesh.count = shellIndex;
     if (orbIndex > 0) {
       this.enemyMesh.instanceMatrix.needsUpdate = true;
       if (this.enemyMesh.instanceColor) this.enemyMesh.instanceColor.needsUpdate = true;
+      this.enemyHaloMesh.instanceMatrix.needsUpdate = true;
+      if (this.enemyHaloMesh.instanceColor) this.enemyHaloMesh.instanceColor.needsUpdate = true;
     }
     if (shellIndex > 0) {
       this.shellMesh.instanceMatrix.needsUpdate = true;
       if (this.shellMesh.instanceColor) this.shellMesh.instanceColor.needsUpdate = true;
+      this.shellHaloMesh.instanceMatrix.needsUpdate = true;
+      if (this.shellHaloMesh.instanceColor) this.shellHaloMesh.instanceColor.needsUpdate = true;
     }
   }
 
@@ -316,6 +361,8 @@ export class ProjectileSystem {
     this.enemyBullets.length = 0;
     this.enemyMesh.count = 0;
     this.shellMesh.count = 0;
+    this.enemyHaloMesh.count = 0;
+    this.shellHaloMesh.count = 0;
     this.enemyCount = 0;
   }
 
@@ -340,6 +387,8 @@ export class ProjectileSystem {
     if (w === 0) {
       this.enemyMesh.count = 0;
       this.shellMesh.count = 0;
+      this.enemyHaloMesh.count = 0;
+      this.shellHaloMesh.count = 0;
     }
     return cleared;
   }
@@ -350,6 +399,8 @@ export class ProjectileSystem {
     this.playerMesh.count = 0;
     this.enemyMesh.count = 0;
     this.shellMesh.count = 0;
+    this.enemyHaloMesh.count = 0;
+    this.shellHaloMesh.count = 0;
     this.playerCount = 0;
     this.enemyCount = 0;
   }

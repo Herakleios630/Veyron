@@ -72,7 +72,27 @@ export abstract class GameFlak extends GameFlow {
       fuse,
       kind,
       sourceMode,
+      trailAcc: 0,
     });
+    // Sichtbare Vulcan-/CIWS-Leuchtspursalve (rein visuell, Logik unveraendert).
+    const density = this.effects.density >= 0.99 ? 1 : this.effects.density >= 0.6 ? 0.55 : 0.32;
+    const flakLevel = Math.max(1, player.flakLevel);
+    const burstCount = Math.max(2, Math.round((kind === 'ciws' ? 8 + flakLevel * 2 : 5 + flakLevel) * density));
+    const tracerColor: [number, number, number] = kind === 'ciws' ? [1.5, 2.8, 3.6] : [3.4, 1.8, 0.45];
+    this.tracers.fireBurst(
+      sx,
+      player.y + (kind === 'ciws' ? 0.5 : 0.1),
+      sz,
+      targetX,
+      5.2,
+      targetZ,
+      travel,
+      burstCount,
+      tracerColor,
+      kind === 'ciws' ? 0.3 : 0.55,
+      kind === 'ciws' ? 0.16 : 0.2,
+    );
+    this.effects.hitSpark(sx, player.y + (kind === 'ciws' ? 0.5 : 0.1), sz, tracerColor, kind === 'ciws' ? 0.8 : 1.0);
   }
 
   protected applyEmpPulse(cx: number, cz: number, radius: number, damage: number, mark: number, slow: number, slowFrac: number, sourceMode: PlayerMode): void {
@@ -222,9 +242,12 @@ export abstract class GameFlak extends GameFlow {
       shell.t -= dt;
       shell.x += shell.vx * dt;
       shell.z += shell.vz * dt;
-      if (Math.random() < 0.7) {
-        const trailColor: [number, number, number] = shell.kind === 'ciws' ? [1.5, 2.5, 3.0] : [1.7, 2.1, 2.8];
-        this.effects.engineTrail(shell.x, 5.35, shell.z, trailColor, 0.6, 0.18);
+      shell.trailAcc += dt;
+      const trailStep = shell.kind === 'ciws' ? 0.018 : 0.024;
+      while (shell.trailAcc >= trailStep) {
+        shell.trailAcc -= trailStep;
+        const trailColor: [number, number, number] = shell.kind === 'ciws' ? [1.5, 2.5, 3.0] : [3.0, 1.8, 0.5];
+        this.effects.engineTrail(shell.x, 5.35, shell.z, trailColor, shell.kind === 'ciws' ? 0.62 : 0.82, shell.kind === 'ciws' ? 0.17 : 0.22);
       }
       if (shell.fuse && shell.t > 0.015 && shell.clearRadius > 0) {
         // Annäherungszünder: früh zünden, wenn ein feindliches Projektil nahe genug ist
@@ -273,12 +296,22 @@ export abstract class GameFlak extends GameFlow {
           }
         }
         this.effects.explosion(shell.x, 5.4, shell.z, {
-          scale: shell.kind === 'ciws' ? 0.32 : 0.5,
+          scale: shell.kind === 'ciws' ? 0.34 : 0.52,
           palette: FLAK_PALETTE,
-          ringColor: HDR.amber,
+          ringColor: shell.kind === 'ciws' ? HDR.ice : HDR.amber,
           flashIntensity: shell.kind === 'ciws' ? 14 : 22,
           kick: 0.03,
         });
+        this.effects.shockwaves.spawn(
+          shell.x,
+          4.4,
+          shell.z,
+          shell.kind === 'ciws' ? 0.14 : 0.2,
+          shell.kind === 'ciws' ? 2.7 : 3.8,
+          0.22,
+          shell.kind === 'ciws' ? HDR.ice : HDR.amber,
+          1.3,
+        );
         this.audio.explosion(shell.kind === 'ciws' ? 0.3 : 0.5, shell.x / 14);
         this.flakShells.splice(i, 1);
       }
