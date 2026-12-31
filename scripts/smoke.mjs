@@ -6,8 +6,9 @@ import process from 'node:process';
 
 /**
  * End-to-End-Smoke-Test für VEYRON:
- * Titel & Overlays (Welten/Loadout), Kampagnenstart, lange Level, Primär-Slot-
- * Wechsel, 3+3 Loadout, neue Sekundärwaffen (Flak/EMP/Nano), Ausbau über MK IV,
+ * Titel ohne Loadout-Menü, Freischaltung der Level-Auswahl, Random-3+3-Loadout
+ * pro Run, kompaktes HUD mit Kombo im Score-Feld & Primär-Slots unten,
+ * Waffenauswahl per Upgrade-Kapsel (Ausbau & neue Waffen), Flak/EMP/Nano,
  * Qualitätsstufen, gebackene Audio-Engine, Zwischen-/Weltbosse, Weltenwechsel,
  * Game Over/Retry sowie Touch- und Portrait-Layout.
  */
@@ -76,6 +77,41 @@ try {
     g.debugGod = true; g.enemies.clear(); g.projectiles.clear(); g.projectiles.clearEnemyBullets(); g.missiles.clear(); g.pickups.clear(); g.flakShells.length = 0;
     g.waves.state = 'idle'; g.respawnTimer = 0; g.pendingGameOver = 0; g.player.x = 0; g.player.z = 2; g.player.alive = true; g.player.invulnerable = 0; g.player.hull = g.player.maxHull; g.player.setVisible(true); g.input.clearHeld();
   });
+  const activeDockText = () => page.evaluate(() => document.querySelector('.primary-slot.is-active')?.textContent ?? '');
+  const readOffers = () => page.evaluate(() => Array.from(document.querySelectorAll('.upgrade-card')).map((c) => ({
+    index: Number(c.dataset.index ?? '-1'),
+    kind: c.dataset.kind ?? '',
+    id: c.dataset.weapon ?? '',
+    title: c.querySelector('.upgrade-name')?.textContent ?? '',
+    cat: c.querySelector('.upgrade-cat')?.textContent ?? '',
+    swap: c.dataset.swap === 'true',
+    level: Number(c.dataset.level ?? '0'),
+  })));
+  const chooseCard = async (index) => {
+    await page.click(`.upgrade-card[data-index="${index}"]`);
+    await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
+    await page.waitForTimeout(180);
+  };
+  const spawnUpgradePickup = async () => {
+    await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
+    await waitState(() => window.__veyron.debugState().mode === 'upgrade', 6000);
+  };
+  const handlePickUntil = async (initialOffers, predicate, action, maxTries = 10) => {
+    let offers = initialOffers;
+    for (let attempt = 0; attempt < maxTries; attempt++) {
+      const target = offers.find(predicate);
+      if (target) {
+        await action(target);
+        return true;
+      }
+      const filler = offers.find((o) => ['overdrive', 'armor', 'repair', 'bonus'].includes(o.kind)) ?? offers[0];
+      if (!filler) return false;
+      await chooseCard(filler.index);
+      await spawnUpgradePickup();
+      offers = await readOffers();
+    }
+    return false;
+  };
   const resolveUpgradesAndAdvance = async (targetWorld, targetLevel, timeout = 12000) => {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
@@ -87,7 +123,7 @@ try {
     return false;
   };
 
-  console.log('1) Titel, Branding & Kampagnen-Overlays');
+  console.log('1) Titel, Branding & kein Loadout-Menü vor dem Start');
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(window.__veyron && window.__veyron.debugState), null, { timeout: 30000 });
   await page.waitForTimeout(1100);
@@ -96,60 +132,113 @@ try {
   check('Branding: VEYRON als Titel & Logo', (await page.title()) === 'VEYRON' && (await page.textContent('.title-logo')) === 'VEYRON' && (await page.textContent('.boot-mark')) === 'VEYRON');
   check('Titel-Overlay sichtbar, HUD verborgen', !(await isHidden('#overlay-title')) && (await isHidden('#hud')));
   check('Attract-Modus feuert (Spieler-Bolzen)', s.bullets.player > 0);
-  check('Titel zeigt Fortschritt & Loadout', (await page.textContent('#title-progress')).includes('IRON FRONTIER') && (await page.textContent('#title-loadout-summary')).includes('PULS'));
+  check('Titel zeigt Fortschritt, aber keine Waffenauswahl', (await page.textContent('#title-progress')).includes('IRON FRONTIER') && !(await page.$('#title-loadout-summary')) && !(await page.$('#btn-loadout')) && !(await page.$('#overlay-loadout')));
+  const freshMenu = await page.evaluate(() => { const b = document.getElementById('btn-worlds'); return { hidden: b.hidden, disabled: b.disabled, loadoutKey: localStorage.getItem('veyron-loadout-v1'), buildKey: localStorage.getItem('veyron-build-v1') }; });
+  check('Level-Auswahl vor Freischaltung verborgen', freshMenu.hidden && freshMenu.disabled && freshMenu.loadoutKey === null && freshMenu.buildKey === null, JSON.stringify(freshMenu));
   await page.screenshot({ path: `${outDir}/01-title.png` });
 
-  await page.click('#btn-loadout');
-  await page.waitForTimeout(200);
-  check('Loadout-Overlay zeigt 12 Karten (6 Primär, 6 Sekundär)', !(await isHidden('#overlay-loadout')) && (await page.evaluate(() => document.querySelectorAll('#loadout-primaries .loadout-card').length)) === 6 && (await page.evaluate(() => document.querySelectorAll('#loadout-secondaries .loadout-card').length)) === 6);
-  await page.click('#loadout-primaries .loadout-card[data-id="lance"]');
-  check('Abwählen deaktiviert Übernehmen (2/3)', (await page.evaluate(() => document.getElementById('btn-loadout-apply').disabled)) === true && (await page.textContent('#loadout-primary-count')) === '2/3');
-  await page.click('#loadout-primaries .loadout-card[data-id="arc"]');
-  await page.click('#loadout-secondaries .loadout-card[data-id="shield"]');
-  await page.click('#loadout-secondaries .loadout-card[data-id="flak"]');
-  check('3 Primär + 3 Sekundär aktiviert Übernehmen', (await page.evaluate(() => document.getElementById('btn-loadout-apply').disabled)) === false);
-  await page.screenshot({ path: `${outDir}/02-loadout.png` });
-  await page.click('#btn-loadout-apply');
+  console.log('2) Erster Start, Freischaltung & Level-Auswahl');
+  await page.click('#btn-start');
+  await waitState(() => window.__veyron.debugState().mode === 'playing');
+  await page.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.player.invulnerable = 0; });
+  await page.waitForTimeout(300);
+  s = await state();
+  check('Erster Start: Welt 1, Level 1', s.world === 0 && s.levelIndex === 1 && s.levelKind === 'normal', JSON.stringify({ world: s.world, level: s.levelIndex }));
+  check('Start: HUD sichtbar, Titel verborgen', (await isHidden('#overlay-title')) && !(await isHidden('#hud')));
+  await page.evaluate(() => window.__veyron.debugFinishStage());
+  await waitState(() => { const st = window.__veyron.debugState(); return st.mode === 'playing' && st.levelIndex === 2; }, 5000);
+  const progressAfterL1 = await page.evaluate(() => JSON.parse(localStorage.getItem('veyron-progress-v1') || '{}'));
+  check('Level 1 abgeschlossen → Level 2 freigeschaltet & gespeichert', progressAfterL1.world === 0 && progressAfterL1.level === 2 && progressAfterL1.unlockedWorld === 0 && progressAfterL1.unlockedLevel === 2, JSON.stringify(progressAfterL1));
+  await page.evaluate(() => window.__veyron.enterTitle());
+  await waitState(() => window.__veyron.debugState().mode === 'title', 3000);
   await page.waitForTimeout(250);
-  const summaryAfter = await page.textContent('#title-loadout-summary');
-  check('Loadout übernommen und gespeichert', (await isHidden('#overlay-loadout')) && summaryAfter.includes('BLITZ') && summaryAfter.includes('FLAK'), summaryAfter);
-  const storedLoadout = await page.evaluate(() => JSON.parse(localStorage.getItem('veyron-loadout-v1') || '{}'));
-  check('Loadout in localStorage persistiert', storedLoadout.primaries?.join(',') === 'pulse,scatter,arc' && storedLoadout.secondaries?.join(',') === 'missile,drone,flak', JSON.stringify(storedLoadout));
-
+  const unlockedMenu = await page.evaluate(() => { const b = document.getElementById('btn-worlds'); return { hidden: b.hidden, disabled: b.disabled }; });
+  check('Level-Auswahl nach Freischaltung sichtbar', !unlockedMenu.hidden && !unlockedMenu.disabled && (await page.textContent('#title-progress')).includes('LEVEL 02'), JSON.stringify(unlockedMenu));
   await page.click('#btn-worlds');
   await page.waitForTimeout(250);
   check('Welten-Overlay zeigt 10 Welten mit je 10 Leveln', !(await isHidden('#overlay-worlds')) && (await page.evaluate(() => document.querySelectorAll('.world-card').length)) === 10 && (await page.evaluate(() => document.querySelectorAll('.world-level-btn').length)) === 100);
+  const lockInfo = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll('.world-level-btn')];
+    return {
+      enabled: btns.filter((b) => !b.disabled).length,
+      locked: btns.filter((b) => b.disabled).length,
+      lockedWorlds: document.querySelectorAll('.world-card.is-locked-world').length,
+      firstTwoEnabled: btns.slice(0, 2).every((b) => !b.disabled),
+      thirdLocked: btns[2].disabled,
+      world2Locked: document.querySelector('.world-card:nth-child(2) .world-level-btn').disabled,
+    };
+  });
+  check('Nur Welt 1 Level 1–2 freigeschaltet, Rest gesperrt', lockInfo.enabled === 2 && lockInfo.locked === 98 && lockInfo.lockedWorlds === 9 && lockInfo.firstTwoEnabled && lockInfo.thirdLocked && lockInfo.world2Locked, JSON.stringify(lockInfo));
   await page.screenshot({ path: `${outDir}/03-worlds.png` });
-  await page.click('.world-card:nth-child(1) .world-level-btn:nth-child(5)');
+  await page.click('.world-card:nth-child(1) .world-level-btn:nth-child(2)');
   await page.waitForTimeout(250);
-  check('Level-Auswahl setzt Fortschritt (Welt 1, Level 5)', (await isHidden('#overlay-worlds')) && (await page.textContent('#title-progress')).includes('LEVEL 05'), await page.textContent('#title-progress'));
+  check('Freigeschaltetes Level wählbar (Welt 1, Level 2)', (await isHidden('#overlay-worlds')) && (await page.textContent('#title-progress')).includes('LEVEL 02'));
   await page.click('#btn-worlds');
   await page.waitForTimeout(200);
   await page.click('.world-card:nth-child(1) .world-level-btn:nth-child(1)');
   await page.waitForTimeout(250);
-  check('Zurück auf Welt 1, Level 1', (await page.textContent('#title-progress')).includes('LEVEL 01'));
+  s = await state();
+  check('Zurück auf Welt 1, Level 1 (Freischaltung bleibt)', (await page.textContent('#title-progress')).includes('LEVEL 01') && s.unlockedWorld === 0 && s.unlockedLevel === 2, JSON.stringify({ prog: await page.textContent('#title-progress'), unlocked: [s.unlockedWorld, s.unlockedLevel] }));
 
-  console.log('2) Start, lange Level & HUD-Dock');
+  console.log('3) Kompaktes HUD, langes Level & Run-Loadout');
   await page.click('#btn-start');
   await waitState(() => window.__veyron.debugState().mode === 'playing');
   await page.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.player.invulnerable = 0; });
-  await page.waitForTimeout(2800);
+  await page.waitForTimeout(2300);
   s = await state();
-  check('Start: HUD sichtbar, Titel verborgen', (await isHidden('#overlay-title')) && !(await isHidden('#hud')));
   check('Welt 1 / Level 1 aktiv (Iron Frontier)', s.world === 0 && s.levelIndex === 1 && s.levelKind === 'normal' && s.zoneName === 'IRON FRONTIER', JSON.stringify({ world: s.world, level: s.levelIndex, zone: s.zoneName }));
   check('Level sind deutlich länger (>= 56 s)', s.stageDuration >= 56, String(s.stageDuration));
   check('Level läuft & spawnt Gegner', s.stageTime > 1 && s.enemies > 0, JSON.stringify({ time: s.stageTime, enemies: s.enemies }));
   check('HUD zeigt WELT 01 · LEVEL 01', (await page.textContent('#wave-value')) === 'WELT 01 · LEVEL 01', await page.textContent('#wave-value'));
+  const hudLayout = await page.evaluate(() => {
+    const rect = (sel) => { const node = document.querySelector(sel); if (!node) return null; const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; };
+    const combo = document.getElementById('combo');
+    const secondary = document.getElementById('secondary-dock');
+    return {
+      top: rect('.hud-top'), dock: rect('#loadout-dock'), score: rect('.hud-score'), wave: rect('.hud-wave'), status: rect('.hud-status'),
+      comboParent: combo?.parentElement?.className ?? '', comboHidden: combo?.classList.contains('is-hidden') ?? false,
+      secondaryParent: secondary?.closest('.hud-status') ? 'hud-status' : (secondary?.parentElement?.className ?? ''),
+      vw: innerWidth, vh: innerHeight,
+    };
+  });
+  check('Oberes HUD kompakt (< 16 % der Höhe)', hudLayout.top.bottom <= hudLayout.vh * 0.16, JSON.stringify(hudLayout.top));
+  check('Primärwaffen-Dock unten am Bildschirmrand', hudLayout.dock.top >= hudLayout.vh * 0.75 && hudLayout.dock.bottom >= hudLayout.vh - 40, JSON.stringify(hudLayout.dock));
+  check('Kombo & Sekundäranzeige kompakt im HUD (keine Overlays)', hudLayout.comboParent.includes('hud-score') && hudLayout.comboHidden && hudLayout.secondaryParent === 'hud-status', JSON.stringify({ combo: hudLayout.comboParent, sec: hudLayout.secondaryParent }));
   const dockInfo = await page.evaluate(() => ({ primary: [...document.querySelectorAll('.primary-slot')].map((b) => ({ text: b.textContent ?? '', active: b.classList.contains('is-active') })), secondary: [...document.querySelectorAll('.secondary-chip')].map((b) => b.textContent ?? '') }));
-  check('HUD-Dock zeigt 3 Primär- & 3 Sekundär-Slots', dockInfo.primary.length === 3 && dockInfo.secondary.length === 3 && dockInfo.primary[0].active && dockInfo.primary[0].text.includes('PULS') && dockInfo.secondary[2].includes('FLAK'), JSON.stringify(dockInfo));
+  check('HUD-Dock zeigt 3 Primär- & 3 Sekundär-Slots', dockInfo.primary.length === 3 && dockInfo.secondary.length === 3 && dockInfo.primary[0].active && dockInfo.primary.every((b) => b.text.length > 2) && dockInfo.secondary.every((t) => t.length > 2), JSON.stringify(dockInfo));
+  check('Run-Loadout: 3 verschiedene Primär- & Sekundärwaffen, Kernwaffe dabei', new Set(s.primarySlots).size === 3 && new Set(s.secondarySlots).size === 3 && s.primarySlots.some((id) => ['pulse', 'scatter', 'lance'].includes(id)) && s.secondarySlots.some((id) => ['missile', 'drone', 'shield'].includes(id)), JSON.stringify({ p: s.primarySlots, s: s.secondarySlots }));
+  check('Baseline Welt 1: nur ausgerüstete Waffen auf Stufe 1', s.runBaselinePrimary === 1 && s.runBaselineSecondary === 1 && Object.values(s.weaponLevels).filter((v) => v > 0).length === 3 && Object.values(s.secondaryLevels).filter((v) => v > 0).length === 3 && s.weaponLevel === 1, JSON.stringify({ wl: s.weaponLevels, sl: s.secondaryLevels }));
+  await page.evaluate(() => { const g = window.__veyron; g.combo = 5; g.comboTimer = 2; g.syncHud(); });
+  await page.waitForTimeout(120);
+  const comboBox = await page.evaluate(() => {
+    const combo = document.getElementById('combo');
+    const r = combo.getBoundingClientRect();
+    const sc = document.querySelector('.hud-score').getBoundingClientRect();
+    const top = document.querySelector('.hud-top').getBoundingClientRect();
+    return { hidden: combo.classList.contains('is-hidden'), text: combo.textContent ?? '', inside: r.left >= sc.left - 2 && r.right <= sc.right + 2 && r.top >= sc.top - 2 && r.bottom <= sc.bottom + 2, headerFrac: top.bottom / innerHeight };
+  });
+  check('Kombo-Anzeige überdeckt das Spielfeld nicht (im Score-Feld)', !comboBox.hidden && comboBox.inside && comboBox.headerFrac < 0.16, JSON.stringify(comboBox));
+  await page.evaluate(() => { const g = window.__veyron; g.combo = 0; g.comboTimer = 0; g.syncHud(); g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); });
   await page.keyboard.down('Space');
-  await page.waitForTimeout(320);
+  try { await waitState(() => window.__veyron.debugState().score > 0, 5000); } catch { /* Prüfung unten schlägt fehl */ }
   s = await state();
   await page.keyboard.up('Space');
   check('Spieler-Bolzen fliegen & Score steigt', s.bullets.player > 0 && s.score > 0, JSON.stringify({ bullets: s.bullets, score: s.score }));
   await page.screenshot({ path: `${outDir}/04-action.png` });
+  const rolled = [];
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate(() => window.__veyron.debugStartRun(0, 1));
+    await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
+    await page.waitForTimeout(140);
+    rolled.push(await page.evaluate(() => { const st = window.__veyron.debugState(); return { p: st.primarySlots.join(','), s: st.secondarySlots.join(',') }; }));
+  }
+  check('Jeder Run lost ein anderes 3+3-Loadout aus', new Set(rolled.map((r) => r.p)).size > 1 || new Set(rolled.map((r) => r.s)).size > 1, JSON.stringify(rolled));
+  check('Alle Runs halten 3+3 Slots (je 3 verschiedene Waffen)', rolled.every((r) => new Set(r.p.split(',')).size === 3 && new Set(r.s.split(',')).size === 3), JSON.stringify(rolled));
 
-  console.log('3) Bewegung & Primär-Slot-Wechsel');
+  console.log('4) Bewegung & Primär-Slot-Wechsel');
+  await resetArena();
+  await page.evaluate(() => { const g = window.__veyron; g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); g.debugSelectPrimary(0); g.player.x = 0; g.player.z = 2; g.player.invulnerable = 0; });
+  await page.waitForTimeout(120);
   const x0 = (await state()).playerX;
   await page.keyboard.down('KeyD'); await page.waitForTimeout(420); await page.keyboard.up('KeyD');
   const xRight = (await state()).playerX;
@@ -159,62 +248,82 @@ try {
   check('Bewegung nach links (A)', xLeft < -2.5, `${xRight} -> ${xLeft}`);
   await page.keyboard.press('Digit2'); await page.waitForTimeout(150);
   s = await state();
-  check('Taste 2 wechselt auf Primär-Slot 2 (STREU)', s.activeSlot === 1 && s.weapon === 'scatter' && s.weaponLevel === 1 && (await page.textContent('#weapon-value')) === 'STREU I', JSON.stringify({ slot: s.activeSlot, weapon: s.weapon }));
+  check('Taste 2 wechselt auf Primär-Slot 2 (STREU)', s.activeSlot === 1 && s.weapon === 'scatter' && s.weaponLevel === 1 && (await activeDockText()).includes('STREU') && (await activeDockText()).includes('I'), JSON.stringify({ slot: s.activeSlot, weapon: s.weapon, dock: await activeDockText() }));
   await page.click('.primary-slot[data-slot="2"]'); await page.waitForTimeout(150);
   s = await state();
-  check('Klick auf HUD-Dock wechselt auf Slot 3 (BLITZ)', s.activeSlot === 2 && s.weapon === 'arc' && (await page.textContent('#weapon-value')) === 'BLITZ I', JSON.stringify({ slot: s.activeSlot, weapon: s.weapon }));
+  check('Klick auf das untere Dock wechselt auf Slot 3 (BLITZ)', s.activeSlot === 2 && s.weapon === 'arc' && (await activeDockText()).includes('BLITZ') && (await activeDockText()).includes('I'), JSON.stringify({ slot: s.activeSlot, weapon: s.weapon, dock: await activeDockText() }));
   check('Waffen-Slots behalten ihre Stufen (kein Tausch/Verlust)', s.weaponLevels.pulse === 1 && s.weaponLevels.scatter === 1 && s.weaponLevels.arc === 1, JSON.stringify(s.weaponLevels));
   await page.keyboard.press('Digit1'); await page.waitForTimeout(120);
 
-  console.log('4) Upgrade-Auswahl & Ausbau über MK IV');
+  console.log('5) Upgrade-Karten: Ausbau & neue Waffen per Pickup');
   await resetArena();
   await page.evaluate(() => {
     const g = window.__veyron;
-    g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'flak']);
-    g.player.setWeaponLevel('pulse', 1);
-    g.player.setWeaponLevel('scatter', 10);
-    g.player.setWeaponLevel('arc', 10);
-    g.player.setSecondaryLevel('missile', 1);
+    g.debugGod = true;
+    g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']);
+    g.debugSelectPrimary(0);
+    g.player.invulnerable = 0;
   });
-  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
-  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
-  const offers1 = await page.evaluate(() => Array.from(document.querySelectorAll('.upgrade-card')).map((c) => ({ kind: c.dataset.kind, title: c.querySelector('.upgrade-name')?.textContent ?? '', id: c.dataset.weapon ?? '' })));
+  await spawnUpgradePickup();
+  const offers1 = await readOffers();
   check('Upgrade-Overlay zeigt genau 3 Karten', !(await isHidden('#overlay-upgrade')) && offers1.length === 3, JSON.stringify(offers1));
-  check('Erste Karte ist aktives Primär-Upgrade (PULS-KANONE II)', offers1[0]?.title === 'PULS-KANONE II', JSON.stringify(offers1));
-  check('Garantiertes Sekundär-Upgrade aus dem Loadout', offers1.some((o) => o.kind === 'secondary' && ['missile', 'drone', 'flak'].includes(o.id)), JSON.stringify(offers1));
-  await page.click('.upgrade-card[data-kind="secondary"]');
-  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
-  s = await state();
-  const secTotal = Object.values(s.secondaryLevels).reduce((a, b) => a + b, 0);
-  check('Sekundär-Upgrade installiert (Summe der Stufen 4)', secTotal === 4, JSON.stringify(s.secondaryLevels));
-  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
-  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
-  await page.keyboard.press('Digit1');
-  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
-  s = await state();
-  check('Tastaturwahl installiert Puls-Upgrade (PULS II)', s.weapon === 'pulse' && s.weaponLevel === 2 && (await page.textContent('#weapon-value')) === 'PULS II', JSON.stringify({ level: s.weaponLevel }));
-  await page.evaluate(() => window.__veyron.debugSetWeapon('pulse', 5));
-  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
-  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
-  const title5 = await page.textContent('.upgrade-card[data-index="0"] .upgrade-name');
-  check('Primärwaffe über MK IV ausbaubar (PULS VI im Angebot)', title5 === 'PULS-KANONE VI', String(title5));
-  await page.keyboard.press('Digit1');
-  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
-  s = await state();
-  check('Puls-Kanone steigt auf MK VI', s.weapon === 'pulse' && s.weaponLevel === 6 && (await page.textContent('#weapon-value')) === 'PULS VI');
-  const savedBuild = await page.evaluate(() => JSON.parse(localStorage.getItem('veyron-build-v1') || '{}'));
-  check('Build in localStorage gespeichert (Puls VI)', savedBuild.weaponLevels?.pulse === 6, JSON.stringify(savedBuild));
-  await page.evaluate(() => window.__veyron.debugSetWeapon('pulse', 99));
-  s = await state();
-  check('Primärwaffen sind bei MK X gedeckelt', s.weaponLevel === 10 && (await page.textContent('#weapon-value')) === 'PULS X', JSON.stringify({ lvl: s.weaponLevel }));
-  await page.evaluate(() => window.__veyron.debugSpawnPickup('upgrade', window.__veyron.player.x));
-  await waitState(() => window.__veyron.debugState().mode === 'upgrade', 5000);
-  const offersMax = await page.evaluate(() => Array.from(document.querySelectorAll('.upgrade-card')).map((c) => c.querySelector('.upgrade-name')?.textContent ?? ''));
-  check('Maxed Primärwaffe wird nicht mehr angeboten', !offersMax.some((t) => t.startsWith('PULS-KANONE XI')), JSON.stringify(offersMax));
-  await page.keyboard.press('Digit1');
-  await waitState(() => window.__veyron.debugState().mode === 'playing', 3000);
+  check('Jede Kapsel bietet Primär- & Sekundärwahl', offers1.some((o) => o.kind === 'primary' && o.id.length > 0) && offers1.some((o) => o.kind === 'secondary' && o.id.length > 0), JSON.stringify(offers1));
+  const weaponOffers = offers1.filter((o) => o.kind === 'primary' || o.kind === 'secondary');
+  check('Waffenkarten sind Ausbau (Stufe+1) oder neue Waffe', weaponOffers.length > 0 && weaponOffers.every((o) => (o.swap ? o.cat.includes('NEUE') || o.cat.includes('ZUR') : o.level >= 2)), JSON.stringify(weaponOffers));
+  await page.screenshot({ path: `${outDir}/02-upgrade.png` });
 
-  console.log('5) Neue Sekundärwaffen: Flak, EMP & Nano-Reparatur');
+  let swapCard = null;
+  let swapBefore = null;
+  let swapAfter = null;
+  const swapTested = await handlePickUntil(offers1, (o) => o.swap, async (target) => {
+    swapBefore = await state();
+    swapCard = target;
+    await chooseCard(target.index);
+    await page.waitForTimeout(160);
+    swapAfter = await state();
+  });
+  check('Neue Waffe per Pickup ersetzt einen Slot (weiterhin 3+3)', swapTested && swapCard && swapAfter && swapAfter.primarySlots.length === 3 && new Set(swapAfter.primarySlots).size === 3 && swapAfter.secondarySlots.length === 3 && new Set(swapAfter.secondarySlots).size === 3, JSON.stringify({ card: swapCard, p: swapAfter?.primarySlots, s: swapAfter?.secondarySlots }));
+  if (swapCard?.kind === 'primary') {
+    check('Primärwechsel: neue Waffe im aktiven Slot, alte Stufe bleibt erhalten', swapAfter.primarySlots[swapBefore.activeSlot] === swapCard.id && swapAfter.weapon === swapCard.id && swapAfter.weaponLevel >= 1 && (swapBefore.weaponLevels[swapBefore.weapon] ?? 0) === (swapAfter.weaponLevels[swapBefore.weapon] ?? 0) && (await activeDockText()).length > 2, JSON.stringify({ id: swapCard.id, after: swapAfter.primarySlots, oldLevel: swapAfter.weaponLevels[swapBefore.weapon] }));
+  } else if (swapCard?.kind === 'secondary') {
+    check('Sekundärwechsel: neues System im Slot, weiterhin 3 aktiv', swapAfter.secondarySlots.includes(swapCard.id) && swapAfter.secondaryLevels[swapCard.id] >= 1 && swapAfter.secondaryLevels[swapCard.id] <= swapCard.level, JSON.stringify({ id: swapCard.id, slots: swapAfter.secondarySlots, lvl: swapAfter.secondaryLevels[swapCard.id] }));
+  }
+
+  await spawnUpgradePickup();
+  const offersU = await readOffers();
+  let upgradeCard = null;
+  let upBefore = null;
+  let upAfter = null;
+  let upDockBefore = '';
+  let upDockAfter = '';
+  const upgradeTested = await handlePickUntil(offersU, (o) => !o.swap && (o.kind === 'primary' || o.kind === 'secondary'), async (target) => {
+    upBefore = await state();
+    upDockBefore = await activeDockText();
+    upgradeCard = target;
+    await chooseCard(target.index);
+    await page.waitForTimeout(160);
+    upAfter = await state();
+    upDockAfter = await activeDockText();
+  });
+  const upLevelOk = upgradeTested && upgradeCard && upBefore && upAfter && (upgradeCard.kind === 'primary'
+    ? upAfter.weaponLevels[upgradeCard.id] === upBefore.weaponLevels[upgradeCard.id] + 1
+    : upAfter.secondaryLevels[upgradeCard.id] === upBefore.secondaryLevels[upgradeCard.id] + 1);
+  check('Ausbau-Karte erhöht die Waffenstufe um 1', upLevelOk, JSON.stringify({ card: upgradeCard, before: upgradeCard ? (upgradeCard.kind === 'primary' ? upBefore?.weaponLevels[upgradeCard.id] : upBefore?.secondaryLevels[upgradeCard.id]) : null, after: upgradeCard ? (upgradeCard.kind === 'primary' ? upAfter?.weaponLevels[upgradeCard.id] : upAfter?.secondaryLevels[upgradeCard.id]) : null }));
+  if (upgradeCard?.kind === 'primary' && upBefore && upAfter && upgradeCard.id === upBefore.weapon) {
+    check('Aktive Waffe zeigt die neue Stufe im Dock', upDockAfter !== upDockBefore && upDockAfter.length > 2, `${upDockBefore} -> ${upDockAfter}`);
+  }
+
+  await page.evaluate(() => { const g = window.__veyron; g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']); g.debugSetWeapon('pulse', 99); g.debugSelectPrimary(0); });
+  s = await state();
+  check('Primärwaffen sind bei MK X gedeckelt', s.weapon === 'pulse' && s.weaponLevel === 10 && (await activeDockText()).includes('X'), JSON.stringify({ lvl: s.weaponLevel, dock: await activeDockText() }));
+  await spawnUpgradePickup();
+  const offersMax = await readOffers();
+  check('Maxed Primärwaffe wird nicht mehr angeboten', !offersMax.some((t) => t.title.startsWith('PULS-KANONE XI')), JSON.stringify(offersMax));
+  await chooseCard(offersMax[0].index);
+  const persistent = await page.evaluate(() => ({ loadout: localStorage.getItem('veyron-loadout-v1'), build: localStorage.getItem('veyron-build-v1') }));
+  check('Kein persistenter Build/Loadout (jeder Run bleibt frisch)', persistent.loadout === null && persistent.build === null, JSON.stringify(persistent));
+
+  console.log('6) Neue Sekundärwaffen: Flak, EMP & Nano-Reparatur');
   await resetArena();
   await page.evaluate(() => {
     const g = window.__veyron;
@@ -235,7 +344,7 @@ try {
   const dockSec = await page.evaluate(() => [...document.querySelectorAll('.secondary-chip')].map((b) => b.textContent ?? ''));
   check('HUD-Dock zeigt FLAK, EMP und NANO', dockSec.some((t) => t.includes('FLAK')) && dockSec.some((t) => t.includes('EMP')) && dockSec.some((t) => t.includes('NANO')), JSON.stringify(dockSec));
 
-  console.log('6) Schild, Drohnen & Respawn-Downgrade');
+  console.log('7) Schild, Drohnen & Respawn-Downgrade');
   await resetArena();
   await page.evaluate(() => {
     const g = window.__veyron;
@@ -246,8 +355,9 @@ try {
   });
   await page.waitForTimeout(700);
   s = await state();
-  check('Begleitdrohnen feuern autonom', s.bullets.player > 0 && (await page.textContent('#wing-value')) === '2', JSON.stringify({ bullets: s.bullets, wings: s.wings }));
-  check('HUD zeigt Schildladungen & Bonus', (await page.textContent('#shield-value')) === '◆◆' && (await page.textContent('#bonus-value')) === '+12 %');
+  const secChips6 = await page.evaluate(() => [...document.querySelectorAll('.secondary-chip')].map((b) => b.textContent ?? ''));
+  check('Begleitdrohnen feuern autonom', s.bullets.player > 0 && s.wings === 2 && secChips6.some((t) => t.includes('DRN') && t.includes('II')), JSON.stringify({ bullets: s.bullets, wings: s.wings, chips: secChips6 }));
+  check('HUD zeigt Schildladungen & Overdrive', (await page.textContent('#shield-value')) === '◆◆' && s.overdrive === 2, JSON.stringify({ shield: await page.textContent('#shield-value'), overdrive: s.overdrive }));
   await page.evaluate(() => { const g = window.__veyron; g.debugGod = false; g.player.invulnerable = 0; g.projectiles.spawnEnemy(g.player.x, g.player.y, g.player.z - 1.2, 0, 0, 28, 0.36, [2.2, 0.3, 1.2]); });
   await waitState(() => window.__veyron.debugState().shieldCharges === 1, 2500);
   s = await state();
@@ -263,7 +373,7 @@ try {
   s = await state();
   check('Respawn reduziert aktive Waffenstufe um 1', s.weapon === 'pulse' && s.weaponLevel === 1, JSON.stringify({ weapon: s.weapon, lvl: s.weaponLevel }));
 
-  console.log('7) Qualitätsstufen');
+  console.log('8) Qualitätsstufen');
   await resetArena();
   await page.evaluate(() => window.__veyron.debugSetQuality('high'));
   await page.waitForTimeout(200);
@@ -286,7 +396,7 @@ try {
   await page.click('#btn-resume');
   await waitState(() => window.__veyron.debugState().mode === 'playing', 2000);
 
-  console.log('8) Audio-Engine (gebackene OGG-Assets)');
+  console.log('9) Audio-Engine (gebackene OGG-Assets)');
   await page.evaluate(() => { window.__veyron.audio.ensure(); window.__veyron.audio.setMuted(false); });
   await page.waitForFunction(() => { const i = window.__veyron.audio.debugInfo(); return i.ready && i.sfxBanks >= 42 && i.loops >= 12; }, null, { timeout: 20000, polling: 100 });
   const audioInfo = await page.evaluate(() => {
@@ -312,7 +422,7 @@ try {
   check('Engine-Layer reagiert auf Bewegung', audioEngine.engineActive === true && audioEngine.engineSpeed > 0.2, JSON.stringify({ active: audioEngine.engineActive, speed: audioEngine.engineSpeed }));
   await page.waitForTimeout(400);
 
-  console.log('9) Zwischenboss (Level 5) & Aufstieg zu Level 6');
+  console.log('10) Zwischenboss (Level 5) & Aufstieg zu Level 6');
   await resetArena();
   await page.evaluate(() => {
     const g = window.__veyron;
@@ -328,8 +438,8 @@ try {
   await page.waitForFunction(() => Boolean(window.__veyron.enemies.boss && window.__veyron.enemies.boss.hittable), null, { timeout: 9000, polling: 80 });
   s = await state();
   check('Zwischenboss IRON CRUSHER erscheint (Mini, Phase I)', s.bossName === 'IRON CRUSHER' && s.bossMini === true && s.bossPhase === 1 && (await page.textContent('#boss-name')) === 'IRON CRUSHER', JSON.stringify({ name: s.bossName, mini: s.bossMini }));
-  const bossLayout = await page.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; }; return { bar: rect('#boss-bar'), dock: rect('#loadout-dock'), wave: rect('.hud-wave'), status: rect('.hud-status') }; });
-  check('Boss-Leiste sichtbar & kompakt unter dem Dock', !(await isHidden('#boss-bar')) && bossLayout.bar.height <= 44 && bossLayout.bar.top >= Math.max(bossLayout.dock.bottom, bossLayout.wave.bottom, bossLayout.status.bottom) - 1, JSON.stringify(bossLayout));
+  const bossLayout = await page.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; }; return { bar: rect('#boss-bar'), dock: rect('#loadout-dock'), score: rect('.hud-score'), wave: rect('.hud-wave'), status: rect('.hud-status'), vh: innerHeight }; });
+  check('Boss-Leiste sichtbar & kompakt unter dem oberen HUD', !(await isHidden('#boss-bar')) && bossLayout.bar.height <= 36 && bossLayout.bar.top >= Math.max(bossLayout.wave.bottom, bossLayout.status.bottom) - 1 && bossLayout.bar.bottom < bossLayout.vh * 0.2 && bossLayout.bar.bottom < bossLayout.dock.top, JSON.stringify(bossLayout));
   await page.evaluate(() => window.__veyron.debugSetBossHpFraction(0.4));
   await page.waitForTimeout(350);
   s = await state();
@@ -344,7 +454,7 @@ try {
   const progress6 = await page.evaluate(() => JSON.parse(localStorage.getItem('veyron-progress-v1') || '{}'));
   check('Fortschritt in localStorage (Welt 1, Level 6)', progress6.world === 0 && progress6.level === 6, JSON.stringify(progress6));
 
-  console.log('10) Welt-Endboss (Level 10) & Weltenwechsel');
+  console.log('11) Welt-Endboss (Level 10) & Weltenwechsel');
   await resetArena();
   await page.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.debugJumpToStage(0, 10); });
   await page.waitForTimeout(350);
@@ -374,7 +484,7 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${outDir}/06-world2.png` });
 
-  console.log('11) Alle 10 Welten, Balance-Eckdaten & Kampagnenende');
+  console.log('12) Alle 10 Welten, Balance-Eckdaten & Kampagnenende');
   const worlds = [];
   const audioZones = [];
   for (let w = 0; w < 10; w++) {
@@ -408,10 +518,18 @@ try {
   }
   const titleAfterWin = (await page.textContent('#title-progress')) ?? '';
   check('Nach Kampagnensieg neuer Zyklus auf Welt 1, Level 1', titleAfterWin.includes('IRON FRONTIER') && titleAfterWin.includes('LEVEL 01'), titleAfterWin);
-  const buildAfterWin = await page.evaluate(() => localStorage.getItem('veyron-build-v1'));
-  check('Build nach Kampagnensieg zurückgesetzt', buildAfterWin === null, String(buildAfterWin));
+  s = await state();
+  check('Nach Sieg: Fortschritt W1 L1, alle 100 Level freigeschaltet', s.progressWorld === 0 && s.progressLevel === 1 && s.unlockedWorld === 9 && s.unlockedLevel === 10, JSON.stringify({ prog: [s.progressWorld, s.progressLevel], unlocked: [s.unlockedWorld, s.unlockedLevel] }));
+  const worldsBtnAfterWin = await page.evaluate(() => { const b = document.getElementById('btn-worlds'); return { hidden: b.hidden, disabled: b.disabled }; });
+  check('Level-Auswahl bleibt nach Sieg sichtbar', !worldsBtnAfterWin.hidden && !worldsBtnAfterWin.disabled, JSON.stringify(worldsBtnAfterWin));
+  await page.click('#btn-worlds'); await page.waitForTimeout(220);
+  const winUnlock = await page.evaluate(() => { const btns = [...document.querySelectorAll('.world-level-btn')]; return { enabled: btns.filter((b) => !b.disabled).length, locked: btns.filter((b) => b.disabled).length }; });
+  check('Alle 100 Level nach Kampagnensieg wählbar', winUnlock.enabled === 100 && winUnlock.locked === 0, JSON.stringify(winUnlock));
+  await page.click('#btn-worlds-back'); await page.waitForTimeout(160);
+  const persistentAfterWin = await page.evaluate(() => ({ loadout: localStorage.getItem('veyron-loadout-v1'), build: localStorage.getItem('veyron-build-v1') }));
+  check('Kein persistenter Build/Loadout nach Sieg', persistentAfterWin.loadout === null && persistentAfterWin.build === null, JSON.stringify(persistentAfterWin));
 
-  console.log('12) Game Over, Highscore & Retry');
+  console.log('13) Game Over, Highscore & Retry');
   await page.evaluate(() => window.__veyron.debugStartRun(0, 2));
   await waitState(() => window.__veyron.debugState().mode === 'playing', 4000);
   await resetArena();
@@ -441,7 +559,7 @@ try {
   check('Retry startet gespeichertes Level mit Highscore-Erhalt', s.levelIndex === 2 && s.world === 0 && s.highscore >= 4321, JSON.stringify({ world: s.world, level: s.levelIndex, high: s.highscore }));
   check('Game-Over-Overlay wieder verborgen', await isHidden('#overlay-gameover'));
 
-  console.log('13) Touch- & Landscape-Layout (Joystick + Feuerknopf + Dock)');
+  console.log('14) Touch- & Landscape-Layout (Joystick + Feuerknopf + Dock)');
   const mobilePage = await browser.newPage({ viewport: { width: 914, height: 411 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const mobileConsoleErrors = [];
   const mobilePageErrors = [];
@@ -471,6 +589,9 @@ try {
   const dockBox = await mobilePage.locator('#loadout-dock').boundingBox();
   check('HUD-Pause-Button ist touch-tauglich (48 px)', Boolean(pauseBox) && pauseBox.width >= 48 && pauseBox.height >= 48, JSON.stringify(pauseBox));
   check('Touch-Steuerung & Loadout-Dock sichtbar', (await mobileStyle('.touch-controls')) === 'block' && (await mobileStyle('.hud-hint')) === 'none' && Boolean(stickRestBox) && Boolean(fireRestBox) && Boolean(dockBox) && dockBox.height >= 30, JSON.stringify({ dock: dockBox }));
+  const mobileHudLayout = await mobilePage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; }; return { top: rect('.hud-top'), dock: rect('#loadout-dock'), pause: rect('#btn-pause'), stick: rect('#touch-stick'), fire: rect('#touch-fire'), vw: innerWidth, vh: innerHeight }; });
+  check('Landscape: HUD oben kompakt & Dock unten über dem Pause-Knopf', mobileHudLayout.top.bottom <= mobileHudLayout.vh * 0.18 && mobileHudLayout.dock.top >= mobileHudLayout.vh * 0.65 && mobileHudLayout.dock.bottom <= mobileHudLayout.pause.top + 1, JSON.stringify(mobileHudLayout));
+  check('Landscape: Dock überdeckt weder Joystick noch Feuerknopf', mobileHudLayout.dock.right < mobileHudLayout.fire.left && mobileHudLayout.dock.left > mobileHudLayout.stick.right, JSON.stringify({ dock: mobileHudLayout.dock, stick: mobileHudLayout.stick, fire: mobileHudLayout.fire }));
   const cdp = await mobilePage.context().newCDPSession(mobilePage);
   const canvasBox = await mobilePage.locator('#game-canvas').boundingBox();
   const stickStartX = canvasBox.x + canvasBox.width * 0.26;
@@ -505,7 +626,7 @@ try {
   await mobilePage.waitForFunction(() => Boolean(window.__veyron.enemies.boss && window.__veyron.enemies.boss.hittable), null, { timeout: 9000, polling: 100 });
   await mobilePage.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.projectiles.clearEnemyBullets(); });
   const landBoss = await mobilePage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; }; return { bar: rect('#boss-bar'), dock: rect('#loadout-dock'), wave: rect('.hud-wave'), status: rect('.hud-status'), vw: innerWidth, vh: innerHeight }; });
-  check('Landscape-Boss-Leiste kompakt unter dem HUD', landBoss.bar.height <= 36 && landBoss.bar.top >= Math.max(landBoss.wave.bottom, landBoss.status.bottom, landBoss.dock.bottom) - 1 && landBoss.bar.bottom < landBoss.vh * 0.5 && landBoss.bar.width <= landBoss.vw * 0.65, JSON.stringify(landBoss));
+  check('Landscape-Boss-Leiste kompakt unter dem oberen HUD', landBoss.bar.height <= 36 && landBoss.bar.top >= Math.max(landBoss.wave.bottom, landBoss.status.bottom) - 1 && landBoss.bar.bottom < landBoss.vh * 0.25 && landBoss.bar.width <= landBoss.vw * 0.65 && landBoss.dock.top >= landBoss.vh * 0.65, JSON.stringify(landBoss));
   await mobilePage.screenshot({ path: `${outDir}/08-mobile-boss.png` });
   await mobilePage.tap('#btn-pause');
   await mobilePage.waitForFunction(() => window.__veyron.debugState().mode === 'paused', null, { timeout: 3000 });
@@ -516,7 +637,7 @@ try {
   await mobilePage.waitForFunction(() => window.__veyron.debugState().mode === 'playing', null, { timeout: 3000 });
   check('Touch-Fortsetzen funktioniert', (await mobilePage.evaluate(() => window.__veyron.debugState().mode)) === 'playing');
 
-  console.log('14) Hochformat (Portrait)');
+  console.log('15) Hochformat (Portrait)');
   const portraitPage = await browser.newPage({ viewport: { width: 411, height: 914 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const portraitConsoleErrors = [];
   const portraitPageErrors = [];
@@ -541,8 +662,9 @@ try {
   check('Portrait-Kamera & schmaleres Spielfeld aktiv', portraitState.portrait === true && portraitState.fieldHalfWidth < 10.5, JSON.stringify({ portrait: portraitState.portrait, half: portraitState.fieldHalfWidth }));
   check('Level/Zone & Loadout-Dock im Portrait sichtbar', (await portraitStyle('.hud-wave')) !== 'none' && (await portraitStyle('.loadout-dock')) !== 'none' && (await portraitPage.evaluate(() => document.querySelector('.hud-wave').getBoundingClientRect().height > 10)));
   check('Touch-Steuerung im Portrait sichtbar', (await portraitStyle('.touch-controls')) === 'block');
-  const portraitBoxes = await portraitPage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; }; return { stick: rect('#touch-stick'), fire: rect('#touch-fire'), pause: rect('#btn-pause'), vw: innerWidth, vh: innerHeight }; });
-  check('Portrait: Joystick, Pause und Feuerknopf überlappen nicht', portraitBoxes.stick.right < portraitBoxes.pause.left && portraitBoxes.pause.right < portraitBoxes.fire.left && portraitBoxes.fire.right <= portraitBoxes.vw + 1 && portraitBoxes.pause.bottom <= portraitBoxes.vh + 1, JSON.stringify(portraitBoxes));
+  const portraitBoxes = await portraitPage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; }; return { stick: rect('#touch-stick'), fire: rect('#touch-fire'), pause: rect('#btn-pause'), dock: rect('#loadout-dock'), top: rect('.hud-top'), vw: innerWidth, vh: innerHeight }; });
+  check('Portrait: Joystick, Pause, Feuer & Dock überlappen nicht', portraitBoxes.stick.right < portraitBoxes.pause.left && portraitBoxes.pause.right < portraitBoxes.fire.left && portraitBoxes.dock.bottom <= Math.min(portraitBoxes.stick.top, portraitBoxes.fire.top) - 1 && portraitBoxes.fire.right <= portraitBoxes.vw + 1 && portraitBoxes.pause.bottom <= portraitBoxes.vh + 1, JSON.stringify(portraitBoxes));
+  check('Portrait: oberes HUD kompakt (< 14 % Höhe), Primär-Dock unten', portraitBoxes.top.bottom <= portraitBoxes.vh * 0.14 && portraitBoxes.dock.top >= portraitBoxes.vh * 0.70, JSON.stringify({ top: portraitBoxes.top, dock: portraitBoxes.dock, vh: portraitBoxes.vh }));
   const cdpP = await portraitPage.context().newCDPSession(portraitPage);
   const pCanvas = await portraitPage.locator('#game-canvas').boundingBox();
   const pStickX = pCanvas.x + pCanvas.width * 0.3;
@@ -566,10 +688,10 @@ try {
   await portraitPage.waitForFunction(() => Boolean(window.__veyron.enemies.boss && window.__veyron.enemies.boss.hittable), null, { timeout: 9000, polling: 100 });
   await portraitPage.evaluate(() => { const g = window.__veyron; g.debugGod = true; g.projectiles.clearEnemyBullets(); });
   const pBossLayout = await portraitPage.evaluate(() => { const rect = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; }; return { bar: rect('#boss-bar'), dock: rect('#loadout-dock'), wave: rect('.hud-wave'), status: rect('.hud-status'), vw: innerWidth, vh: innerHeight }; });
-  check('Portrait-Boss-Leiste kompakt unter dem HUD', pBossLayout.bar.height <= 38 && pBossLayout.bar.top >= Math.max(pBossLayout.wave.bottom, pBossLayout.status.bottom, pBossLayout.dock.bottom) - 1 && pBossLayout.bar.bottom < pBossLayout.vh * 0.3 && pBossLayout.bar.width <= pBossLayout.vw - 4, JSON.stringify(pBossLayout));
+  check('Portrait-Boss-Leiste kompakt unter dem oberen HUD', pBossLayout.bar.height <= 38 && pBossLayout.bar.top >= Math.max(pBossLayout.wave.bottom, pBossLayout.status.bottom) - 1 && pBossLayout.bar.bottom < pBossLayout.vh * 0.2 && pBossLayout.bar.width <= pBossLayout.vw - 4 && pBossLayout.dock.top >= pBossLayout.vh * 0.65, JSON.stringify(pBossLayout));
   await portraitPage.screenshot({ path: `${outDir}/11-portrait-boss.png` });
 
-  console.log('15) Fehlerkonsole');
+  console.log('16) Fehlerkonsole');
   check('Keine Page-Errors', pageErrors.length === 0, pageErrors.join('\n'));
   check('Keine Console-Errors', consoleErrors.length === 0, consoleErrors.join('\n'));
   check('Keine Page-Errors (Touch)', mobilePageErrors.length === 0, mobilePageErrors.join('\n'));

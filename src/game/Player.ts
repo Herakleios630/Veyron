@@ -195,28 +195,32 @@ export class Player {
     return WEAPONS[this.activeWeapon].accent;
   }
 
+  private equippedSecondary(id: SecondaryId): number {
+    return this.secondarySlots.includes(id) ? this.secondaryLevels[id] : 0;
+  }
+
   get missileLevel(): number {
-    return this.secondaryLevels.missile;
+    return this.equippedSecondary('missile');
   }
 
   get wingLevel(): number {
-    return this.secondaryLevels.drone;
+    return this.equippedSecondary('drone');
   }
 
   get shieldLevel(): number {
-    return this.secondaryLevels.shield;
+    return this.equippedSecondary('shield');
   }
 
   get flakLevel(): number {
-    return this.secondaryLevels.flak;
+    return this.equippedSecondary('flak');
   }
 
   get nanoLevel(): number {
-    return this.secondaryLevels.nano;
+    return this.equippedSecondary('nano');
   }
 
   get empLevel(): number {
-    return this.secondaryLevels.emp;
+    return this.equippedSecondary('emp');
   }
 
   get missileText(): string {
@@ -340,6 +344,15 @@ export class Player {
     this.weaponLevels[id] = clamp(Math.round(level), 1, MAX_WEAPON_LEVEL);
   }
 
+  /** Ersetzt eine Slot-Waffe durch eine andere (Level der alten Waffe bleibt erhalten). */
+  swapPrimarySlot(slot: number, id: WeaponId, level: number): void {
+    if (slot < 0 || slot > 2 || this.primarySlots.includes(id)) return;
+    const index = Math.floor(slot) as 0 | 1 | 2;
+    this.primarySlots[index] = id;
+    this.weaponLevels[id] = clamp(Math.round(level), 1, MAX_WEAPON_LEVEL);
+    this.fireTimer = 0;
+  }
+
   setSecondaryLevel(id: SecondaryId, level: number): void {
     const max = MAX_SECONDARY_LEVELS[id];
     const lvl = clamp(Math.round(level), 0, max);
@@ -352,10 +365,31 @@ export class Player {
       this.droneTimer = Math.min(this.droneTimer, 0.25);
       this.syncDrones();
     }
+    if (id === 'shield' && this.secondarySlots.includes('shield')) {
+      this.shieldCharges = lvl;
+      this.shieldRechargeTimer = 0;
+    }
+  }
+
+  /** Ersetzt ein Sekundärsystem in einem Slot; das alte System behält seine Stufe für eine Rückkehr. */
+  swapSecondarySlot(slot: number, id: SecondaryId, level: number): void {
+    if (slot < 0 || slot > 2 || this.secondarySlots.includes(id)) return;
+    const index = Math.floor(slot) as 0 | 1 | 2;
+    const old = this.secondarySlots[index];
+    this.secondarySlots[index] = id;
+    const lvl = clamp(Math.round(level), 0, MAX_SECONDARY_LEVELS[id]);
+    this.secondaryLevels[id] = lvl;
+    if (old === 'shield') {
+      this.shieldCharges = 0;
+      this.shieldRechargeTimer = 0;
+    }
     if (id === 'shield') {
       this.shieldCharges = lvl;
       this.shieldRechargeTimer = 0;
     }
+    if (id === 'missile' && this.missileTimer <= 0) this.missileTimer = 0.28;
+    this.droneTimer = Math.min(this.droneTimer, 0.25);
+    this.syncDrones();
   }
 
   // Legacy-Setter für Debug-API / Tests

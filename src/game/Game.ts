@@ -45,6 +45,7 @@ import {
 import {
   LEVELS_PER_WORLD,
   TOTAL_LEVELS,
+  TOTAL_WORLDS,
   clampStage,
   getWorld,
   type WorldDef,
@@ -63,17 +64,8 @@ const STORAGE_BEST = 'veyron-best-v1';
 const STORAGE_MUTE = 'veyron-muted-v1';
 const STORAGE_QUALITY = 'veyron-quality-v1';
 const STORAGE_PROGRESS = 'veyron-progress-v1';
-const STORAGE_LOADOUT = 'veyron-loadout-v1';
-const STORAGE_BUILD = 'veyron-build-v1';
 const COMBO_WINDOW = 2.9;
 const FLAK_PALETTE = [HDR.gold, HDR.amber, [3.2, 1.85, 0.55], HDR.ice] as [number, number, number][];
-
-interface SavedBuild {
-  weaponLevels: Partial<Record<WeaponId, number>>;
-  secondaryLevels: Partial<Record<SecondaryId, number>>;
-  overdriveLevel: number;
-  armorLevel: number;
-}
 
 interface FlakShell {
   x: number;
@@ -146,9 +138,10 @@ export class Game {
   private zone: WorldDef = getWorld(0);
   private progressWorld = 0;
   private progressLevel = 1;
-  private loadoutPrimaries: WeaponId[] = ['pulse', 'scatter', 'lance'];
-  private loadoutSecondaries: SecondaryId[] = ['missile', 'drone', 'shield'];
-  private savedBuild: SavedBuild | null = null;
+  private unlockedWorld = 0;
+  private unlockedLevel = 1;
+  private runBaselinePrimary = 1;
+  private runBaselineSecondary = 1;
   private flakTimer = 0.6;
   private empTimer = 2.4;
   private readonly flakShells: FlakShell[] = [];
@@ -251,7 +244,6 @@ export class Game {
     });
 
     this.player = new Player(this.scene, this.lib, this.projectiles, this.effects, this.audio, this.missiles);
-    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
 
     this.hud = new Hud({
       onStart: () => this.startRun(),
@@ -264,12 +256,11 @@ export class Game {
       onCycleQuality: () => this.cycleQuality(),
       onChooseUpgrade: (index) => this.chooseUpgrade(index),
       onSelectPrimary: (slot) => this.selectPrimarySlot(slot),
-      onApplyLoadout: (primaries, secondaries) => this.applyLoadout(primaries, secondaries),
       onSelectWorldLevel: (worldIndex, levelIndex) => this.selectWorldLevel(worldIndex, levelIndex),
     });
     this.hud.setMuted(this.audio.muted);
     this.hud.updateTitleScore(this.highscore);
-    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(getWorld(this.progressWorld), this.progressLevel);
     this.updateDockUi();
     this.applyWorld(getWorld(0));
@@ -313,40 +304,38 @@ export class Game {
       if (storedQuality && QUALITY_PREFERENCES.includes(storedQuality)) {
         this.qualityPreference = storedQuality;
       }
+      // Alte Menü-Loadout-/Build-Keys früherer Versionen aufräumen (nicht mehr verwendet).
+      window.localStorage.removeItem('veyron-loadout-v1');
+      window.localStorage.removeItem('veyron-build-v1');
       const storedProgress = window.localStorage.getItem(STORAGE_PROGRESS);
+      this.progressWorld = 0;
+      this.progressLevel = 1;
+      this.unlockedWorld = 0;
+      this.unlockedLevel = 1;
       if (storedProgress) {
-        const parsedProgress = JSON.parse(storedProgress) as { world?: number; level?: number };
+        const parsedProgress = JSON.parse(storedProgress) as {
+          world?: number;
+          level?: number;
+          unlockedWorld?: number;
+          unlockedLevel?: number;
+        };
         const stage = clampStage(Number(parsedProgress.world ?? 0), Number(parsedProgress.level ?? 1));
         this.progressWorld = stage.world;
         this.progressLevel = stage.level;
-      }
-      const storedLoadout = window.localStorage.getItem(STORAGE_LOADOUT);
-      if (storedLoadout) {
-        const parsedLoadout = JSON.parse(storedLoadout) as { primaries?: string[]; secondaries?: string[] };
-        const primaries = (parsedLoadout.primaries ?? []).filter((id): id is WeaponId => WEAPON_IDS.includes(id as WeaponId));
-        const secondaries = (parsedLoadout.secondaries ?? []).filter((id): id is SecondaryId => SECONDARY_IDS.includes(id as SecondaryId));
-        if (primaries.length === 3 && new Set(primaries).size === 3) this.loadoutPrimaries = primaries;
-        if (secondaries.length === 3 && new Set(secondaries).size === 3) this.loadoutSecondaries = secondaries;
-      }
-      const storedBuild = window.localStorage.getItem(STORAGE_BUILD);
-      if (storedBuild) {
-        const parsedBuild = JSON.parse(storedBuild) as Partial<SavedBuild>;
-        const weaponLevels: Partial<Record<WeaponId, number>> = {};
-        for (const id of WEAPON_IDS) {
-          const value = Number(parsedBuild.weaponLevels?.[id]);
-          if (Number.isFinite(value) && value > 0) weaponLevels[id] = clamp(Math.round(value), 1, MAX_WEAPON_LEVEL);
+        const hasUnlocked = parsedProgress.unlockedWorld !== undefined || parsedProgress.unlockedLevel !== undefined;
+        if (hasUnlocked) {
+          const unlocked = clampStage(Number(parsedProgress.unlockedWorld ?? 0), Number(parsedProgress.unlockedLevel ?? 1));
+          this.unlockedWorld = unlocked.world;
+          this.unlockedLevel = unlocked.level;
         }
-        const secondaryLevels: Partial<Record<SecondaryId, number>> = {};
-        for (const id of SECONDARY_IDS) {
-          const value = Number(parsedBuild.secondaryLevels?.[id]);
-          if (Number.isFinite(value) && value > 0) secondaryLevels[id] = clamp(Math.round(value), 1, MAX_SECONDARY_LEVELS[id]);
+        // Frische oder alte Spielstände: aktueller Fortschritt ist immer freigeschaltet.
+        if (
+          stage.world > this.unlockedWorld ||
+          (stage.world === this.unlockedWorld && stage.level > this.unlockedLevel)
+        ) {
+          this.unlockedWorld = stage.world;
+          this.unlockedLevel = stage.level;
         }
-        this.savedBuild = {
-          weaponLevels,
-          secondaryLevels,
-          overdriveLevel: clamp(Math.round(Number(parsedBuild.overdriveLevel) || 0), 0, MAX_OVERDRIVE_LEVEL),
-          armorLevel: clamp(Math.round(Number(parsedBuild.armorLevel) || 0), 0, MAX_ARMOR_LEVEL),
-        };
       }
     } catch {
       this.highscore = 0;
@@ -355,32 +344,35 @@ export class Game {
 
   private saveProgress(): void {
     try {
-      window.localStorage.setItem(STORAGE_PROGRESS, JSON.stringify({ world: this.progressWorld, level: this.progressLevel }));
+      window.localStorage.setItem(
+        STORAGE_PROGRESS,
+        JSON.stringify({
+          world: this.progressWorld,
+          level: this.progressLevel,
+          unlockedWorld: this.unlockedWorld,
+          unlockedLevel: this.unlockedLevel,
+        }),
+      );
     } catch {
       // Storage kann blockiert sein.
     }
   }
 
-  private saveLoadout(): void {
-    try {
-      window.localStorage.setItem(
-        STORAGE_LOADOUT,
-        JSON.stringify({ primaries: this.loadoutPrimaries, secondaries: this.loadoutSecondaries }),
-      );
-    } catch {
-      // ignorieren
-    }
+  private isStageUnlocked(worldIndex: number, levelIndex: number): boolean {
+    if (worldIndex < this.unlockedWorld) return true;
+    if (worldIndex > this.unlockedWorld) return false;
+    return levelIndex <= this.unlockedLevel;
   }
 
-  private saveBuild(): void {
-    try {
-      if (!this.savedBuild) {
-        window.localStorage.removeItem(STORAGE_BUILD);
-        return;
-      }
-      window.localStorage.setItem(STORAGE_BUILD, JSON.stringify(this.savedBuild));
-    } catch {
-      // ignorieren
+  private unlockAtLeast(worldIndex: number, levelIndex: number): void {
+    const stage = clampStage(worldIndex, levelIndex);
+    if (
+      stage.world > this.unlockedWorld ||
+      (stage.world === this.unlockedWorld && stage.level > this.unlockedLevel)
+    ) {
+      this.unlockedWorld = stage.world;
+      this.unlockedLevel = stage.level;
+      this.saveProgress();
     }
   }
 
@@ -625,7 +617,7 @@ export class Game {
     this.enemies.clear();
     this.flakShells.length = 0;
     this.upgradeChoices = [];
-    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
+    this.player.setLoadout();
     this.player.reset();
     this.player.switchPrimary(0);
     this.player.setWeapon(this.player.primarySlots[0], 2);
@@ -643,7 +635,7 @@ export class Game {
     this.hud.setBoss(null);
     this.hud.setMode('title');
     this.hud.updateTitleScore(this.highscore);
-    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(getWorld(this.progressWorld), this.progressLevel);
     this.updateDockUi();
     this.applyWorld(getWorld(this.progressWorld));
@@ -686,9 +678,13 @@ export class Game {
     this.progressWorld = stage.world;
     this.progressLevel = stage.level;
 
-    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
+    // Jeder Run startet mit einem frisch ausgelosten 3+3-Loadout auf Welten-Niveau.
+    const starter = this.rollStarterLoadout(stage.world);
+    this.player.setLoadout(starter.primaries, starter.secondaries);
     this.player.reset();
-    this.applyWorldBaseline(stage.world);
+    this.player.applyProgression(starter.progression);
+    this.runBaselinePrimary = Math.min(MAX_WEAPON_LEVEL, 1 + stage.world);
+    this.runBaselineSecondary = 1 + Math.floor(stage.world / 2);
     this.player.setVisible(true);
     this.hud.clearAnnounce();
     this.hud.setBoss(null);
@@ -700,45 +696,84 @@ export class Game {
     this.syncHud();
   }
 
-  /** Wendet gespeicherten Build bzw. das faire Mindest-Loadout der gewählten Welt an. */
-  private applyWorldBaseline(worldIndex: number): void {
-    const saved = this.savedBuild;
-    const weaponLevels: Partial<Record<WeaponId, number>> = {};
-    const secondaryLevels: Partial<Record<SecondaryId, number>> = {};
+  /** Lost pro Run 3 von 6 Primär- und 3 von 6 Sekundärwaffen aus (mit je einer klassischen Kernwaffe). */
+  private rollStarterLoadout(worldIndex: number): {
+    primaries: [WeaponId, WeaponId, WeaponId];
+    secondaries: [SecondaryId, SecondaryId, SecondaryId];
+    progression: {
+      weaponLevels: Partial<Record<WeaponId, number>>;
+      secondaryLevels: Partial<Record<SecondaryId, number>>;
+      overdriveLevel: number;
+      armorLevel: number;
+    };
+  } {
+    const shuffleIds = <T,>(items: T[]): T[] => {
+      const copy = [...items];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
+    const pickRest = <T,>(pool: T[], count: number): T[] => {
+      const copy = [...pool];
+      const result: T[] = [];
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor(Math.random() * copy.length);
+        result.push(copy.splice(idx, 1)[0]);
+      }
+      return result;
+    };
+    const corePrimaries: WeaponId[] = ['pulse', 'scatter', 'lance'];
+    const primaryPick: WeaponId = corePrimaries[Math.floor(Math.random() * corePrimaries.length)];
+    const primaries = shuffleIds([
+      primaryPick,
+      ...pickRest(
+        WEAPON_IDS.filter((id) => id !== primaryPick),
+        2,
+      ),
+    ]) as [WeaponId, WeaponId, WeaponId];
+    const coreSecondaries: SecondaryId[] = ['missile', 'drone', 'shield'];
+    const secondaryPick: SecondaryId = coreSecondaries[Math.floor(Math.random() * coreSecondaries.length)];
+    const secondaries = shuffleIds([
+      secondaryPick,
+      ...pickRest(
+        SECONDARY_IDS.filter((id) => id !== secondaryPick),
+        2,
+      ),
+    ]) as [SecondaryId, SecondaryId, SecondaryId];
+
     const basePrimary = Math.min(MAX_WEAPON_LEVEL, 1 + worldIndex);
     const baseSecondary = 1 + Math.floor(worldIndex / 2);
-    for (const id of this.player.primarySlots) {
-      weaponLevels[id] = Math.max(basePrimary, saved?.weaponLevels[id] ?? 1);
-    }
-    for (const id of this.player.secondarySlots) {
-      const max = MAX_SECONDARY_LEVELS[id];
-      secondaryLevels[id] = Math.min(max, Math.max(baseSecondary, saved?.secondaryLevels[id] ?? 1));
-    }
-    const overdriveLevel = Math.max(
-      saved?.overdriveLevel ?? 0,
-      Math.min(MAX_OVERDRIVE_LEVEL, Math.floor((worldIndex + 1) / 2)),
-    );
-    const armorLevel = Math.max(saved?.armorLevel ?? 0, Math.min(MAX_ARMOR_LEVEL, Math.floor(worldIndex / 3)));
-    this.player.applyProgression({ weaponLevels, secondaryLevels, overdriveLevel, armorLevel });
-    this.savedBuild = {
-      weaponLevels: { ...this.player.weaponLevels } as Partial<Record<WeaponId, number>>,
-      secondaryLevels: { ...this.player.secondaryLevels } as Partial<Record<SecondaryId, number>>,
-      overdriveLevel: this.player.overdriveLevel,
-      armorLevel: this.player.armorLevel,
+    const weaponLevels: Partial<Record<WeaponId, number>> = {};
+    const secondaryLevels: Partial<Record<SecondaryId, number>> = {};
+    for (const id of primaries) weaponLevels[id] = basePrimary;
+    for (const id of secondaries) secondaryLevels[id] = Math.min(MAX_SECONDARY_LEVELS[id], baseSecondary);
+    return {
+      primaries,
+      secondaries,
+      progression: {
+        weaponLevels,
+        secondaryLevels,
+        overdriveLevel: Math.min(MAX_OVERDRIVE_LEVEL, Math.floor((worldIndex + 1) / 2)),
+        armorLevel: Math.min(MAX_ARMOR_LEVEL, Math.floor(worldIndex / 3)),
+      },
     };
-    this.saveBuild();
   }
 
   private handleStageStart(world: WorldDef, levelIndex: number): void {
     this.applyWorld(world);
     this.progressWorld = world.index;
     this.progressLevel = levelIndex;
+    this.unlockAtLeast(world.index, levelIndex);
+    this.runBaselinePrimary = Math.min(MAX_WEAPON_LEVEL, 1 + world.index);
+    this.runBaselineSecondary = 1 + Math.floor(world.index / 2);
     this.saveProgress();
     this.flakShells.length = 0;
     this.flakTimer = 0.5;
     this.empTimer = 2.2;
     if (levelIndex > 1 && this.player.alive) this.player.heal(8);
-    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(world, levelIndex);
     this.updateDockUi();
     this.syncHud();
@@ -749,6 +784,14 @@ export class Game {
     this.score += bonus;
     if (this.score > this.highscore) this.highscore = this.score;
     this.saveBest();
+    // Nächstes Level (bzw. Welt 1 des Folgezyklus) freischalten; Endboss schaltet Welt 10 komplett frei.
+    if (world.index === TOTAL_WORLDS - 1 && levelIndex === LEVELS_PER_WORLD) {
+      this.unlockAtLeast(world.index, LEVELS_PER_WORLD);
+    } else if (levelIndex >= LEVELS_PER_WORLD) {
+      this.unlockAtLeast(world.index + 1, 1);
+    } else {
+      this.unlockAtLeast(world.index, levelIndex + 1);
+    }
     this.hud.announce(
       'LEVEL GESCHAFFT',
       `+${bonus} BONUS`,
@@ -762,12 +805,11 @@ export class Game {
   private handleCampaignComplete(): void {
     this.endingTimer = 4.4;
     this.beginSlowmo(3.4, 0.32);
-    // Nach dem Sieg beginnt ein frischer Kampagnenzyklus auf Welt 1, Level 1.
+    // Nach dem Sieg beginnt ein frischer Kampagnenzyklus auf Welt 1, Level 1;
+    // alle einmal freigeschalteten Level bleiben für die Level-Auswahl erhalten.
     this.progressWorld = 0;
     this.progressLevel = 1;
-    this.savedBuild = null;
     this.saveProgress();
-    this.saveBuild();
     this.hud.announce(
       'KAMPAGNE GESCHAFFT',
       'OMEGA PRIME ZERSTÖRT',
@@ -796,34 +838,15 @@ export class Game {
     this.syncHud();
   }
 
-  private applyLoadout(primaries: WeaponId[], secondaries: SecondaryId[]): void {
-    const uniqueP = [...new Set(primaries.filter((id) => WEAPON_IDS.includes(id)))];
-    const uniqueS = [...new Set(secondaries.filter((id) => SECONDARY_IDS.includes(id)))];
-    if (uniqueP.length !== 3 || uniqueS.length !== 3) return;
-    this.loadoutPrimaries = uniqueP;
-    this.loadoutSecondaries = uniqueS;
-    this.saveLoadout();
-    this.player.setLoadout(this.loadoutPrimaries, this.loadoutSecondaries);
-    if (this.state === 'title') {
-      this.player.reset();
-      this.player.setWeapon(this.player.primarySlots[0], 2);
-      this.player.invulnerable = 0;
-      this.player.setVisible(true);
-    }
-    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
-    this.updateDockUi();
-    this.audio.ensure();
-    this.audio.click();
-  }
-
   private selectWorldLevel(worldIndex: number, levelIndex: number): void {
     const stage = clampStage(worldIndex, levelIndex);
+    if (!this.isStageUnlocked(stage.world, stage.level)) return;
     this.progressWorld = stage.world;
     this.progressLevel = stage.level;
     this.saveProgress();
     const world = getWorld(stage.world);
     this.applyWorld(world);
-    this.hud.setProgress(this.progressWorld, this.progressLevel, this.loadoutPrimaries, this.loadoutSecondaries);
+    this.hud.setProgress(this.progressWorld, this.progressLevel, this.unlockedWorld, this.unlockedLevel);
     this.hud.setStage(world, stage.level);
     this.audio.ensure();
     this.audio.click();
@@ -1257,13 +1280,21 @@ export class Game {
     this.popupWorld(`+${points}`, enemy.x, enemy.y + 0.8, enemy.z, 'score', false);
     this.hud.setCombo(this.combo, mult, 1, true);
 
-    // Pickups sind in der Kampagne bewusst selten: feste Drops nur von Bossen,
-    // ansonsten ~0,07 % Upgrade- und ~0,3 % Reparaturchance pro Abschuss.
+    // Pickups bleiben selten, aber Waffen/Upgrades kommen jetzt nur noch aus Kapseln
+    // (kein Menü-Loadout). Elite-Gegner haben eine höhere Kapselchance.
     let drop: PickupKind | null = enemy.drop;
     if (!drop) {
+      const eliteMul =
+        enemy.kind === 'manta' || enemy.kind === 'saucer'
+          ? 2.4
+          : enemy.kind === 'lancer'
+            ? 1.6
+            : enemy.kind === 'asteroid'
+              ? 0.8
+              : 0.75;
       const roll = Math.random();
-      if (roll < 0.0007) drop = 'upgrade';
-      else if (roll < 0.0037) drop = 'repair';
+      if (roll < 0.008 * eliteMul) drop = 'upgrade';
+      else if (roll < 0.013 * eliteMul) drop = 'repair';
     }
     if (drop) this.pickups.spawn(drop, enemy.x, clamp(enemy.y - 0.4, 4.8, 7.0), enemy.z);
   }
@@ -1490,7 +1521,10 @@ export class Game {
 
   private openUpgradeChoice(): void {
     if (this.state !== 'playing') return;
-    this.upgradeChoices = rollUpgradeChoices(this.player.getBuildSnapshot());
+    this.upgradeChoices = rollUpgradeChoices(this.player.getBuildSnapshot(), Math.random, {
+      primary: this.runBaselinePrimary,
+      secondary: this.runBaselineSecondary,
+    });
     this.state = 'upgrade';
     this.input.clearHeld();
     this.hud.showUpgrade(this.upgradeChoices);
@@ -1518,10 +1552,22 @@ export class Game {
   private applyUpgrade(choice: UpgradeChoice): void {
     switch (choice.kind) {
       case 'primary':
-        if (choice.primaryId) this.player.setWeaponLevel(choice.primaryId, choice.level);
+        if (choice.primaryId) {
+          if (choice.replaceSlot !== undefined) {
+            this.player.swapPrimarySlot(choice.replaceSlot, choice.primaryId, choice.level);
+          } else {
+            this.player.setWeaponLevel(choice.primaryId, choice.level);
+          }
+        }
         break;
       case 'secondary':
-        if (choice.secondaryId) this.player.setSecondaryLevel(choice.secondaryId, choice.level);
+        if (choice.secondaryId) {
+          if (choice.replaceSlot !== undefined) {
+            this.player.swapSecondarySlot(choice.replaceSlot, choice.secondaryId, choice.level);
+          } else {
+            this.player.setSecondaryLevel(choice.secondaryId, choice.level);
+          }
+        }
         break;
       case 'overdrive':
         this.player.setOverdriveLevel(choice.level);
@@ -1537,13 +1583,6 @@ export class Game {
         if (this.score > this.highscore) this.highscore = this.score;
         break;
     }
-    this.savedBuild = {
-      weaponLevels: { ...this.player.weaponLevels } as Partial<Record<WeaponId, number>>,
-      secondaryLevels: { ...this.player.secondaryLevels } as Partial<Record<SecondaryId, number>>,
-      overdriveLevel: this.player.overdriveLevel,
-      armorLevel: this.player.armorLevel,
-    };
-    this.saveBuild();
     this.updateDockUi();
   }
 
@@ -1676,10 +1715,6 @@ export class Game {
     this.hud.setHull(this.player.hull, this.player.maxHull);
     this.hud.setShield(this.player.shieldCharges, this.player.shieldLevel);
     this.hud.setLives(this.player.lives);
-    this.hud.setWeapon(this.player.weaponText, this.player.weaponAccent);
-    this.hud.setMissiles(this.player.missileText);
-    this.hud.setWings(this.player.wingLevel);
-    this.hud.setOverdrive(this.player.overdriveText);
     this.hud.setCombo(this.combo, this.comboMultiplier(), this.comboTimer / COMBO_WINDOW, false);
 
     const boss = this.enemies.boss;
@@ -1731,6 +1766,12 @@ export class Game {
       world: this.waves.worldIndex,
       levelIndex: this.waves.levelIndex,
       levelKind: this.waves.levelKind,
+      progressWorld: this.progressWorld,
+      progressLevel: this.progressLevel,
+      unlockedWorld: this.unlockedWorld,
+      unlockedLevel: this.unlockedLevel,
+      runBaselinePrimary: this.runBaselinePrimary,
+      runBaselineSecondary: this.runBaselineSecondary,
       stageDuration: this.waves.stageDuration,
       stageTime: Number(this.waves.elapsed.toFixed(2)),
       totalLevels: TOTAL_LEVELS,
@@ -1833,7 +1874,9 @@ export class Game {
   }
 
   debugSetLoadout(primaries: WeaponId[], secondaries: SecondaryId[]): void {
-    this.applyLoadout(primaries, secondaries);
+    this.player.setLoadout(primaries, secondaries);
+    this.updateDockUi();
+    this.syncHud();
   }
 
   debugSetSecondary(id: SecondaryId, level: number): void {

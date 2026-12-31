@@ -537,6 +537,8 @@ export interface UpgradeChoice {
   stats: string[];
   accent: string;
   glyph: string;
+  /** Nur bei Waffenwechsel-Karten: Slot, dessen Waffe ersetzt wird. */
+  replaceSlot?: number;
 }
 
 export interface BuildSnapshot {
@@ -587,6 +589,69 @@ function secondaryCard(id: SecondaryId, level: number): UpgradeChoice {
     category: `SEKUNDÄRWAFFE // ${meta.short}`,
     description: meta.description,
     stats: [secondaryTrait(id, level), `Stufe ${level} von ${MAX_SECONDARY_LEVELS[id]}`, 'Immer aktiv – belegt einen Sekundär-Slot'],
+    accent: meta.accent,
+    glyph: meta.glyph,
+  };
+}
+
+function primarySwapCard(
+  id: WeaponId,
+  level: number,
+  slotIndex: number,
+  oldId: WeaponId,
+  oldLevel: number,
+  state: 'new' | 'return',
+): UpgradeChoice {
+  const meta = WEAPONS[id];
+  const s = meta.levels[Math.min(level, MAX_WEAPON_LEVEL) - 1];
+  const extras: string[] = [];
+  if (s.pierce > 0) extras.push('Durchschlag');
+  if (s.splash > 0) extras.push('Splash');
+  if (s.chain > 0) extras.push('Kettenblitz');
+  const oldMeta = WEAPONS[oldId];
+  return {
+    kind: 'primary',
+    primaryId: id,
+    level,
+    replaceSlot: slotIndex,
+    title: `${meta.name} ${roman(level)}`,
+    category: state === 'new' ? `NEUE PRIMÄRWAFFE // SLOT ${slotIndex + 1}` : `WAFFE ZURÜCKHOLEN // SLOT ${slotIndex + 1}`,
+    description: meta.description,
+    stats: [
+      `${s.pattern.length} Bolzen · ${Math.round(s.damage)} Schaden${extras.length > 0 ? ` · ${extras.join(' + ')}` : ''}`,
+      `Feuerrate ${(1 / s.interval).toFixed(1)}/s · Tempo ${Math.round(s.speed)}`,
+      `${state === 'return' ? 'Übernimmt' : 'Startet auf'} Stufe ${level}/${MAX_WEAPON_LEVEL} · ${meta.trait(level)}`,
+      `Ersetzt ${oldMeta.short} ${roman(Math.max(1, oldLevel))} in Slot ${slotIndex + 1}`,
+    ],
+    accent: meta.accent,
+    glyph: meta.glyph,
+  };
+}
+
+function secondarySwapCard(
+  id: SecondaryId,
+  level: number,
+  slotIndex: number,
+  oldId: SecondaryId,
+  oldLevel: number,
+  state: 'new' | 'return',
+): UpgradeChoice {
+  const meta = SECONDARIES[id];
+  const oldMeta = SECONDARIES[oldId];
+  return {
+    kind: 'secondary',
+    secondaryId: id,
+    level,
+    replaceSlot: slotIndex,
+    title: `${meta.name} ${roman(level)}`,
+    category: state === 'new' ? `NEUE SEKUNDÄRWAFFE // SLOT ${slotIndex + 1}` : `SYSTEM ZURÜCKHOLEN // SLOT ${slotIndex + 1}`,
+    description: meta.description,
+    stats: [
+      secondaryTrait(id, level),
+      `${state === 'return' ? 'Übernimmt' : 'Startet auf'} Stufe ${level} von ${MAX_SECONDARY_LEVELS[id]}`,
+      `Ersetzt ${oldMeta.short} ${roman(Math.max(1, oldLevel))} in Slot ${slotIndex + 1}`,
+      'Immer aktiv – belegt einen Sekundär-Slot',
+    ],
     accent: meta.accent,
     glyph: meta.glyph,
   };
@@ -658,52 +723,103 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
   return copy;
 }
 
+interface WeightedChoice {
+  choice: UpgradeChoice;
+  weight: number;
+}
+
+function pickWeighted(items: WeightedChoice[], random: () => number): UpgradeChoice | null {
+  if (items.length === 0) return null;
+  const total = items.reduce((sum, item) => sum + item.weight, 0);
+  let roll = random() * total;
+  for (let i = 0; i < items.length; i++) {
+    roll -= items[i].weight;
+    if (roll <= 0) return items.splice(i, 1)[0].choice;
+  }
+  return items.pop()?.choice ?? null;
+}
+
+export interface UpgradeBaseline {
+  primary?: number;
+  secondary?: number;
+}
+
 /**
- * Rollt drei Upgrade-Karten:
- *  1. Ausbau der aktiven Primärwaffe (bzw. einer anderen Slot-Waffe, falls max),
- *  2. Ausbau einer ausgerüsteten Sekundärwaffe (garantiert, solange ausbaubar),
- *  3. zufällig aus weiteren Primär-/Sekundär-Upgrades, Feuerleitung, Panzerung, Reparatur.
+ * Rollt drei Upgrade-Karten ohne Menü-Loadout:
+ *  1. Primärwahl: Upgrade einer Slot-Waffe ODER neue/benched Primärwaffe, die die aktive Waffe ersetzt,
+ *  2. Sekundärwahl: Upgrade einer Slot-Waffe ODER neues/benched System, das die schwächste Sekundärstufe ersetzt,
+ *  3. zufällig aus verbleibenden Waffen-Upgrades, Feuerleitung, Panzerung und Reparatur.
  */
-export function rollUpgradeChoices(build: BuildSnapshot, random: () => number = Math.random): UpgradeChoice[] {
+export function rollUpgradeChoices(
+  build: BuildSnapshot,
+  random: () => number = Math.random,
+  baseline: UpgradeBaseline = {},
+): UpgradeChoice[] {
   const slots = build.primarySlots;
   const activeSlot = Math.max(0, Math.min(slots.length - 1, build.activeSlot));
   const active = slots[activeSlot] ?? build.activeWeapon;
+  const activeLevel = Math.max(1, build.weaponLevels[active] ?? 1);
+  const basePrimary = Math.max(1, Math.min(MAX_WEAPON_LEVEL, Math.round(baseline.primary ?? 1)));
+  const baseSecondary = Math.max(1, Math.round(baseline.secondary ?? 1));
+
+  const primaryChoices: WeightedChoice[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const id = slots[i];
+    const lvl = Math.max(1, build.weaponLevels[id] ?? 1);
+    if (lvl < MAX_WEAPON_LEVEL) {
+      primaryChoices.push({
+        choice: primaryCard(id, lvl + 1, i, i === activeSlot ? 'upgrade' : 'other'),
+        weight: i === activeSlot ? 2 : 1,
+      });
+    }
+  }
+  for (const id of WEAPON_IDS) {
+    if (slots.includes(id)) continue;
+    const stored = build.weaponLevels[id] ?? 0;
+    const lvl = stored > 0 ? Math.min(MAX_WEAPON_LEVEL, stored) : basePrimary;
+    primaryChoices.push({
+      choice: primarySwapCard(id, lvl, activeSlot, active, activeLevel, stored > 0 ? 'return' : 'new'),
+      weight: 1.6,
+    });
+  }
+
+  const secondaryChoices: WeightedChoice[] = [];
+  let weakestSlot = 0;
+  let weakestLevel = Infinity;
+  for (let i = 0; i < build.secondarySlots.length; i++) {
+    const id = build.secondarySlots[i];
+    const lvl = build.secondaryLevels[id] ?? 0;
+    if (lvl > 0 && lvl < MAX_SECONDARY_LEVELS[id]) {
+      secondaryChoices.push({ choice: secondaryCard(id, lvl + 1), weight: 1 });
+    }
+    if (lvl < weakestLevel) {
+      weakestLevel = lvl;
+      weakestSlot = i;
+    }
+  }
+  const oldSecondary = build.secondarySlots[weakestSlot] ?? 'missile';
+  const oldSecondaryLevel = Math.max(1, build.secondaryLevels[oldSecondary] ?? 1);
+  for (const id of SECONDARY_IDS) {
+    if (build.secondarySlots.includes(id)) continue;
+    const stored = build.secondaryLevels[id] ?? 0;
+    const max = MAX_SECONDARY_LEVELS[id];
+    const lvl = stored > 0 ? Math.min(max, stored) : Math.min(max, baseSecondary);
+    secondaryChoices.push({
+      choice: secondarySwapCard(id, lvl, weakestSlot, oldSecondary, oldSecondaryLevel, stored > 0 ? 'return' : 'new'),
+      weight: 1.6,
+    });
+  }
 
   const picks: UpgradeChoice[] = [];
-  const primaryCandidates: UpgradeChoice[] = [];
-  const addPrimary = (id: WeaponId, slotIndex: number): void => {
-    const lvl = build.weaponLevels[id] ?? 1;
-    if (lvl < MAX_WEAPON_LEVEL) primaryCandidates.push(primaryCard(id, lvl + 1, slotIndex, slotIndex === activeSlot ? 'upgrade' : 'other'));
-  };
-  addPrimary(active, activeSlot);
-  for (let i = 0; i < slots.length; i++) {
-    if (i !== activeSlot) addPrimary(slots[i], i);
-  }
-  if (primaryCandidates.length > 0) {
-    // Gewichtete Auswahl: aktive Waffe 50 %, jede andere ausgerüstete Waffe 25 %
-    const weights = primaryCandidates.map((c) => (c.category.includes('// UPGRADE') ? 2 : 1));
-    const totalWeight = weights.reduce((a, b) => a + b, 0);
-    let roll = random() * totalWeight;
-    let chosen = 0;
-    for (let i = 0; i < weights.length; i++) {
-      roll -= weights[i];
-      if (roll <= 0) {
-        chosen = i;
-        break;
-      }
-    }
-    picks.push(primaryCandidates.splice(chosen, 1)[0]);
-  }
+  const first = pickWeighted(primaryChoices, random);
+  if (first) picks.push(first);
+  const second = pickWeighted(secondaryChoices, random);
+  if (second) picks.push(second);
 
-  const secondaryCandidates = shuffle(
-    build.secondarySlots
-      .filter((id) => (build.secondaryLevels[id] ?? 0) > 0 && (build.secondaryLevels[id] ?? 0) < MAX_SECONDARY_LEVELS[id])
-      .map((id) => secondaryCard(id, (build.secondaryLevels[id] ?? 0) + 1)),
-    random,
-  );
-  if (secondaryCandidates.length > 0) picks.push(secondaryCandidates.shift() as UpgradeChoice);
-
-  const pool: UpgradeChoice[] = [...primaryCandidates, ...secondaryCandidates];
+  const pool: UpgradeChoice[] = [
+    ...primaryChoices.map((item) => item.choice),
+    ...secondaryChoices.map((item) => item.choice),
+  ];
   if (build.overdriveLevel < MAX_OVERDRIVE_LEVEL) pool.push(overdriveCard(build.overdriveLevel + 1));
   if (build.armorLevel < MAX_ARMOR_LEVEL) pool.push(armorCard(build.armorLevel + 1, build.hullMax));
   if (build.hull < build.hullMax) pool.push(repairCard());

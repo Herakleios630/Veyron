@@ -24,13 +24,18 @@
       <div id="hud" class="hud is-hidden" aria-live="off">
         <header class="hud-top">
           <section class="hud-block hud-score">
-            <span class="eyebrow">SCORE</span>
-            <strong id="score-value" class="score-value">000000</strong>
-            <span class="hud-sub">BEST <b id="highscore-value">000000</b></span>
+            <div class="hud-score-main">
+              <strong id="score-value" class="score-value">000000</strong>
+              <span class="hud-sub">BEST <b id="highscore-value">000000</b></span>
+            </div>
+            <div id="combo" class="combo is-hidden">
+              <strong id="combo-value">×1.0</strong>
+              <span id="combo-label">COMBO 2</span>
+              <div class="combo-track"><i id="combo-fill"></i></div>
+            </div>
           </section>
 
           <section class="hud-block hud-wave">
-            <span class="eyebrow">KAMPAGNE</span>
             <strong id="wave-value" class="wave-value">WELT 01 · LEVEL 01</strong>
             <span id="zone-value" class="zone-value">IRON FRONTIER</span>
             <div class="cycle-pips" aria-hidden="true">
@@ -40,29 +45,15 @@
 
           <section class="hud-block hud-status">
             <div class="status-line">
-              <span class="eyebrow">HÜLLE</span>
               <span class="hull-readout">
                 <b id="shield-value" class="shield-value" aria-label="Schildladungen"></b>
                 <b id="hull-value">100</b>
               </span>
+              <span class="status-lives">LEBEN <b id="lives-value">◆ ◆ ◆</b></span>
             </div>
             <div class="meter meter-hull"><div id="hull-fill" class="meter-fill"></div></div>
-            <div class="status-line status-meta">
-              <span>LEBEN <b id="lives-value">◆ ◆ ◆</b></span>
-              <span>WAFFE <b id="weapon-value">PULS I</b></span>
-            </div>
-            <div class="status-line status-meta status-meta-sub">
-              <span>RAKETEN <b id="missile-value">–</b></span>
-              <span>DROHNEN <b id="wing-value">–</b></span>
-              <span>BONUS <b id="bonus-value">+0 %</b></span>
-            </div>
+            <div id="secondary-dock" class="slot-group secondary-dock" role="group" aria-label="Sekundärsysteme (immer aktiv)"></div>
           </section>
-
-          <div id="loadout-dock" class="loadout-dock" aria-label="Ausrüstung">
-            <div id="primary-dock" class="slot-group primary-dock" role="group" aria-label="Primärwaffen (1, 2, 3 zum Wechseln)"></div>
-            <span class="dock-sep" aria-hidden="true"></span>
-            <div id="secondary-dock" class="slot-group secondary-dock" role="group" aria-label="Sekundärwaffen (immer aktiv)"></div>
-          </div>
 
           <div id="boss-bar" class="boss-bar is-hidden">
             <div class="boss-head">
@@ -77,10 +68,8 @@
           </div>
         </header>
 
-        <div id="combo" class="combo is-hidden">
-          <strong id="combo-value">×2</strong>
-          <span>COMBO</span>
-          <div class="combo-track"><i id="combo-fill"></i></div>
+        <div id="loadout-dock" class="loadout-dock" aria-label="Primärwaffen">
+          <div id="primary-dock" class="slot-group primary-dock" role="group" aria-label="Primärwaffen (1, 2, 3 zum Wechseln)"></div>
         </div>
 
         <div id="announce" class="announce" aria-live="polite">
@@ -122,9 +111,9 @@
           <p class="title-sub">RECLAMATION</p>
           <p class="title-copy">
             Zehn Welten, hundert Level: Die Xenon-Stadt ist nur der Anfang. Kämpfe dich durch Wüsten,
-            Neonmetropolen, Giftwelten, Eis, Ozeane und die Void Armada bis zu Omega Prime. Wähle drei
-            Primärwaffen (jederzeit wechselbar) und drei immer aktive Sekundärsysteme – und spare dir
-            deine seltenen Upgrades für die richtigen Momente auf.
+            Neonmetropolen, Giftwelten, Eis, Ozeane und die Void Armada bis zu Omega Prime. Deine drei
+            Primär- und drei Sekundär-Slots füllst du im Einsatz über Upgrade-Kapseln – jeder Run
+            beginnt mit einem neuen Loadout, jede Kapsel lässt dich neu wählen.
           </p>
 
           <ul class="feature-chips" aria-label="Grafiktechniken">
@@ -179,13 +168,11 @@
               <kbd>ENTER</kbd>
             </button>
             <div class="title-menu-buttons">
-              <button id="btn-worlds" class="btn btn-ghost" type="button">WELT WÄHLEN</button>
-              <button id="btn-loadout" class="btn btn-ghost" type="button">AUSRÜSTUNG</button>
+              <button id="btn-worlds" class="btn btn-ghost" type="button" hidden>WELT WÄHLEN</button>
             </div>
             <p class="title-best">REKORD <b id="title-highscore">000000</b></p>
           </div>
           <p id="title-progress" class="title-progress">WELT 01 // IRON FRONTIER · LEVEL 01</p>
-          <p id="title-loadout-summary" class="title-loadout-summary">PULS / STREU / LANZE · RAK / DRN / SCHILD</p>
           <p class="title-note title-note-desktop">Maus oder Touch: gedrückt halten &amp; ziehen, um zu steuern und zu feuern.</p>
           <p class="title-note title-note-touch">Touch: links Joystick, rechts Feuerknopf (halten) – Upgrade-Karten antippen.</p>
         </div>
@@ -196,34 +183,14 @@
         <div class="select-panel">
           <p class="title-kicker"><span class="kicker-dot"></span>KAMPAGNE · 10 WELTEN · 100 LEVEL</p>
           <h2 class="select-title">WELT WÄHLEN</h2>
-          <p class="select-hint">Wähle eine Welt und ein Level. Level 05 ist der Zwischenboss, Level 10 der Endboss jeder Welt.</p>
+          <p class="select-hint">Wähle ein freigeschaltetes Level. Level 05 ist der Zwischenboss, Level 10 der Endboss jeder Welt.</p>
           <div id="world-list" class="world-list"></div>
           <div class="mini-actions select-actions">
             <button id="btn-worlds-back" class="btn btn-ghost" type="button">ZURÜCK</button>
           </div>
         </div>
       </section>
-
-      <section id="overlay-loadout" class="overlay overlay-select is-hidden" aria-label="Ausrüstung wählen">
-        <div class="select-panel">
-          <p class="title-kicker"><span class="kicker-dot"></span>AUSRÜSTUNG · 3 PRIMÄR · 3 SEKUNDÄR</p>
-          <h2 class="select-title">LOADOUT</h2>
-          <div class="loadout-section">
-            <h3 class="loadout-heading">PRIMÄRWAFFEN <span id="loadout-primary-count">3/3</span><em>1/2/3 zum Wechseln im Einsatz</em></h3>
-            <div id="loadout-primaries" class="loadout-grid"></div>
-          </div>
-          <div class="loadout-section">
-            <h3 class="loadout-heading">SEKUNDÄRWAFFEN <span id="loadout-secondary-count">3/3</span><em>alle drei immer aktiv</em></h3>
-            <div id="loadout-secondaries" class="loadout-grid"></div>
-          </div>
-          <div class="mini-actions select-actions">
-            <button id="btn-loadout-apply" class="btn btn-primary" type="button">ÜBERNEHMEN</button>
-            <button id="btn-loadout-back" class="btn btn-ghost" type="button">ZURÜCK</button>
-          </div>
-        </div>
-      </section>
-
-      <section id="overlay-upgrade" class="overlay overlay-upgrade is-hidden" aria-label="Upgrade wählen">
+<section id="overlay-upgrade" class="overlay overlay-upgrade is-hidden" aria-label="Upgrade wählen">
         <div class="upgrade-panel">
           <p class="title-kicker gold"><span class="kicker-dot"></span>UPGRADE-KAPSEL GESICHERT // WÄHLE EIN MODUL</p>
           <h2 class="upgrade-title">UPGRADE WÄHLEN</h2>
