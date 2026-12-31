@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, HDR, WORLD, type PlayerMode } from './constants';
-import { hdrColor, type MaterialLibrary } from '../graphics/materials';
+import type { MaterialLibrary } from '../graphics/materials';
 import { createPlayerModel, type PlayerModel } from '../graphics/models';
 import type { ProjectileSystem } from './ProjectileSystem';
 import type { Effects } from './Effects';
@@ -8,23 +8,19 @@ import type { AudioSystem } from './AudioSystem';
 import type { MissileSystem } from './MissileSystem';
 import type { ShipSkin } from './cosmetics';
 import {
-  DRONE_LEVELS,
   MAX_ARMOR_LEVEL,
   MAX_OVERDRIVE_LEVEL,
   MAX_SECONDARY_LEVELS,
   MAX_WEAPON_LEVEL,
-  MAX_WING_LEVEL,
   MISSILE_COLOR,
   MISSILE_LEVELS,
   NANO_REGEN_PER_SECOND,
   OVERDRIVE_DAMAGE_STEP,
   OVERDRIVE_RATE_FACTOR,
-  SECONDARY_IDS,
   SHIELD_INVULN_TIMES,
   SHIELD_PULSE_RADIUS,
   SHIELD_RECHARGE_TIMES,
   WEAPONS,
-  WEAPON_IDS,
   missileLabel,
   overdriveLabel,
   weaponLabel,
@@ -33,53 +29,22 @@ import {
   type SecondaryId,
   type WeaponId,
 } from './weapons';
+import {
+  DEFAULT_PRIMARY_SLOTS,
+  DEFAULT_SECONDARY_SLOTS,
+  emptySecondaryLevels,
+  emptyWeaponLevels,
+  normalizePrimaries,
+  normalizeSecondaries,
+  type DamageResult,
+  type PlayerControl,
+  type PrimarySlots,
+  type SecondarySlots,
+} from './player/loadout';
+import { PlayerDrones } from './player/drones';
+import { PlayerRig } from './player/rig';
 
-export interface PlayerControl {
-  moveX: number;
-  moveZ: number;
-  pointerTarget: { x: number; z: number } | null;
-  fire: boolean;
-  focus: boolean;
-}
-
-export type DamageResult = 'ignored' | 'hit' | 'destroyed';
-
-export type PrimarySlot = WeaponId | null;
-export type SecondarySlot = SecondaryId | null;
-export type PrimarySlots = [PrimarySlot, PrimarySlot, PrimarySlot];
-export type SecondarySlots = [SecondarySlot, SecondarySlot, SecondarySlot];
-export const DEFAULT_PRIMARY_SLOTS: PrimarySlots = ['pulse', null, null];
-export const DEFAULT_SECONDARY_SLOTS: SecondarySlots = ['missile', null, null];
-
-const DRONE_COLOR = [0.35, 1.9, 2.7] as const;
-
-function emptyWeaponLevels(): Record<WeaponId, number> {
-  return { pulse: 0, scatter: 0, lance: 0, nova: 0, arc: 0, rail: 0 };
-}
-
-function emptySecondaryLevels(): Record<SecondaryId, number> {
-  return { missile: 0, flak: 0, drone: 0, shield: 0, nano: 0, emp: 0 };
-}
-
-function normalizePrimaries(input: readonly (WeaponId | null | undefined)[] | undefined): PrimarySlots {
-  const result: WeaponId[] = [];
-  for (const id of input ?? []) {
-    if (id && WEAPON_IDS.includes(id) && !result.includes(id)) result.push(id);
-    if (result.length === 3) break;
-  }
-  if (result.length === 0) result.push('pulse');
-  return [result[0] ?? null, result[1] ?? null, result[2] ?? null];
-}
-
-function normalizeSecondaries(input: readonly (SecondaryId | null | undefined)[] | undefined): SecondarySlots {
-  const result: SecondaryId[] = [];
-  for (const id of input ?? []) {
-    if (id && SECONDARY_IDS.includes(id) && !result.includes(id)) result.push(id);
-    if (result.length === 3) break;
-  }
-  if (result.length === 0) result.push('missile');
-  return [result[0] ?? null, result[1] ?? null, result[2] ?? null];
-}
+export type { DamageResult, PlayerControl } from './player/loadout';
 
 export class Player {
   readonly model: PlayerModel;
@@ -109,7 +74,7 @@ export class Player {
   private fireTimer = 0;
   private missileTimer = 0.6;
   private missileSalvoIndex = 0;
-  private droneTimer = 0.3;
+  private readonly droneUnit: PlayerDrones;
   private rushTimer = 0;
   private nanoEmergencyCd = 0;
   private nanoAdrenalineTimer = 0;
@@ -117,19 +82,12 @@ export class Player {
   mode: PlayerMode = 'flight';
   modeCooldown = 0;
   private morphTimer = 0;
-  private flightParts: THREE.Object3D[] = [];
   private shieldRechargeTimer = 0;
   private bank = 0;
   private pitch = 0;
   private yaw = 0;
-  private trailAccumulator = 0;
-  private trailIndex = 0;
-  private readonly tmpA = new THREE.Vector3();
+  private readonly rig: PlayerRig;
   private readonly tmpB = new THREE.Vector3();
-  private readonly droneRoot = new THREE.Group();
-  private readonly drones: THREE.Group[] = [];
-  private readonly droneCoreMaterial: THREE.MeshBasicMaterial;
-  private readonly droneRingMaterial: THREE.MeshBasicMaterial;
 
   constructor(
     scene: THREE.Scene,
@@ -141,43 +99,9 @@ export class Player {
   ) {
     this.model = createPlayerModel(lib);
     scene.add(this.model.group);
-    this.flightParts = this.model.group.children.filter(
-      (child) => child !== this.model.groundGroup && child !== this.model.shield && child !== this.model.engineLight,
-    );
-    this.applyModeVisual();
+    this.rig = new PlayerRig(this.model, this.effects);
 
-    this.droneRoot.name = 'EscortDrones';
-    this.droneRoot.visible = false;
-    scene.add(this.droneRoot);
-    this.droneCoreMaterial = new THREE.MeshBasicMaterial({
-      color: hdrColor(DRONE_COLOR),
-      toneMapped: true,
-      fog: false,
-    });
-    this.droneRingMaterial = new THREE.MeshBasicMaterial({
-      color: hdrColor([0.55, 2.1, 2.9]),
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-      fog: false,
-    });
-    const coreMaterial = this.droneCoreMaterial;
-    const ringMaterial = this.droneRingMaterial;
-    const coreGeometry = new THREE.OctahedronGeometry(0.3, 0);
-    coreGeometry.scale(1, 1.35, 0.9);
-    const ringGeometry = new THREE.TorusGeometry(0.52, 0.035, 6, 18);
-    ringGeometry.rotateX(Math.PI / 2);
-    for (let i = 0; i < MAX_WING_LEVEL; i++) {
-      const group = new THREE.Group();
-      const core = new THREE.Mesh(coreGeometry, coreMaterial);
-      const ring = new THREE.Mesh(ringGeometry, ringMaterial);
-      ring.rotation.x = 0.5;
-      group.add(core, ring);
-      group.visible = false;
-      this.droneRoot.add(group);
-      this.drones.push(group);
-    }
+    this.droneUnit = new PlayerDrones(scene);
     this.setLoadout(DEFAULT_PRIMARY_SLOTS, DEFAULT_SECONDARY_SLOTS);
   }
 
@@ -284,7 +208,7 @@ export class Player {
     this.shieldCharges = this.shieldLevel;
     this.shieldRechargeTimer = 0;
     this.missileTimer = 0.5;
-    this.droneTimer = 0.3;
+    this.droneUnit.resetTimer();
     this.fireTimer = 0;
     this.rushTimer = 0;
     this.nanoEmergencyCd = 0;
@@ -299,20 +223,12 @@ export class Player {
 
   /** Wendet eine gekaufte Schiff-Lackierung auf Modell, Flammen, Licht & Drohnen an. */
   applySkin(skin: ShipSkin): void {
-    this.model.hullMaterial.color.setHex(skin.hull);
-    this.model.wingMaterial.color.setHex(skin.wing);
-    this.model.glowMaterial.color.setRGB(skin.glow[0], skin.glow[1], skin.glow[2]);
-    this.model.glowSolidMaterial.color.setRGB(skin.glowSolid[0], skin.glowSolid[1], skin.glowSolid[2]);
-    this.model.flameMaterial.color.setRGB(skin.flame[0], skin.flame[1], skin.flame[2]);
-    this.model.haloMaterial.color.setRGB(skin.glow[0] * 0.5, skin.glow[1] * 0.55, skin.glow[2] * 0.58);
-    this.model.engineLight.color.setHex(skin.light);
-    this.droneCoreMaterial.color.setRGB(skin.glowSolid[0], skin.glowSolid[1], skin.glowSolid[2]);
-    this.droneRingMaterial.color.setRGB(skin.glow[0], skin.glow[1], skin.glow[2]);
+    this.rig.applySkin(skin);
+    this.droneUnit.applySkin(skin);
   }
 
   private applyModeVisual(): void {
-    for (const part of this.flightParts) part.visible = this.mode === 'flight';
-    this.model.groundGroup.visible = this.mode === 'ground';
+    this.rig.applyModeVisual(this.mode);
   }
 
   /** Transformiert zwischen Flug- und Bodenmodus (Cooldown 1,2 s, kurze Unverwundbarkeit 0,5 s). */
@@ -392,13 +308,13 @@ export class Player {
     this.bank = 0;
     this.pitch = 0;
     this.yaw = 0;
-    this.trailAccumulator = 0;
+    this.rig.resetTrail();
     this.shotsFired = 0;
     this.overdriveLevel = 0;
     this.armorLevel = 0;
-    this.model.group.visible = true;
+    this.rig.setVisible(true);
     this.syncDrones();
-    this.syncTransform(0);
+    this.rig.syncTransform(this.poseState(), 0, this.mode, this.alive, this.invulnerable);
   }
 
   respawn(): void {
@@ -416,12 +332,12 @@ export class Player {
     this.applyModeVisual();
     this.fireTimer = 0;
     this.missileTimer = Math.min(this.missileTimer, 0.45);
-    this.droneTimer = Math.min(this.droneTimer, 0.25);
+    this.droneUnit.wake(0.25);
     this.shieldCharges = this.shieldLevel;
     this.shieldRechargeTimer = 0;
-    this.model.group.visible = true;
+    this.rig.setVisible(true);
     this.syncDrones();
-    this.syncTransform(0);
+    this.rig.syncTransform(this.poseState(), 0, this.mode, this.alive, this.invulnerable);
   }
 
   /** Debug/Upgrade: setzt Waffe + Stufe und legt sie ggf. in einen Slot. */
@@ -476,7 +392,7 @@ export class Player {
     }
     if (id === 'missile' && lvl > 0 && this.missileTimer <= 0) this.missileTimer = 0.28;
     if (id === 'drone') {
-      this.droneTimer = Math.min(this.droneTimer, 0.25);
+      this.droneUnit.wake(0.25);
       this.syncDrones();
     }
     if (id === 'shield' && this.secondarySlots.includes('shield')) {
@@ -523,7 +439,7 @@ export class Player {
       this.shieldRechargeTimer = 0;
     }
     if (id === 'missile' && this.missileTimer <= 0) this.missileTimer = 0.28;
-    this.droneTimer = Math.min(this.droneTimer, 0.25);
+    this.droneUnit.wake(0.25);
     this.syncDrones();
   }
 
@@ -586,12 +502,12 @@ export class Player {
     this.shieldCharges = this.shieldLevel;
     this.shieldRechargeTimer = 0;
     this.missileTimer = Math.min(this.missileTimer, 0.5);
-    this.droneTimer = Math.min(this.droneTimer, 0.25);
+    this.droneUnit.wake(0.25);
     this.syncDrones();
   }
 
   setVisible(visible: boolean): void {
-    this.model.group.visible = visible;
+    this.rig.setVisible(visible);
   }
 
   update(dt: number, time: number, control: PlayerControl): void {
@@ -661,10 +577,10 @@ export class Player {
     this.pitch = damp(this.pitch, clamp(vz / 19, -1, 1) * 0.17 + (control.focus ? -0.04 : 0), 8, dt);
     this.yaw = damp(this.yaw, clamp(-vx / 23, -1, 1) * 0.13, 9, dt);
 
-    this.applyPose(time);
-    this.animateModel(time, control);
+    this.rig.applyPose(this.poseState(), time);
+    this.rig.animateModel(time, control, this.mode, this.alive, this.invulnerable);
 
-    if (this.alive) this.emitTrail(dt, control.focus);
+    if (this.alive) this.rig.emitTrail(dt, control.focus, this.mode, this.x, this.z);
   }
 
   private updateNano(dt: number): void {
@@ -702,73 +618,8 @@ export class Player {
     this.rushTimer = Math.max(this.rushTimer, seconds);
   }
 
-  private applyPose(time: number): void {
-    const bob = Math.sin(time * 2.2) * 0.07;
-    const ground = this.mode === 'ground';
-    const y = ground ? this.y - 0.18 + Math.sin(time * 2.2) * 0.025 : this.y + bob;
-    this.model.group.position.set(this.x, y, this.z);
-    if (ground) {
-      this.model.group.rotation.set(Math.sin(time * 1.8) * 0.012, this.yaw * 0.4, this.bank * 0.28);
-    } else {
-      this.model.group.rotation.set(this.pitch + Math.sin(time * 1.3) * 0.018, this.yaw, this.bank);
-    }
-  }
-
-  private syncTransform(time: number): void {
-    this.applyPose(time);
-    this.animateModel(time, { moveX: 0, moveZ: 0, pointerTarget: null, fire: false, focus: false });
-  }
-
-  private animateModel(time: number, control: PlayerControl): void {
-    const m = this.model;
-    for (let i = 0; i < m.thrusters.length; i++) {
-      const flame = m.thrusters[i];
-      const flicker = 0.84 + 0.16 * Math.sin(time * (31 + i * 5.3) + i * 2.2) + 0.06 * Math.sin(time * 57 + i);
-      const focusScale = control.focus ? 0.68 : 1;
-      const fireBoost = control.fire ? 1.1 : 1.0;
-      flame.scale.set(
-        (0.84 + 0.1 * flicker) * focusScale,
-        (0.84 + 0.1 * flicker) * focusScale,
-        (0.72 + 0.3 * flicker) * focusScale * fireBoost,
-      );
-    }
-    m.flameMaterial.opacity = 0.58 + 0.16 * Math.sin(time * 27);
-    m.engineLight.intensity = 30 + 8 * Math.sin(time * 29) + (control.fire ? 6 : 0);
-
-    m.haloGroup.rotation.y = time * 0.5;
-    m.haloMaterial.opacity = 0.32 + 0.1 * Math.sin(time * 2.8);
-
-    const shieldOn = this.alive && this.invulnerable > 0;
-    m.shield.position.y = this.mode === 'ground' ? -0.55 : 0.05;
-    m.shield.visible = shieldOn;
-    if (shieldOn) {
-      m.shieldMaterial.uniforms.uTime.value = time;
-      const fadeIn = clamp((3.2 - this.invulnerable) / 0.25, 0, 1);
-      const fadeOut = clamp(this.invulnerable / 0.45, 0, 1);
-      (m.shieldMaterial.uniforms.uOpacity as THREE.IUniform<number>).value = Math.min(fadeIn, fadeOut) * 0.78;
-    }
-    if (!this.alive) m.shield.visible = false;
-  }
-
-  private emitTrail(dt: number, focus: boolean): void {
-    this.trailAccumulator += dt * (focus ? 0.72 : 1.25);
-    const step = 0.021;
-    if (this.mode === 'ground') {
-      while (this.trailAccumulator > step * 2.2) {
-        this.trailAccumulator -= step * 2.2;
-        const side = this.trailIndex % 2 === 0 ? -0.48 : 0.48;
-        this.trailIndex++;
-        this.effects.engineTrail(this.x + side, 3.68, this.z + 1.22, HDR.amber, 0.7, 0.24);
-      }
-      return;
-    }
-    while (this.trailAccumulator > step) {
-      this.trailAccumulator -= step;
-      const anchor = this.model.engineAnchors[this.trailIndex % this.model.engineAnchors.length];
-      this.trailIndex++;
-      anchor.getWorldPosition(this.tmpA);
-      this.effects.engineTrail(this.tmpA.x, this.tmpA.y, this.tmpA.z, HDR.cyan, 0.95, focus ? 0.24 : 0.32);
-    }
+  private poseState(): { x: number; y: number; z: number; yaw: number; bank: number; pitch: number } {
+    return { x: this.x, y: this.y, z: this.z, yaw: this.yaw, bank: this.bank, pitch: this.pitch };
   }
 
   private fireWeapon(): void {
@@ -863,62 +714,11 @@ export class Player {
   }
 
   private syncDrones(): void {
-    const active = this.alive ? Math.min(this.wingLevel, this.drones.length) : 0;
-    this.droneRoot.visible = active > 0;
-    for (let i = 0; i < this.drones.length; i++) {
-      this.drones[i].visible = i < active;
-    }
+    this.droneUnit.sync(this.wingLevel, this.alive);
   }
 
   private updateDrones(dt: number, time: number): void {
-    const active = this.alive ? Math.min(this.wingLevel, this.drones.length) : 0;
-    this.syncDrones();
-    if (active <= 0) return;
-
-    for (let i = 0; i < active; i++) {
-      const drone = this.drones[i];
-      const angle = time * 1.65 + (i * Math.PI * 2) / active;
-      drone.position.set(
-        this.x + Math.cos(angle) * 1.85,
-        this.y + 0.36 + Math.sin(time * 3 + i * 1.7) * 0.12,
-        this.z + 0.55 + Math.sin(angle) * 1.05,
-      );
-      drone.rotation.set(Math.sin(angle) * 0.25, -time * 2.2 - i, Math.cos(angle) * 0.2);
-    }
-
-    this.droneTimer -= dt;
-    let guard = 0;
-    while (this.droneTimer <= 0 && guard < 2) {
-      guard++;
-      const spec = DRONE_LEVELS[Math.min(this.wingLevel, DRONE_LEVELS.length) - 1];
-      this.droneTimer += spec.interval * Math.pow(OVERDRIVE_RATE_FACTOR, this.overdriveLevel * 0.5);
-      const damage = spec.damage * (1 + this.overdriveLevel * OVERDRIVE_DAMAGE_STEP);
-      for (let i = 0; i < active; i++) {
-        const drone = this.drones[i];
-        for (let b = 0; b < spec.bolts; b++) {
-          const vx = spec.bolts > 1 ? (b === 0 ? -9.2 : 9.2) : 0;
-          this.projectiles.spawnPlayer(
-            drone.position.x,
-            drone.position.y,
-            drone.position.z - 0.65,
-            vx,
-            0,
-            -(92 + this.wingLevel * 4),
-            damage,
-            [0.35, 1.9, 2.7],
-            0.72,
-            {
-              life: 1.25,
-              chain: spec.chain,
-              chainRange: spec.chainRange,
-              perks: spec.chain > 0 ? { chainFalloff: spec.chainFalloff, mark: 1.4 } : {},
-              sourceMode: this.mode,
-            },
-          );
-        }
-      }
-    }
-    if (this.droneTimer < -0.3) this.droneTimer = 0;
+    this.droneUnit.update(dt, time, this.x, this.y, this.z, this.wingLevel, this.alive, this.overdriveLevel, this.mode, this.projectiles);
   }
 
   heal(amount: number): number {
@@ -962,7 +762,7 @@ export class Player {
       }
       this.alive = false;
       this.lives = Math.max(0, this.lives - 1);
-      this.model.group.visible = false;
+      this.rig.setVisible(false);
       this.syncDrones();
       return 'destroyed';
     }

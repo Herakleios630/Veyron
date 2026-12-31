@@ -1,0 +1,57 @@
+/* --------------------------------------------------------------------------
+   Full-screen feedback layers
+   -------------------------------------------------------------------------- */
+
+.fx-damage,
+.fx-pickup {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.fx-damage {
+  background:
+    radial-gradient(ellipse at center, transparent 32%, rgba(255, 40, 100, 0.62) 100%),
+    linear-gradient(180deg, rgba(255, 40, 90, 0.2), transparent 28%);
+  mix-blend-mode: screen;
+}
+
+.fx-damage.is-active {
+  animation: damage-flash 0.65s ease-out both;
+}
+
+.fx-pickup {
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(82, 241, 255, 0.32) 100%);
+  mix-blend-mode: screen;
+}
+
+.fx-pickup.is-active {
+  animation: pickup-flash 0.55s ease-out both;
+}
+
+@keyframes damage-flash {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pickup-flash {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+

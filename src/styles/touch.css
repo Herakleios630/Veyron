@@ -1,0 +1,124 @@
+/* Virtueller Joystick (links) und Feuerknopf (rechts) – nur auf Touch-Geräten */
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: none;
+  pointer-events: none;
+}
+
+html[data-input='touch'] #app.is-playing .touch-controls {
+  display: block;
+}
+
+.touch-stick {
+  position: absolute;
+  left: 26px;
+  bottom: 26px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 2px solid rgba(82, 241, 255, 0.34);
+  background: radial-gradient(circle, rgba(82, 241, 255, 0.1), rgba(4, 7, 19, 0.2) 62%, transparent 74%);
+  opacity: 0.26;
+  transition:
+    opacity 0.18s ease,
+    border-color 0.18s ease;
+  will-change: transform, opacity;
+}
+
+.touch-stick::before {
+  content: '';
+  position: absolute;
+  inset: 17px;
+  border-radius: 50%;
+  border: 1px dashed rgba(82, 241, 255, 0.24);
+}
+
+.touch-stick.is-active {
+  opacity: 0.88;
+  border-color: rgba(82, 241, 255, 0.62);
+  background: radial-gradient(circle, rgba(82, 241, 255, 0.16), rgba(4, 7, 19, 0.26) 64%, transparent 76%);
+}
+
+.touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(82, 241, 255, 0.6);
+  background: radial-gradient(circle at 36% 30%, rgba(190, 252, 255, 0.58), rgba(20, 82, 112, 0.58) 55%, rgba(5, 14, 30, 0.48));
+  box-shadow: 0 0 14px rgba(82, 241, 255, 0.3);
+  transform: translate(-50%, -50%) translate(var(--jx, 0px), var(--jy, 0px));
+  will-change: transform;
+}
+
+.touch-stick.is-active .touch-stick-knob {
+  box-shadow: 0 0 22px rgba(82, 241, 255, 0.65);
+}
+
+.touch-fire {
+  position: absolute;
+  right: 26px;
+  bottom: 28px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(255, 184, 77, 0.36);
+  background: radial-gradient(circle at 40% 32%, rgba(255, 190, 90, 0.14), rgba(18, 10, 4, 0.28) 62%, transparent 74%);
+  opacity: 0.32;
+  color: rgba(255, 216, 146, 0.9);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition:
+    opacity 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.touch-fire.is-firing {
+  opacity: 0.98;
+  border-color: rgba(255, 184, 77, 0.9);
+  color: #fff5de;
+  box-shadow:
+    0 0 28px rgba(255, 150, 50, 0.38),
+    inset 0 0 20px rgba(255, 150, 50, 0.2);
+}
+
+html[data-input='touch'] .hud-hint {
+  display: none;
+}
+
+html[data-input='touch'] .hud-bottom {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+html[data-input='touch'] .hud-controls {
+  position: absolute;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  gap: 0;
+}
+
+html[data-input='touch'] .hud-pause {
+  width: 48px;
+  padding: 0;
+  border-radius: 50%;
+  clip-path: none;
+  background: rgba(5, 12, 28, 0.62);
+}
+
+html[data-input='touch'] .hud-pause span {
+  display: none;
+}
+

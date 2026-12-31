@@ -24,3 +24,8 @@ android-build.log
 # Python
 __pycache__/
 *.pyc
+
+# Editor/lokale Musikquellen (gebündelte MP3s liegen in public/audio/music/)
+.vscode/
+Konzept und Ideen/MUSIC/
+

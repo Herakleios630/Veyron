@@ -1,0 +1,96 @@
+/* Weniger GPU-Last für das DOM auf Low-End-Geräten */
+html[data-quality='low'] .hud-block,
+html[data-quality='low'] .boss-bar,
+html[data-quality='low'] .combo,
+html[data-quality='low'] .title-panel,
+html[data-quality='low'] .upgrade-panel,
+html[data-quality='low'] .mini-panel,
+html[data-quality='low'] .gameover-panel {
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html[data-quality='low'] .boss-fill::after,
+html[data-quality='low'] .title-logo::before,
+html[data-quality='low'] .title-logo::after {
+  animation: none !important;
+}
+
+html[data-quality='low'] .overlay,
+html[data-quality='low'] .overlay-upgrade,
+html[data-quality='low'] .overlay-mini,
+html[data-quality='low'] .overlay-gameover {
+  backdrop-filter: none !important;
+}
+
+html[data-quality='low'] .fx-damage,
+html[data-quality='low'] .fx-pickup {
+  mix-blend-mode: normal !important;
+}
+
+html[data-quality='low'] .hud-pause,
+html[data-quality='low'] .hud-pause:hover {
+  box-shadow: none !important;
+}
+
+.popups {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: clamp(12px, 1.15vw, 17px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f2feff;
+  text-shadow:
+    0 0 16px rgba(82, 241, 255, 0.85),
+    0 2px 6px rgba(0, 0, 0, 0.8);
+  animation: popup-rise 0.95s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.popup--power {
+  color: #fff1cf;
+  text-shadow:
+    0 0 16px rgba(255, 184, 77, 0.9),
+    0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.popup--repair {
+  color: #dfffe9;
+  text-shadow:
+    0 0 16px rgba(114, 255, 196, 0.9),
+    0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.popup--hurt {
+  color: #ffdbe8;
+  text-shadow:
+    0 0 16px rgba(255, 61, 157, 0.95),
+    0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+@keyframes popup-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -60%) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -240%) scale(0.96);
+  }
+}
+

@@ -1,5 +1,20 @@
 import type { GameMode } from './constants';
 import type { WeaponId } from './weapons';
+import type { LoopName, Manifest, MusicLoopName, PlayOptions, SfxName } from './audio/types';
+import {
+  AMBIENCE_BASE,
+  AUDIO_BASE,
+  CORE_SFX,
+  MUSIC_BASE,
+  MUSIC_KEYS,
+  WEAPON_CONFIG,
+  ZONE_EVENTS,
+} from './audio/config';
+import { LoopVoice } from './audio/LoopVoice';
+import { buildBusGraph, type BusGraph } from './audio/busGraph';
+
+const LEVEL_MUSIC: MusicLoopName[] = ['music_level_1', 'music_level_2', 'music_level_3', 'music_level_4'];
+
 
 /**
  * Veyron-Audio-Engine (Runtime):
@@ -11,195 +26,6 @@ import type { WeaponId } from './weapons';
  * verwaltet Busse, Ducking, Round-Robin, Panning, Voice-Limits und die
  * adaptiven Loop-Ebenen (Musik, Ambience, Engine, Warnung).
  */
-
-type SfxName =
-  | 'pulse' | 'scatter' | 'lance' | 'nova' | 'arc' | 'rail'
-  | 'enemyShoot' | 'saucerShoot' | 'bossShoot'
-  | 'hit' | 'shieldImpact' | 'shieldBreak' | 'shieldRestore' | 'playerHit' | 'hullCritical'
-  | 'asteroidBreak'
-  | 'explodeSmall' | 'explodeMedium' | 'explodeLarge' | 'explodeBoss' | 'playerDeath'
-  | 'powerup' | 'upgradeOpen' | 'repair' | 'click' | 'alarm' | 'bossPhase' | 'gameOver'
-  | 'flak' | 'empPulse'
-  | 'cityClank' | 'citySteam' | 'citySpark' | 'cityHorn'
-  | 'asteroidCreak' | 'asteroidRumble' | 'asteroidImpact' | 'asteroidWind'
-  | 'planetChime' | 'planetCall' | 'planetPulse' | 'planetFlutter';
-
-type LoopName =
-  | 'music_title' | 'music_city' | 'music_asteroid' | 'music_planet' | 'music_boss'
-  | 'amb_city' | 'amb_asteroid' | 'amb_planet'
-  | 'engine_idle' | 'engine_thrust' | 'engine_boost' | 'hull_warning';
-
-interface Manifest {
-  version?: number;
-  sfx?: Record<string, string[]>;
-  loops?: Record<string, string>;
-}
-
-interface PlayOptions {
-  gain?: number;
-  pitch?: number;
-  pan?: number;
-  bus?: AudioNode | null;
-  throttleKey?: string;
-  throttle?: number;
-  pitchJitter?: number;
-  gainJitter?: number;
-  distance?: number;
-}
-
-interface BusGraph {
-  master: GainNode;
-  sfx: GainNode;
-  weapons: GainNode;
-  explosions: GainNode;
-  ui: GainNode;
-  player: GainNode;
-  music: GainNode;
-  ambience: GainNode;
-  engine: GainNode;
-  warning: GainNode;
-}
-
-const AUDIO_BASE = `${import.meta.env.BASE_URL}audio/`;
-
-const CORE_SFX: SfxName[] = ['click', 'pulse', 'hit', 'enemyShoot', 'shieldImpact', 'explodeSmall', 'explodeMedium', 'powerup'];
-
-
-
-/** Grundpegel der Loops, bereits auf die gebackene Lautheit abgestimmt. */
-const MUSIC_BASE: Record<'music_title' | 'music_city' | 'music_asteroid' | 'music_planet' | 'music_boss', number> = {
-  music_title: 0.56,
-  music_city: 0.34,
-  music_asteroid: 0.46,
-  music_planet: 0.4,
-  music_boss: 0.5,
-};
-const AMBIENCE_BASE: Record<'amb_city' | 'amb_asteroid' | 'amb_planet', number> = {
-  amb_city: 0.5,
-  amb_asteroid: 0.55,
-  amb_planet: 0.5,
-};
-
-const ZONE_EVENTS: Record<string, SfxName[]> = {
-  city: ['cityClank', 'citySteam', 'citySpark', 'cityHorn'],
-  asteroid: ['asteroidCreak', 'asteroidRumble', 'asteroidImpact', 'asteroidWind'],
-  planet: ['planetChime', 'planetCall', 'planetPulse', 'planetFlutter'],
-};
-
-const WEAPON_CONFIG: Record<WeaponId, { name: SfxName; gain: number; pitch: number; throttle: number }> = {
-  pulse: { name: 'pulse', gain: 0.78, pitch: 0.97, throttle: 0.045 },
-  scatter: { name: 'scatter', gain: 0.72, pitch: 0.96, throttle: 0.06 },
-  lance: { name: 'lance', gain: 0.7, pitch: 0.97, throttle: 0.055 },
-  nova: { name: 'nova', gain: 0.82, pitch: 0.97, throttle: 0.07 },
-  arc: { name: 'arc', gain: 0.66, pitch: 1.0, throttle: 0.05 },
-  rail: { name: 'rail', gain: 0.9, pitch: 0.97, throttle: 0.09 },
-};
-
-/**
- * Nahtloser Loop über zwei sich kurz überblendende BufferSources.
- * Verdeckt Sample-Grenzen-Artefakte (OGG-Framing) und ermöglicht saubere
- * Gain-Übergänge zwischen Musik-/Ambience-/Engine-Zuständen.
- */
-class LoopVoice {
-  readonly output: GainNode;
-  private readonly ctx: AudioContext;
-  private readonly buffer: AudioBuffer;
-  private readonly xfade: number;
-  private readonly duration: number;
-  private running = false;
-  private current: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
-  private timer: number | null = null;
-  private nextSwap = 0;
-  private target = 0;
-  private rate = 1;
-
-  constructor(ctx: AudioContext, destination: AudioNode, buffer: AudioBuffer, xfade = 0.03) {
-    this.ctx = ctx;
-    this.buffer = buffer;
-    this.xfade = Math.min(xfade, buffer.duration * 0.25);
-    this.duration = buffer.duration;
-    this.output = ctx.createGain();
-    this.output.gain.value = 0;
-    this.output.connect(destination);
-  }
-
-  setGain(value: number, timeConstant = 0.25): void {
-    if (Math.abs(value - this.target) < 0.008) return;
-    this.target = value;
-    this.output.gain.setTargetAtTime(value, this.ctx.currentTime, timeConstant);
-  }
-
-  start(): void {
-    if (this.running) return;
-    this.running = true;
-    const t0 = this.ctx.currentTime + 0.05;
-    this.current = this.spawn(t0, 0.012);
-    this.nextSwap = t0 + this.duration / this.rate - this.xfade;
-    this.scheduleNext();
-  }
-
-  private spawn(when: number, fadeIn: number): { src: AudioBufferSourceNode; gain: GainNode } {
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.buffer;
-    src.playbackRate.value = this.rate;
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0, when);
-    gain.gain.linearRampToValueAtTime(1, when + Math.max(0.002, fadeIn));
-    src.connect(gain);
-    gain.connect(this.output);
-    src.start(when);
-    return { src, gain };
-  }
-
-  private scheduleNext(): void {
-    const delayMs = Math.max(0, (this.nextSwap - this.ctx.currentTime - this.xfade - 0.18) * 1000);
-    this.timer = window.setTimeout(() => {
-      this.timer = null;
-      if (!this.running) return;
-      const at = Math.max(this.ctx.currentTime + 0.005, this.nextSwap);
-      const old = this.current;
-      const next = this.spawn(at, this.xfade);
-      if (old) {
-        old.gain.gain.setValueAtTime(1, at);
-        old.gain.gain.linearRampToValueAtTime(0, at + this.xfade);
-        old.src.stop(at + this.xfade + 0.03);
-        const cleanupMs = Math.max(30, (at + this.xfade - this.ctx.currentTime + 0.1) * 1000);
-        window.setTimeout(() => {
-          try {
-            old.src.disconnect();
-            old.gain.disconnect();
-          } catch {
-            // bereits getrennt
-          }
-        }, cleanupMs);
-      }
-      this.current = next;
-      this.nextSwap = at + this.duration / this.rate - this.xfade;
-      this.scheduleNext();
-    }, delayMs);
-  }
-
-  setPlaybackRate(rate: number): void {
-    const next = Math.max(0.6, Math.min(1.6, rate));
-    if (Math.abs(next - this.rate) < 0.004) return;
-    this.rate = next;
-    this.current?.src.playbackRate.setTargetAtTime(next, this.ctx.currentTime, 0.12);
-  }
-
-  dispose(): void {
-    this.running = false;
-    if (this.timer !== null) window.clearTimeout(this.timer);
-    this.timer = null;
-    try {
-      this.current?.src.stop();
-      this.current?.src.disconnect();
-      this.current?.gain.disconnect();
-    } catch {
-      // ignore
-    }
-    this.output.disconnect();
-  }
-}
 
 export class AudioSystem {
   muted = false;
@@ -220,6 +46,8 @@ export class AudioSystem {
   private readonly lastPlayed = new Map<string, number>();
 
   private currentZone = 'city';
+  private currentWorld = 0;
+  private bossMini = true;
   private activeExplosions = 0;
   private readonly maxExplosions = 8;
 
@@ -238,7 +66,7 @@ export class AudioSystem {
   private lastMusicDuck = 1;
   private lastAmbienceDuck = 1;
 
-  private lastMusicLoop: LoopName = 'music_title';
+  private lastMusicLoop: LoopName = 'music_menu';
   private lastAmbienceLoop: LoopName = 'amb_city';
   private lastCriticalAt = -10;
 
@@ -264,7 +92,7 @@ export class AudioSystem {
       ctx = new Ctor();
     }
     this.ctx = ctx;
-    this.buildGraph(ctx);
+    this.graph = buildBusGraph(ctx, this.muted);
 
     let manifest: Manifest;
     try {
@@ -289,14 +117,18 @@ export class AudioSystem {
     });
     // Musik & Engine zuerst, dann Ambience, dann restliche SFX
     const loopPriority: string[] = [
-      'music_city',
-      'music_title',
+      'music_menu',
+      'music_level_1',
+      'music_level_2',
+      'music_level_3',
+      'music_level_4',
+      'music_boss_1',
+      'music_boss_2',
       'engine_idle',
       'engine_thrust',
       'engine_boost',
       'hull_warning',
       'amb_city',
-      'music_boss',
       'explodeLarge',
       'explodeBoss',
       'bossPhase',
@@ -333,8 +165,6 @@ export class AudioSystem {
       'planetFlutter',
       'amb_asteroid',
       'amb_planet',
-      'music_asteroid',
-      'music_planet',
     ];
     const loopOrder = [...loopEntries].sort((a, b) => {
       const ia = loopPriority.indexOf(a[0]);
@@ -432,62 +262,6 @@ export class AudioSystem {
     });
   }
 
-  private buildGraph(ctx: AudioContext): void {
-    const master = ctx.createGain();
-    master.gain.value = this.muted ? 0 : 0.82;
-
-    const glue = ctx.createDynamicsCompressor();
-    glue.threshold.value = -10;
-    glue.knee.value = 14;
-    glue.ratio.value = 2.0;
-    glue.attack.value = 0.008;
-    glue.release.value = 0.2;
-
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -1.8;
-    limiter.knee.value = 0;
-    limiter.ratio.value = 20;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.1;
-
-    master.connect(glue);
-    glue.connect(limiter);
-    limiter.connect(ctx.destination);
-
-    const bus = (gain = 1): GainNode => {
-      const g = ctx.createGain();
-      g.gain.value = gain;
-      g.connect(master);
-      return g;
-    };
-    const sfx = bus(1.0);
-    const weapons = ctx.createGain();
-    weapons.gain.value = 0.85;
-    weapons.connect(sfx);
-    const explosions = ctx.createGain();
-    explosions.gain.value = 0.95;
-    explosions.connect(sfx);
-    const ui = ctx.createGain();
-    ui.gain.value = 0.9;
-    ui.connect(sfx);
-    const player = ctx.createGain();
-    player.gain.value = 0.95;
-    player.connect(sfx);
-
-    this.graph = {
-      master,
-      sfx,
-      weapons,
-      explosions,
-      ui,
-      player,
-      music: bus(1.0),
-      ambience: bus(1.0),
-      engine: bus(1.0),
-      warning: bus(1.0),
-    };
-  }
-
   private startLoop(name: LoopName): void {
     const ctx = this.ctx;
     const graph = this.graph;
@@ -500,7 +274,7 @@ export class AudioSystem {
         : name.startsWith('engine_')
           ? 'engine'
           : 'warning';
-    const xfade = name.startsWith('engine_') ? 0.04 : name.startsWith('amb_') ? 0.06 : 0.018;
+    const xfade = name.startsWith('music_') ? 0.12 : name.startsWith('engine_') ? 0.04 : name.startsWith('amb_') ? 0.06 : 0.018;
     const voice = new LoopVoice(ctx, graph[busName], buffer, xfade);
     this.loopVoices[name] = voice;
     voice.start();
@@ -532,8 +306,13 @@ export class AudioSystem {
     void ctx.resume().catch(() => {});
   }
 
-  setZone(zone: string): void {
+  setZone(zone: string, worldIndex = 0): void {
     this.currentZone = zone === 'asteroid' || zone === 'planet' ? zone : 'city';
+    this.currentWorld = Math.max(0, Math.min(9, Math.floor(worldIndex)));
+  }
+
+  setBossMini(mini: boolean): void {
+    this.bossMini = mini;
   }
 
   setEngine(vx: number, vz: number, focusing: boolean, alive: boolean): void {
@@ -590,23 +369,23 @@ export class AudioSystem {
       graph.ambience.gain.setTargetAtTime(ambDuck, now, 0.15);
     }
 
-    // --- Musik-Ziele ---------------------------------------------------------
-    const zoneMusic: Record<string, LoopName> = { city: 'music_city', asteroid: 'music_asteroid', planet: 'music_planet' };
+    // --- Musik-Ziele (Menue + 4 Level-Tracks je Welt + 2 Boss-Tracks) --------
     const zoneAmbience: Record<string, LoopName> = { city: 'amb_city', asteroid: 'amb_asteroid', planet: 'amb_planet' };
-    const targetMusic = zoneMusic[this.currentZone] ?? 'music_city';
+    const worldTrack = LEVEL_MUSIC[this.currentWorld % LEVEL_MUSIC.length];
+    const bossTrack: MusicLoopName = this.bossMini ? 'music_boss_1' : 'music_boss_2';
+    const targetMusic: LoopName = bossActive ? bossTrack : worldTrack;
     const targetAmb = zoneAmbience[this.currentZone] ?? 'amb_city';
-    for (const name of Object.keys(MUSIC_BASE) as Array<keyof typeof MUSIC_BASE>) {
+    for (const name of MUSIC_KEYS) {
       let target = 0;
       if (canSound) {
         const pausedMul = mode === 'paused' ? 0.34 : mode === 'upgrade' ? 0.55 : mode === 'gameover' ? 0 : 1;
-        if (mode === 'title' && name === 'music_title') target = MUSIC_BASE[name] * pausedMul;
-        else if (mode === 'playing') target = (bossActive ? name === 'music_boss' : name === targetMusic) ? MUSIC_BASE[name] * pausedMul : 0;
+        if (mode === 'title' && name === 'music_menu') target = MUSIC_BASE[name] * pausedMul;
+        else if (mode === 'playing' && name === targetMusic) target = MUSIC_BASE[name] * pausedMul;
       }
       this.setLoopTarget(name, target);
     }
     if (canSound && (mode === 'playing' || mode === 'title')) {
-      const active = mode === 'title' ? 'music_title' : bossActive ? 'music_boss' : targetMusic;
-      this.lastMusicLoop = active as LoopName;
+      this.lastMusicLoop = mode === 'title' ? 'music_menu' : targetMusic;
     }
 
     // --- Ambience-Ziele ------------------------------------------------------
@@ -956,6 +735,9 @@ export class AudioSystem {
       loopNames,
       failed: this.failed,
       zone: this.currentZone,
+      world: this.currentWorld,
+      bossMini: this.bossMini,
+      musicTrack: this.lastMusicLoop,
       activeExplosions: this.activeExplosions,
       engineSpeed: this.engineSpeed,
       engineActive: this.engineActive,

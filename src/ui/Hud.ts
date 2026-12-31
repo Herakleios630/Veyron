@@ -8,11 +8,10 @@ import {
   type UpgradeChoice,
   type WeaponId,
 } from '../game/weapons';
-import { SHIP_SKINS } from '../game/cosmetics';
+import { fillShopList, fillSwapTargets, fillUpgradeCards, fillWorldList } from './hud/overlays';
 import {
   LEVELS_PER_WORLD,
   WORLDS_LIST,
-  stageKind,
   type WorldDef,
 } from '../game/campaign';
 
@@ -258,64 +257,7 @@ export class Hud {
     this.worldsOverlay.classList.add('is-hidden');
     this.setCredits(credits);
     this.shopCredits.textContent = String(Math.max(0, Math.floor(credits)));
-    this.shopList.replaceChildren();
-    for (const skin of SHIP_SKINS) {
-      const isOwned = owned.includes(skin.id);
-      const isEquipped = equipped === skin.id;
-      const card = document.createElement('div');
-      card.className = 'shop-card';
-      card.classList.toggle('is-equipped', isEquipped);
-      card.classList.toggle('is-owned', isOwned);
-      card.style.setProperty('--skin-accent', skin.accent);
-
-      const preview = document.createElement('div');
-      preview.className = 'shop-preview';
-      preview.style.background = `linear-gradient(135deg, ${skin.swatches[0]} 0%, ${skin.swatches[1]} 52%, ${skin.swatches[2]} 100%)`;
-      const previewGlyph = document.createElement('span');
-      previewGlyph.textContent = '✦';
-      previewGlyph.style.color = skin.accent;
-      preview.appendChild(previewGlyph);
-
-      const names = document.createElement('div');
-      names.className = 'shop-names';
-      const title = document.createElement('strong');
-      title.textContent = skin.name;
-      const sub = document.createElement('span');
-      sub.textContent = skin.subtitle;
-      names.append(title, sub);
-
-      const swatches = document.createElement('div');
-      swatches.className = 'shop-swatches';
-      for (const color of skin.swatches) {
-        const dot = document.createElement('i');
-        dot.style.background = color;
-        swatches.appendChild(dot);
-      }
-
-      const action = document.createElement('button');
-      action.type = 'button';
-      action.className = 'shop-action';
-      action.dataset.skinId = skin.id;
-      if (isEquipped) {
-        action.textContent = 'AKTIV';
-        action.disabled = true;
-        action.classList.add('is-active');
-      } else if (isOwned) {
-        action.textContent = 'AUSRÜSTEN';
-        action.dataset.skinAction = 'equip';
-      } else {
-        action.textContent = `KAUFEN · ${skin.price} CR`;
-        action.dataset.skinAction = 'buy';
-        if (credits < skin.price) {
-          action.disabled = true;
-          action.classList.add('is-locked');
-          action.title = 'Nicht genug Credits';
-        }
-      }
-
-      card.append(preview, names, swatches, action);
-      this.shopList.appendChild(card);
-    }
+    fillShopList(this.shopList, credits, owned, equipped);
     this.shopOverlay.classList.remove('is-hidden');
     this.shopOverlay.scrollTop = 0;
   }
@@ -422,71 +364,17 @@ export class Hud {
 
   private openWorldSelect(): void {
     if (!(this.unlockedWorld > 0 || this.unlockedLevel > 1)) return;
-    this.worldList.replaceChildren();
-    WORLDS_LIST.forEach((world) => {
-      const allLevelsUnlocked = world.index < this.unlockedWorld;
-      const maxLevel = allLevelsUnlocked
-        ? LEVELS_PER_WORLD
-        : world.index === this.unlockedWorld
-          ? this.unlockedLevel
-          : 0;
-      const card = document.createElement('div');
-      card.className = 'world-card';
-      if (maxLevel <= 0) card.classList.add('is-locked-world');
-      const accent = world.city.highlight;
-      card.style.setProperty('--world-accent', `rgb(${Math.round(accent[0] * 255)}, ${Math.round(accent[1] * 255)}, ${Math.round(accent[2] * 255)})`);
-      const head = document.createElement('div');
-      head.className = 'world-head';
-      const idx = document.createElement('span');
-      idx.className = 'world-index';
-      idx.textContent = (world.index + 1).toString().padStart(2, '0');
-      const names = document.createElement('div');
-      names.className = 'world-names';
-      const title = document.createElement('strong');
-      title.textContent = world.name;
-      const sub = document.createElement('span');
-      sub.textContent = maxLevel <= 0 ? `${world.subtitle} · GESPERRT` : world.subtitle;
-      names.append(title, sub);
-      head.append(idx, names);
-      const bosses = document.createElement('p');
-      bosses.className = 'world-bosses';
-      bosses.textContent = `Level 01–09: ${world.miniBossName}  ·  Level 10: ${world.bossName}`;
-      const levels = document.createElement('div');
-      levels.className = 'world-levels';
-      for (let lvl = 1; lvl <= LEVELS_PER_WORLD; lvl++) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'world-level-btn';
-        const kind = stageKind(lvl);
-        if (kind === 'miniboss') btn.classList.add('is-miniboss');
-        if (kind === 'boss') btn.classList.add('is-boss');
-        if (world.index === this.progressWorld && lvl === this.progressLevel) btn.classList.add('is-current');
-        const unlocked = lvl <= maxLevel;
-        btn.textContent = lvl.toString().padStart(2, '0');
-        btn.title = unlocked
-          ? `${world.name} · Level ${lvl}: ${world.levels[lvl - 1]}`
-          : `${world.name} · Level ${lvl}: noch gesperrt`;
-        btn.setAttribute(
-          'aria-label',
-          unlocked
-            ? `${world.name}, Level ${lvl}: ${world.levels[lvl - 1]}`
-            : `${world.name}, Level ${lvl}: noch gesperrt`,
-        );
-        if (!unlocked) {
-          btn.disabled = true;
-          btn.classList.add('is-locked');
-        } else {
-          btn.addEventListener('click', () => {
-            btn.blur();
-            this.callbacks.onSelectWorldLevel(world.index, lvl);
-            this.closeSelectOverlays();
-          });
-        }
-        levels.appendChild(btn);
-      }
-      card.append(head, bosses, levels);
-      this.worldList.appendChild(card);
-    });
+    fillWorldList(
+      this.worldList,
+      this.progressWorld,
+      this.progressLevel,
+      this.unlockedWorld,
+      this.unlockedLevel,
+      (worldIndex, levelIndex) => {
+        this.callbacks.onSelectWorldLevel(worldIndex, levelIndex);
+        this.closeSelectOverlays();
+      },
+    );
     this.worldsOverlay.classList.remove('is-hidden');
     this.worldsOverlay.scrollTop = 0;
   }
@@ -663,66 +551,7 @@ export class Hud {
     this.upgradeCards.hidden = false;
     this.swapPicker.hidden = true;
     this.swapTargets.replaceChildren();
-    this.upgradeCards.replaceChildren();
-
-    choices.forEach((choice, index) => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'upgrade-card';
-      card.dataset.index = String(index);
-      card.dataset.kind = choice.kind;
-      card.dataset.acquire = choice.acquire === true ? 'true' : 'false';
-      card.dataset.level = String(choice.level);
-      const upgradeId = choice.primaryId ?? choice.secondaryId;
-      if (upgradeId) card.dataset.weapon = upgradeId;
-      card.style.setProperty('--accent', choice.accent);
-      card.style.setProperty('--accent-soft', `${choice.accent}1f`);
-      card.style.setProperty('--accent-line', `${choice.accent}66`);
-      card.style.setProperty('--delay', `${index * 70}ms`);
-      card.setAttribute('aria-label', `${choice.title}: ${choice.description}`);
-
-      const top = document.createElement('div');
-      top.className = 'upgrade-top';
-      const key = document.createElement('span');
-      key.className = 'upgrade-key';
-      key.textContent = String(index + 1);
-      const cat = document.createElement('span');
-      cat.className = 'upgrade-cat';
-      cat.textContent = choice.category;
-      const glyph = document.createElement('span');
-      glyph.className = 'upgrade-glyph';
-      glyph.setAttribute('aria-hidden', 'true');
-      glyph.textContent = choice.glyph;
-      top.append(key, cat, glyph);
-
-      const name = document.createElement('h3');
-      name.className = 'upgrade-name';
-      name.textContent = choice.title;
-
-      const desc = document.createElement('p');
-      desc.className = 'upgrade-desc';
-      desc.textContent = choice.description;
-
-      const stats = document.createElement('ul');
-      stats.className = 'upgrade-stats';
-      for (const line of choice.stats) {
-        const item = document.createElement('li');
-        item.textContent = line;
-        stats.appendChild(item);
-      }
-
-      const action = document.createElement('span');
-      action.className = 'upgrade-action';
-      action.textContent = 'INSTALLIEREN';
-      const arrow = document.createElement('i');
-      arrow.setAttribute('aria-hidden', 'true');
-      arrow.textContent = '▸';
-      action.appendChild(arrow);
-
-      card.append(top, name, desc, stats, action);
-      this.upgradeCards.appendChild(card);
-    });
-
+    fillUpgradeCards(this.upgradeCards, choices);
     this.upgradeFocusTimer = window.setTimeout(() => {
       const first = this.upgradeCards.querySelector<HTMLButtonElement>('.upgrade-card');
       if (first && this.upgradeOverlay.classList.contains('is-hidden') === false) first.focus({ preventScroll: true });
@@ -751,51 +580,21 @@ export class Hud {
   ): void {
     window.clearTimeout(this.upgradeFocusTimer);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    const isPrimary = choice.kind === 'primary';
     this.upgradeKickerText.textContent = 'WAFFENTAUSCH // WÄHLE DEINE ALTE WAFFE';
     this.upgradeHeading.textContent = 'WAFFENTAUSCH';
     this.upgradeSub.hidden = true;
     this.upgradeCards.hidden = true;
     this.swapPicker.hidden = false;
-    this.swapTargets.replaceChildren();
-    this.swapPickerHint.textContent = `Wähle, welche alte ${isPrimary ? 'Primärwaffe' : 'Sekundärsystem'} gegen ${choice.title} getauscht wird. Tippe 1–3 oder klicke an · ESC bricht ab.`;
-    const slots = isPrimary ? primaries : secondaries;
-    for (let i = 0; i < slots.length; i++) {
-      const id = slots[i] ?? null;
-      if (!id) continue;
-      const meta = isPrimary ? WEAPONS[id as WeaponId] : SECONDARIES[id as SecondaryId];
-      const lvl = isPrimary
-        ? Math.max(1, weaponLevels[id as WeaponId] ?? 1)
-        : Math.max(1, secondaryLevels[id as SecondaryId] ?? 1);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'swap-target';
-      btn.dataset.slot = String(i);
-      btn.style.setProperty('--slot-accent', meta.accent);
-      btn.setAttribute('aria-label', `Slot ${i + 1}: ${meta.name} ${roman(lvl)} gegen ${choice.title} tauschen`);
-      const keyEl = document.createElement('span');
-      keyEl.className = 'swap-key';
-      keyEl.textContent = String(i + 1);
-      const oldEl = document.createElement('span');
-      oldEl.className = 'swap-old';
-      const glyph = document.createElement('span');
-      glyph.className = 'swap-glyph';
-      glyph.textContent = meta.glyph;
-      const oldName = document.createElement('strong');
-      oldName.textContent = meta.name;
-      const oldLevel = document.createElement('em');
-      oldLevel.textContent = `Stufe ${roman(lvl)}`;
-      oldEl.append(glyph, oldName, oldLevel);
-      const newEl = document.createElement('span');
-      newEl.className = 'swap-new';
-      newEl.textContent = `→ ${choice.title}`;
-      btn.append(keyEl, oldEl, newEl);
-      btn.addEventListener('click', () => {
-        btn.blur();
-        this.callbacks.onChooseSwapTarget(i);
-      });
-      this.swapTargets.appendChild(btn);
-    }
+    fillSwapTargets(
+      this.swapPickerHint,
+      this.swapTargets,
+      choice,
+      primaries,
+      weaponLevels,
+      secondaries,
+      secondaryLevels,
+      (slot) => this.callbacks.onChooseSwapTarget(slot),
+    );
     this.upgradeFocusTimer = window.setTimeout(() => {
       const first = this.swapTargets.querySelector<HTMLButtonElement>('.swap-target');
       if (first && !this.swapPicker.hidden) first.focus({ preventScroll: true });

@@ -1,0 +1,241 @@
+/* --------------------------------------------------------------------------
+   Hochformat / Portrait (Smartphones, schmale Fenster)
+   -------------------------------------------------------------------------- */
+
+@media (orientation: portrait) {
+  :root {
+    --hud-pad: 10px;
+  }
+
+  .hud-top {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    row-gap: 5px;
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+
+  .hud-score {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    padding: 8px 10px 8px 12px;
+  }
+
+  .hud-score .score-value {
+    font-size: 22px;
+  }
+
+  .hud-score .hud-sub {
+    margin-top: 2px;
+    font-size: 10px;
+  }
+
+  .hud-status {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+    min-width: 0;
+    max-width: 61vw;
+    padding: 8px 10px 8px 12px;
+  }
+
+  .hud-wave {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    justify-self: center;
+    min-width: 0;
+    padding: 4px 14px 5px;
+    clip-path: none;
+    border-left: 1px solid rgba(255, 184, 77, 0.34);
+    border-right: 1px solid rgba(255, 184, 77, 0.34);
+  }
+
+  .hud-wave .eyebrow {
+    font-size: 9px;
+    letter-spacing: 0.16em;
+  }
+
+  .hud-wave .wave-value {
+    font-size: 13px;
+  }
+
+  .hud-wave .zone-value {
+    margin-top: 0;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+
+  .hud-wave .cycle-pips {
+    margin-top: 0;
+  }
+
+  .hud-wave .cycle-pips .pip {
+    width: 12px;
+    height: 3px;
+  }
+
+  .status-meta {
+    margin-top: 4px;
+    gap: 6px;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .status-meta b {
+    font-size: 11px;
+  }
+
+  .status-meta-sub {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 2px 8px;
+    margin-top: 3px;
+    padding-top: 3px;
+    font-size: 9.5px;
+    letter-spacing: 0;
+  }
+
+  .status-meta-sub b {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+
+  .shield-value {
+    font-size: 10px !important;
+  }
+
+  .boss-bar {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    width: 100%;
+    max-width: 560px;
+    padding: 3px 10px 5px;
+  }
+
+  .boss-head {
+    margin-bottom: 2px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+
+  .boss-track {
+    height: 7px;
+  }
+
+  .combo {
+    top: 36%;
+    right: 8px;
+    padding: 6px 9px 7px 11px;
+  }
+
+  .announce {
+    top: 27%;
+    width: 94vw;
+  }
+
+  .announce-kicker {
+    font-size: 9px;
+    letter-spacing: 0.14em;
+  }
+
+  .announce-title {
+    font-size: clamp(20px, 7vw, 40px);
+    letter-spacing: 0.05em;
+    line-height: 1.05;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .announce-sub {
+    font-size: 12px;
+  }
+
+  .overlay,
+  .overlay-upgrade {
+    overflow-y: auto;
+  }
+
+  .overlay-title {
+    align-items: flex-start;
+    padding: 22px 16px 40px;
+  }
+
+  .title-panel {
+    width: 100%;
+  }
+
+  .title-copy {
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: none;
+  }
+
+  .control-card {
+    min-height: 64px;
+    padding: 8px 10px;
+  }
+
+  .title-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .title-actions .btn {
+    width: 100%;
+  }
+
+  .upgrade-panel {
+    padding: 16px 14px 18px;
+  }
+
+  .upgrade-cards {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .upgrade-card {
+    min-height: 0;
+    padding: 10px 13px 9px;
+    gap: 4px;
+  }
+
+  .upgrade-action {
+    display: none;
+  }
+
+  .overlay-mini,
+  .overlay-gameover {
+    place-items: start center;
+    padding: 18px 12px;
+  }
+
+  .mini-panel,
+  .gameover-panel {
+    margin: auto 0;
+  }
+
+  .mini-actions .btn {
+    width: 100%;
+  }
+
+  .touch-stick {
+    left: 22px;
+    bottom: 34px;
+  }
+
+  .touch-fire {
+    right: 22px;
+    bottom: 38px;
+  }
+}
+
+

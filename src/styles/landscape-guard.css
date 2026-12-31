@@ -1,0 +1,85 @@
+/* --------------------------------------------------------------------------
+   Landscape guard (portrait phones)
+   -------------------------------------------------------------------------- */
+
+.rotate-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(82, 241, 255, 0.14), transparent 46%),
+    linear-gradient(180deg, rgba(4, 8, 20, 0.97), rgba(3, 6, 14, 0.99));
+  transition:
+    opacity 0.35s ease,
+    visibility 0.35s ease;
+}
+
+.rotate-hint .title-kicker {
+  justify-content: center;
+  margin: 6px 0 0;
+}
+
+.rotate-hint h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 7.5vw, 44px);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  color: #f2fdff;
+  text-shadow: 0 0 28px rgba(82, 241, 255, 0.5);
+}
+
+.rotate-copy {
+  max-width: 360px;
+  margin: 4px 0 0;
+  font-size: 17px;
+  line-height: 1.45;
+  color: #a9c2df;
+}
+
+.rotate-icon {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 6px;
+  border: 1px solid rgba(82, 241, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(82, 241, 255, 0.06);
+  box-shadow:
+    0 0 44px rgba(82, 241, 255, 0.16),
+    inset 0 0 26px rgba(82, 241, 255, 0.08);
+}
+
+.rotate-icon span {
+  display: block;
+  width: 28px;
+  height: 48px;
+  border: 3px solid var(--cyan);
+  border-radius: 7px;
+  box-shadow: 0 0 16px rgba(82, 241, 255, 0.55);
+  animation: rotate-nudge 2.4s ease-in-out infinite;
+}
+
+@keyframes rotate-nudge {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  55%,
+  80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+

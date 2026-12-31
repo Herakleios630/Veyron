@@ -210,11 +210,13 @@
     "engine_thrust": "audio/loops/engine_thrust.ogg",
     "engine_boost": "audio/loops/engine_boost.ogg",
     "hull_warning": "audio/loops/hull_warning.ogg",
-    "music_title": "audio/loops/music_title.ogg",
-    "music_city": "audio/loops/music_city.ogg",
-    "music_asteroid": "audio/loops/music_asteroid.ogg",
-    "music_planet": "audio/loops/music_planet.ogg",
-    "music_boss": "audio/loops/music_boss.ogg"
+    "music_menu": "audio/music/Menue.mp3",
+    "music_level_1": "audio/music/FirstContact.mp3",
+    "music_level_2": "audio/music/MachineUprising.mp3",
+    "music_level_3": "audio/music/NeonNebula.mp3",
+    "music_level_4": "audio/music/BeyondTheStars.mp3",
+    "music_boss_1": "audio/music/BossFight1.mp3",
+    "music_boss_2": "audio/music/BossFight2.mp3"
   },
   "info": {
     "loops": {
@@ -245,28 +247,38 @@
       "hull_warning": {
         "rms_target": -21.0,
         "seconds": 2.0
+      }
+    },
+    "music": {
+      "music_menu": {
+        "path": "audio/music/Menue.mp3",
+        "format": "mp3"
       },
-      "music_title": {
-        "rms_target": -18.5,
-        "seconds": 22.857
+      "music_level_1": {
+        "path": "audio/music/FirstContact.mp3",
+        "format": "mp3"
       },
-      "music_city": {
-        "rms_target": -14.2,
-        "seconds": 16.271
+      "music_level_2": {
+        "path": "audio/music/MachineUprising.mp3",
+        "format": "mp3"
       },
-      "music_asteroid": {
-        "rms_target": -14.6,
-        "seconds": 17.778
+      "music_level_3": {
+        "path": "audio/music/NeonNebula.mp3",
+        "format": "mp3"
       },
-      "music_planet": {
-        "rms_target": -15.5,
-        "seconds": 19.2
+      "music_level_4": {
+        "path": "audio/music/BeyondTheStars.mp3",
+        "format": "mp3"
       },
-      "music_boss": {
-        "rms_target": -13.3,
-        "seconds": 13.913
+      "music_boss_1": {
+        "path": "audio/music/BossFight1.mp3",
+        "format": "mp3"
+      },
+      "music_boss_2": {
+        "path": "audio/music/BossFight2.mp3",
+        "format": "mp3"
       }
     }
   },
-  "version": 2
+  "version": 3
 }

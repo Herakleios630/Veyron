@@ -4,7 +4,7 @@
 
 Spielerisch bietet Veyron **6 Primärwaffen bis MK X** und **6 Sekundärsysteme** (Zielraketen, Flak-Geschütz, Begleitdrohnen, Phasenschild, Nano-Reparatur, EMP-Impuls). Es gibt **keine Waffenauswahl im Titelmenü**: Jeder Run beginnt mit **1 zufälligen Kern-Primärwaffe und 1 zufälligen Kern-Sekundärwaffe**; die übrigen Slots bis **3/3** sind frei. Waffen und Ausbaustufen kommen ausschließlich über **Upgrade-Kapseln** aus dem Spiel: Jede Kapsel bietet drei zufällige Karten – Ausbau einer Waffe (Waffenlevel +1) oder eine neue Waffe. Bei freien Slots wird die neue Waffe direkt angelegt; bist du bereits bei **3/3**, wird daraus ein **Waffentausch**: Du wählst aus, welche deiner drei alten Waffen (samt angezeigter Stufe) gegen die neue getauscht wird. So bleibt jeder Run anders, ohne dass du vor dem Start etwas konfigurierst. Jedes der zehn Level einer Welt dauert vor dem Boss etwa so lange wie früher der Weg zum Zwischenboss (30 s + 2 s pro Welt) und endet mit einem Boss. Jede Waffe hat ab MK II eigene **Level-Perks** (Krit, Markierung, Verlangsamung, Kill-Rush, Panzerbrecher, Splitter, Ketten-Fokus …) statt nur höherer Zahlen; das **Flak-Geschütz** baut ab MK II einen CIWS-Abfangschirm gegen gegnerische Projektile auf. Kleine Pickups liefern Leben, Schildladungen, Reparatur sowie **Credits** und Punkte; Credits gibt es zusätzlich am Ende jedes Levels und im **Shop** für Schiff-Lackierungen. Mit **F** (oder dem Modus-Button) transformierst du zwischen **Flugmodus** und **Bodenmodus**: Bodenmodus ist langsamer, bekämpft Oberflächenziele (Türme, Panzer) und weicht Bodensperren aus; Flugmodus bekämpft Luftziele und überfliegt Bodenhindernisse, wird aber von Luftsperren getroffen. Boss-Phasen fordern gezielte Moduswechsel (Phase I Boden, Phase II Flug, Weltboss Phase III offen). **Vier Boss-Archetypen** mit eigenen 3D-Modellen, Phasenmechaniken und Welt-Paletten (BASTION, RAPTOR, HIVE, LEVIATHAN) sowie pro Welt gethemte Gegner, langsamere und besser lesbare Geschosse (Boden-Türme/Panzer feuern gestreckte Tracer) und klar unterscheidbare Pickups (Waffenkiste, Münze, Kreuz, Hex-Schild, Herz) sorgen für Abwechslung. Die Level-Auswahl erscheint im Menü erst, nachdem du Level freigeschaltet hast; beim ersten Start geht es zwingend mit **Welt 1, Level 1** los.
 
-Das **HUD ist auf ein Minimum reduziert**: Score mit Kombo, Bestwert und Credits kompakt oben links, Welt/Level/Zone und zehn Level-Pips oben mittig, Hülle/Schild/Leben und winzige Sekundär-Chips oben rechts. Die Primärwaffen-Auswahl ist kein breites Dock mehr, sondern ein einzelner kompakter **Waffen-Umschalter** (Desktop unten mittig; auf Touch direkt rechts neben dem Joystick, **oben**), der per Klick/Tap weiterschaltet und die belegten von drei Slots als kleine Pips zeigt. Direkt darunter sitzt der **Modus-Button** (FLUG/BODEN, Taste F) mit Empfehlungs-Puls, sobald ein Oberflächenziel oder eine Boss-Phase den anderen Modus verlangt. Beide Buttons reagieren auf Touch sofort beim Pointerdown – auch gleichzeitig mit gehaltenem Joystick oder Feuerknopf. Die Kombo ist in das Score-Feld integriert und verdeckt kein Spielfeld mehr. Dazu kommen kurze, dichte Level (~30–32 s + 2 s pro Welt plus Bossphase), mehr kleine Pickups, seltene Waffen-Kapseln (2–3 pro Level), Touch-Steuerung mit virtuellem Joystick + Feuerknopf, Hoch- und Querformat sowie eine komplett gebackene Audio-Engine mit 117 OGG-Soundclips und 12 Endlos-Loops.
+Das **HUD ist auf ein Minimum reduziert**: Score mit Kombo, Bestwert und Credits kompakt oben links, Welt/Level/Zone und zehn Level-Pips oben mittig, Hülle/Schild/Leben und winzige Sekundär-Chips oben rechts. Die Primärwaffen-Auswahl ist kein breites Dock mehr, sondern ein einzelner kompakter **Waffen-Umschalter** (Desktop unten mittig; auf Touch direkt rechts neben dem Joystick, **oben**), der per Klick/Tap weiterschaltet und die belegten von drei Slots als kleine Pips zeigt. Direkt darunter sitzt der **Modus-Button** (FLUG/BODEN, Taste F) mit Empfehlungs-Puls, sobald ein Oberflächenziel oder eine Boss-Phase den anderen Modus verlangt. Beide Buttons reagieren auf Touch sofort beim Pointerdown – auch gleichzeitig mit gehaltenem Joystick oder Feuerknopf. Die Kombo ist in das Score-Feld integriert und verdeckt kein Spielfeld mehr. Dazu kommen kurze, dichte Level (~30–32 s + 2 s pro Welt plus Bossphase), mehr kleine Pickups, seltene Waffen-Kapseln (2–3 pro Level), Touch-Steuerung mit virtuellem Joystick + Feuerknopf, Hoch- und Querformat sowie eine Audio-Engine mit 117 gebackenen OGG-Soundclips, 7 gelieferten MP3-Musiktracks (Menü, 4 Level-Tracks, 2 Boss-Tracks) und 7 gebackenen Endlos-Loops (Ambience, Engine, Warnung).
 
 Gebaut mit **TypeScript**, **Three.js** und **Vite**. Alle Modelle und Texturen werden zur Laufzeit prozedural erzeugt; die Audio-Assets werden offline mit Python-DSP gebacken und als OGG Vorbis in die App gebündelt. Es werden keine Original-Assets des Klassikers verwendet. Repository: <https://github.com/Herakleios630/Veyron>
 
@@ -77,10 +77,10 @@ Der Smoke-Test benötigt einen lokalen Chrome, Chromium oder Edge. Der Pfad kann
 
 ## Versionierung
 
-Aktueller Build: **1.3.0** (Anzeige im Pause-Menü unten, `debugState().version`, Android `versionName`).
+Aktueller Build: **1.4.0** (Anzeige im Pause-Menü unten, `debugState().version`, Android `versionName`).
 
 - **Single Source of Truth:** `package.json` (`version`) wird in `vite.config.ts` als `__APP_VERSION__` ins Bundle eingesetzt und in `src/main.ts` in alle `[data-build-version]`-Elemente geschrieben.
-- **Android:** `app/build.gradle.kts` nutzt `appVersionName` für `versionName` und die APK-Dateinamen (`Veyron-<version>-debug/release.apk`). `versionCode` folgt dem Schema `major * 10000 + minor * 100 + patch` (1.3.0 → `10300`), damit Updates monoton bleiben.
+- **Android:** `app/build.gradle.kts` nutzt `appVersionName` für `versionName` und die APK-Dateinamen (`Veyron-<version>-debug/release.apk`). `versionCode` folgt dem Schema `major * 10000 + minor * 100 + patch` (1.4.0 → `10400`), damit Updates monoton bleiben.
 - **Release-Ablauf:** Version in `package.json` und `app/build.gradle.kts` (`appVersionName`, `versionCode`) gemeinsam erhöhen, `npm run smoke`, APK bauen, `README.md`-Version aktualisieren, committen und Tag `v<version>` pushen. Minor-Builds erhalten `+1` in der Minor-Stelle (1.0.3 → 1.1.0), größere Umbauten eine neue Major-Version.
 
 ## Android-Version
@@ -93,9 +93,9 @@ Die Android-App ist ein schlanker, offlinefähiger WebView-Wrapper: Der Vite-Pro
 - **Performance:** Die App meldet über die Host-Bridge `isLowRamDevice()`; zusammen mit GPU-/Kern-/RAM-Heuristiken wählt das Spiel automatisch die Qualitätsstufe (auf dem Emulator `NIEDRIG` mit Direct-Render). Die Renderauflösung passt sich zur Laufzeit an; im Pause-Menü kann die Grafikstufe manuell umgeschaltet werden (`AUTO → HOCH → MITTEL → NIEDRIG`).
 - **Zurück-Taste:** im Spiel → Pause, in der Pause → Titel, im Game Over → Titel, im Titel → App beenden; im Upgrade-Menü wird sie bewusst ignoriert. Das Pause-Menü bietet zusätzlich „ZUM TITEL“.
 - **Lifecycle:** Bei Home/App-Wechsel pausiert das Spiel, der WebView wird angehalten und der WebAudio-Kontext suspendiert. Beim Zurückkehren wird der Ton wieder aufgenommen, das Spiel bleibt bewusst pausiert.
-- **Audio:** Volle Veyron-Audio-Engine auch im WebView: gebackene OGG-Assets (42 SFX-Banken, 117 Clips, 12 Endlos-Loops), Bus-Mixing, Ducking, Engine-/Warnungs-Layer, Zonen-Ambience und adaptive Musik (siehe „Audio-Engine“).
+- **Audio:** Volle Veyron-Audio-Engine auch im WebView: 42 gebackene SFX-Banken (117 OGG-Clips), 7 MP3-Musiktracks (Menü, 4 Level-Tracks, 2 Boss-Tracks), 3 Ambience-/3 Engine-/1 Hull-Loop, Bus-Mixing, Ducking und adaptive Musikwahl (siehe „Audio-Engine“).
 - **App-Icon:** Adaptives Veyron-Emblem – Chrom-V mit orange glühendem Energie-Kern auf dunkelblauem, gerastertem Xenon-Plattenhintergrund (`app/src/main/res/drawable/ic_launcher_foreground.xml` + `ic_launcher_background.xml`).
-- **Paket:** `de.veyron.app`, App-Name **Veyron**, minSdk 26, targetSdk 37, Version **1.3.0** (versionCode 10300).
+- **Paket:** `de.veyron.app`, App-Name **Veyron**, minSdk 26, targetSdk 37, Version **1.4.0** (versionCode 10400).
 - **Signierung:** Die Release-APK wird mit dem lokalen Debug-Keystore signiert und ist für Sideloading gedacht, nicht für eine Play-Store-Veröffentlichung.
 
 ### Android bauen & installieren
@@ -116,13 +116,13 @@ Alternativ nach dem Sync direkt mit Gradle (Windows):
 
 APK-Ausgabe:
 
-- `app/build/outputs/apk/debug/Veyron-1.3.0-debug.apk`
-- `app/build/outputs/apk/release/Veyron-1.3.0-release.apk`
+- `app/build/outputs/apk/debug/Veyron-1.4.0-debug.apk`
+- `app/build/outputs/apk/release/Veyron-1.4.0-release.apk`
 
 Installation auf einem Gerät mit USB-Debugging:
 
 ```bash
-adb install -r app/build/outputs/apk/release/Veyron-1.3.0-release.apk
+adb install -r app/build/outputs/apk/release/Veyron-1.4.0-release.apk
 ```
 
 Hinweis: Auf älteren Geräten im Pause-Menü unter „GRAFIK“ ggf. auf `NIEDRIG` stellen – `AUTO` erledigt das normalerweise selbst.
@@ -321,12 +321,16 @@ Die Gegner-Roster pro Welt gewichten Darts, Lancer, Mantas, Saucer und Asteroide
 Die Audio-Engine (`src/game/AudioSystem.ts`) lädt keine Runtime-Synthese mehr, sondern eine offline gebackene Bibliothek aus `public/audio/` (in der APK gebündelt):
 
 - **42 SFX-Banken mit 117 OGG-Vorbis-Clips** (`public/audio/sfx/`): 6 Primärwaffen mit mehreren Schussvarianten, Gegner-/Saucer-/Boss-Schüsse, Treffer, 3 Explosionsgrößen, Asteroidenbruch, Spielertreffer, Schildimpact/-wiederaufbau, Rakete, Flak, EMP, Pickups, Reparatur, Alarm, Boss-Phase, Game Over, Klick u. a.
-- **12 Endlos-Loops** (`public/audio/loops/`): 5 Musikstücke (`music_title`, `music_city`, `music_asteroid`, `music_planet`, `music_boss`), 3 Ambience-Betten (`amb_city`, `amb_asteroid`, `amb_planet`), 3 Engine-Layer (`engine_idle`, `engine_thrust`, `engine_boost`) und `hull_warning`.
-- **LoopVoice:** Nahtloses Crossfade-Looping, `playbackRate`-Anpassung (Engine nach Geschwindigkeit, Bossmusik), Gain-Fades.
+- **Musik: 7 gelieferte MP3-Tracks** aus `Konzept und Ideen/Music/`, gebündelt unter `public/audio/music/` und im Manifest als Musik-Loops registriert:
+  - `music_menu` → `Menue.mp3`
+  - `music_level_1..4` → `FirstContact.mp3`, `MachineUprising.mp3`, `NeonNebula.mp3`, `BeyondTheStars.mp3` (pro Welt zyklisch: Welt 1/5/9 → 1, Welt 2/6/10 → 2, Welt 3/7 → 3, Welt 4/8 → 4)
+  - `music_boss_1` → `BossFight1.mp3` (Mini-Bosse), `music_boss_2` → `BossFight2.mp3` (Weltbosse)
+- **7 gebackene Endlos-Loops** (`public/audio/loops/`): 3 Ambience-Betten (`amb_city`, `amb_asteroid`, `amb_planet`), 3 Engine-Layer (`engine_idle`, `engine_thrust`, `engine_boost`) und `hull_warning`.
+- **LoopVoice:** Nahtloses Crossfade-Looping (Musik-Xfade 0,12 s), `playbackRate`-Anpassung (Engine nach Geschwindigkeit), Gain-Fades; MP3s werden wie die OGGs über `decodeAudioData` geladen und in den Musik-Bus eingebunden.
 - **Busse & Mastering:** `weapons`, `explosions`, `ui`, `player`, `music`, `ambience`, `engine`, `warning` → Master mit Glue-Kompressor + Limiter; Hall ist in den Assets enthalten (kein Convolver zur Laufzeit).
 - **Ducking:** Große Explosionen, Spielertreffer, Schildbruch, Alarm, Boss-Phase und Game Over ducken Musik/Ambience automatisch; Pause/Upgrade senken die Musik ab.
 - **Adaptive Ebenen:** Engine-Layer folgt der Bewegung (Idle/Thrust/Boost), Hüllenwarnung unter 30 % Hülle, zufällige Zonen-Ambience-Events (Metall, Wind, Kristalle), Zonen-/Boss-Musikwechsel.
-- **Pipeline:** `tools/audio/dsp.py` (Layer-DSP, Filter, Sättigung, Faltung, True-Peak-Guard, blockweises OGG-Schreiben), `build_sfx.py` (42 Gruppen, 117 Clips) und `build_loops.py` (12 Loops) erzeugen `public/audio/manifest.json` + OGG-Dateien reproduzierbar mit Python 3, numpy, scipy und soundfile.
+- **Pipeline:** `tools/audio/dsp.py` (Layer-DSP, Filter, Sättigung, Faltung, True-Peak-Guard, blockweises OGG-Schreiben), `tools/audio/build_sfx.py` (42 Gruppen, 117 Clips; Klangerzeuger nach Kategorien unter `tools/audio/sfx/`), `tools/audio/build_loops.py` (7 gebackene Loops + Merge der 7 MP3-Musiktracks ins `public/audio/manifest.json`). Die Musikquellen bleiben unverändert unter `Konzept und Ideen/Music/`.
 
 ### Score, Combo, Game Over
 
@@ -387,59 +391,93 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
 
 ## Projektstruktur
 
+Seit **1.4.0** ist die Codebasis nach Aufgaben aufgeteilt; **keine Quelldatei (TS/CSS/MJS/PY) überschreitet 800 Zeilen**. Die Audio-Skripte, Spielschichten, Modelle, Styles und Tests sind in Themenordner geschnitten:
+
 ```
 .
-├─ index.html                  HTML-Shell: Canvas, kompaktes HUD, Kombo im Score-Feld, Waffen-/Modus-Umschalter, Overlays (Welt/Shop/Upgrade), Touch-Steuerung
-├─ package.json
-├─ tsconfig.json
-├─ vite.config.ts
-├─ settings.gradle.kts / build.gradle.kts / gradle.properties / gradlew(.bat) / gradle/
-├─ app/                        Android-App-Modul (applicationId de.veyron.app, minSdk 26, targetSdk 37)
-│  └─ src/main/
-│     ├─ AndroidManifest.xml   sensor (Hoch- & Querformat), Immersive, kein INTERNET
-│     ├─ java/de/veyron/app/
-│     │  ├─ MainActivity.kt    WebView-Wrapper, Host-Bridge (VeyronHost inkl. isLowRamDevice), Back-Taste, Rotation/Lifecycle
-│     │  └─ web/LocalAssetServer.kt  lokale Asset-Origin inkl. MIME-Typen & Cache-Headern
-│     ├─ res/                  Adaptives Veyron-Icon, Theme, Layout, Strings, Farben
-│     └─ assets/www/           synchronisierter Vite-Produktionsbuild (generiert, in .gitignore)
+├─ index.html                      HTML-Shell: Canvas, HUD, Waffen-/Modus-Umschalter, Overlays, Touch-Steuerung
+├─ package.json / tsconfig.json / vite.config.ts
+├─ app/                            Android-Modul (de.veyron.app, minSdk 26, targetSdk 37)
+│  └─ src/main/{AndroidManifest.xml, java/de/veyron/app/*, res/*, assets/www/}
 ├─ public/audio/
-│  ├─ manifest.json            Manifest: Banken, Clip-Varianten, Loop-Namen
-│  ├─ sfx/*.ogg                42 Banken, 117 SFX-Clips (OGG Vorbis)
-│  └─ loops/*.ogg              12 Endlos-Loops (5 Musik, 3 Ambience, 3 Engine, Hull-Warning)
+│  ├─ manifest.json                Banken, Clip-Varianten, 14 Loops inkl. 7 Musik-Tracks (Version 3)
+│  ├─ sfx/*.ogg                    42 Banken, 117 SFX-Clips (OGG Vorbis)
+│  ├─ loops/*.ogg                  7 gebackene Loops (3 Ambience, 3 Engine, Hull-Warning)
+│  └─ music/*.mp3                  7 gelieferte Musiktracks (Menue, 4 Level, 2 Boss)
 ├─ tools/audio/
-│  ├─ dsp.py                   Layer-DSP, Filter, Faltung, OGG-Export mit True-Peak-Guard
-│  ├─ build_sfx.py             erzeugt 42 SFX-Banken / 117 Clips
-│  └─ build_loops.py           erzeugt 12 Endlos-Loops
+│  ├─ dsp.py                       Layer-DSP, Filter, Faltung, True-Peak-Guard, OGG-Writer
+│  ├─ build_sfx.py                 SFX-Orchestrator (154 Zeilen) + Manifest-Merge
+│  ├─ build_loops.py               baut Ambience/Engine/Hull + merged MP3-Musik ins Manifest
+│  └─ sfx/{helpers,weapons,combat,ambient}.py   Klangerzeuger nach Kategorien
 ├─ scripts/
-│  ├─ smoke.mjs                E2E-Smoke-Test (175 Checks, Desktop/Touch/Portrait)
-│  └─ android-build.mjs        Web-Build → Asset-Sync → Gradle (debug/release/sync)
-├─ docs/screenshots/           Screenshots für dieses README
+│  ├─ smoke.mjs                    E2E-Einstieg (Server, Browser, Helpers, Ergebnis)
+│  ├─ smoke/sections/{runCore,runCombat,runCampaign,runUi}.mjs   Testabschnitte (175 Checks)
+│  └─ android-build.mjs            Web-Build → Asset-Sync → Gradle
+├─ docs/screenshots/               Screenshots (Titel, Gameplay, Bodenmodus, Bosse, Pickups, Shop, Android)
 └─ src/
-   ├─ main.ts                  Bootstrap, WebGL-2-Prüfung, Touch-Erkennung, Native-Host-Bridge
-   ├─ style.css                HUD, Kombo im Score-Block, Waffen-/Modus-Umschalter, Sekundär-Chips, Shop, Bossleiste, Overlays, Joystick/Feuerknopf, Portrait-/Low-Layouts
-   ├─ game/
-   │  ├─ constants.ts          Welt-, Kamera-, Farb- und Layer-Konstanten
-   │  ├─ quality.ts            Qualitätsprofile, Geräteerkennung (Low-RAM/GPU), Labels
-   │  ├─ campaign.ts           10 Welten × 10 Level, Bosse, Roster, Themes, Skalierung
-   │  ├─ zones.ts              Kompatibilitäts-Re-Export von campaign.ts
-   │  ├─ Input.ts              Tastatur/Maus + Multitouch (linker Joystick, rechter Feuerknopf)
-   │  ├─ AudioSystem.ts        OGG-Runtime: Banken, LoopVoice, Busse, Ducking, Engine/Warnung, Ambience, Musik, debugInfo
-   │  ├─ Effects.ts            Explosionen, Funken, Trails, Flash-Licht, Shake (emitRaw)
-   │  ├─ weapons.ts            6 Primärwaffen MK I–X mit Level-Perks, 6 Sekundärsysteme (Flak-CIWS, EMP-Doppelimpuls …), Kartenwahl inkl. Waffentausch
-   │  ├─ cosmetics.ts          6 Schiff-Skins, Preise, Farbpaletten für den Hangar-Shop
-   │  ├─ ProjectileSystem.ts   instanzierte Spieler-/Gegner-Projektile inkl. Pierce/Splash, Bullet-Clear-Radius
-   │  ├─ MissileSystem.ts      zielsuchende Raketen (InstancedMesh, Homing, Partikelspur)
-   │  ├─ PickupSystem.ts       fünf Pickup-Arten mit eigenen 3D-Silhouetten (Kiste/Münze/Kreuz/Hex/Herz), Labels, Beams, Magnet & Pooling
-   │  ├─ Player.ts             Flug-/Bodenmodus (Toggle, Cooldown, Hover-Panzer, Domain-Träger), 3+3 Slots (Start 1+1), Perks, Schild/Nano, Skin-Materialien
-   │  ├─ HazardSystem.ts       Modus-Hindernisse: Boden-Barrikaden (nur Boden) & Luftsperren/Arcs (nur Flug), Pooling & Kollision
-   │  ├─ EnemySystem.ts        Gegner-KI (Oberflächen-Turm/-Panzer, Welt-Paletten), 4 Boss-Archetypen mit eigenen Phasen-/Angriffslogiken, Bosslicht, Pooling, Prewarm
-   │  ├─ WaveDirector.ts       Kampagnen-Leveldirektor, Roster-Beats, Boss-Timing, Auto-Advance, Debug-Skip
-   │  └─ Game.ts               Zustandsmaschine, Loop, Domänen-/Perk-Auswertung, Flak-CIWS/EMP, Modus-Hazards, Drops & Credits, Shop, Freischaltung/Persistenz, Qualität, HUD-Sync, Debug-API
-   ├─ graphics/                Texturen, IBL, Materialien, Modelle (Spieler Flug/Boden, Gegner, 4 Boss-Archetypen), CitySurface, Scenery, Motes, Beams, Partikel, Schockwellen, Reflexion, Wasser, Scatter, Grading, Pipeline
-   └─ ui/
-      └─ Hud.ts                Kompaktes DOM-HUD, Waffen- & Modus-Umschalter, Sekundär-Chips, Welt-/Level-Auswahl, Shop, Upgrade-/Tausch-Overlays, Popups, Ansagen, Boss-Leiste mit Modus-Anforderung
+   ├─ main.ts                      Bootstrap, WebGL-2-Prüfung, Touch-Erkennung, Native-Host-Bridge
+   ├─ style.css                    Aggregator (@import) der Stylesheets
+   ├─ vite-env.d.ts
+   ├─ styles/                      base, feedback, hud, touch, low-quality, overlays, upgrade,
+   │                               landscape-guard, boot, responsive, portrait, campaign,
+   │                               hud-compact, swap, shop, mode, mobile
+   ├─ graphics/
+   │  ├─ models.ts                 Re-Export der Modellmodule
+   │  ├─ models/{common,player,enemies,bosses,surface}.ts    Spieler Flug/Boden, normale Gegner, 4 Boss-Archetypen, Turm/Panzer
+   │  ├─ ScenerySystem.ts          Szenarie-Koordinator + Chunk-Pools
+   │  ├─ scenery/{sceneryTypes,sceneryTextures,cityChunk}.ts  Typen, prozedurale Texturen, Stadt-Chunk-Builder
+   │  ├─ textures.ts, materials.ts, environment.ts, CitySurface.ts, WaterSurface.ts,
+   │  │  RenderPipeline.ts, PlanarReflection.ts, VolumetricBeams.ts, VolumetricScatterPass.ts,
+   │  │  ColorGradePass.ts, ParticleSystem.ts, ShockwaveSystem.ts, InstancedMotes.ts
+   ├─ ui/
+   │  ├─ Hud.ts                    HUD-Zustand, Panels, Boss-/HUD-Sync (656 Zeilen)
+   │  └─ hud/overlays.ts           Welten-, Shop-, Upgrade-Karten- & Waffentausch-DOM-Builder
+   └─ game/
+      ├─ Game.ts                   finale Klasse (Schichtkomposition)
+      ├─ GameCore.ts               Felder, Konstruktor, Setup, Resize, abstrakte Verträge
+      ├─ GameEnvironment.ts        Persistenz, Welt-Themes, Qualitätsstufen/Adaptive Auflösung
+      ├─ GameRuntime.ts            Start/Stop, Host-Bridge, Frame-Tick, Attract/Ambient, Render
+      ├─ GameFlow.ts               Titel/Run/Stage-Fluss, Freischaltung, Shop, Input, Pause
+      ├─ GameFlak.ts               Flak-CIWS/EMP, Status-Helfer, Popups
+      ├─ GameUpgrades.ts           Pickups, Upgrade-Karten & Waffentausch
+      ├─ GameCombat.ts             updateRun, Kollsionen/Perks, Drops, Bossevents, HUD-Sync
+      ├─ GameDebug.ts              Debug-API (Smoke-Test-Hooks)
+      ├─ flakTypes.ts / gameConfig.ts  Flak-/EMP-Typen, Storage-Keys, Combo-Konstanten
+      ├─ EnemySystem.ts            Pooling/Spawn/Domänen/Damage/Prewarm (Re-Export der Typen)
+      ├─ enemies/types.ts          EnemyKind, Domänen, BossRuntime, DEFAULTS, DEATH_SCALE
+      ├─ enemies/behaviors.ts      Wasp, Lancer, Manta, Saucer, Turret, Tank, Asteroid
+      ├─ enemies/boss.ts           Boss-Update, Phasen, Angriffsmuster, Archetyp-Helfer
+      ├─ Player.ts                 Spielerzustand, Slots, Waffen, Schaden, Progression
+      ├─ player/loadout.ts         Slot-Typen, Defaults, Normalizer
+      ├─ player/rig.ts             Flug-/Bodenmodell, Skin-Farben, Pose, Schild, Trail
+      ├─ player/drones.ts          Begleitdrohnen (Orbit, Zwillingläufe, Kettenblitz)
+      ├─ weapons.ts                Re-Export der Waffenmodule
+      ├─ weapons/{types,primaries,secondaries,upgrades}.ts  Basis-Typen, 6 Primärwaffen/Perks, 6 Sekundärsysteme, Kartenlogik
+      ├─ AudioSystem.ts            OGG/MP3-Runtime, Busse, Ducking, Loop-Steuerung, Musikwahl
+      ├─ audio/types.ts            Sfx-, Loop-, Manifest-Typen (7 Musik-Loop-Namen)
+      ├─ audio/config.ts           Bus-/Loop-Pegel, Zonen-Events, Waffen-Audio-Mapping
+      ├─ audio/LoopVoice.ts        nahtloser Crossfade-Looper
+      ├─ audio/busGraph.ts         Mastering-Kette & Bus-Graph
+      ├─ campaign.ts               Re-Export der Kampagnenmodule
+      ├─ campaign/types.ts         WorldDef, Roster, Scenery-/Audio-Zonen
+      ├─ campaign/worlds.ts        10 Welten mit Leveln, Bossen, Paletten & Skalierung
+      ├─ campaign/logic.ts         TOTAL_*, getWorld, stageKind, clampStage, worldForLevel
+      ├─ WaveDirector.ts, camera/Scenery-unabhängige Systeme
+      ├─ ProjectileSystem.ts       Player-Bullets, Enemy-Orbs + InstancedGroundShells
+      ├─ MissileSystem.ts, PickupSystem.ts, HazardSystem.ts, Effects.ts, Input.ts
+      ├─ quality.ts, constants.ts, cosmetics.ts, zones.ts
 ```
 
+## Architektur & Refactoring
+
+- **Game-Schichten:** `Game` ist eine Komposition aus `GameCore → GameEnvironment → GameRuntime → GameFlow → GameFlak → GameUpgrades → GameCombat → GameDebug`. Alle Felder leben in `GameCore` (protected), jede Schicht ergänzt Methoden für ihre Aufgabe; abstrakte Verträge verbinden Konstruktor-Callbacks mit den späteren Schichten. `Game.ts` bleibt ein schlanker Einstiegspunkt.
+- **Modelle & Szenarie:** `graphics/models.ts` re-exportiert `models/player` (Flug + Hover-Panzer), `models/enemies` (Dart, Lancer, Manta, Saucer, Asteroid), `models/bosses` (4 Archetypen inkl. Ref-Tintables) und `models/surface` (Turm/Panzer). `ScenerySystem` nutzt `scenery/sceneryTextures` und `scenery/cityChunk`; Typen/Konstanten liegen in `scenery/sceneryTypes`.
+- **Waffen & Spieler:** `weapons/` trennt Typen/Helper, Primärwaffen inkl. Perk-Tabellen, Sekundärsysteme und Karten-/Acquisition-Logik. `Player` delegiert Loadout-Normalisierung (`player/loadout`), Modell-Rig/Pose/Skin/Trail (`player/rig`) und Drohnen (`player/drones`).
+- **Gegner & Bosse:** `EnemySystem` kümmert sich um Pooling, Spawn, Domänen-/Mode-Schaden, Theme-Färbung und Lebenszyklus; reguläre Verhaltensweisen liegen in `enemies/behaviors`, Boss-Phasen und Archetyp-Muster in `enemies/boss`, Typen/DEFAULTs in `enemies/types`.
+- **Audio:** `AudioSystem` lädt `manifest.json` und dekodiert SFX/Ambience/Engine als OGG sowie 7 Musikstücke als MP3. Die Musikwahl erfolgt über Welt (`music_level_1..4` zyklisch) und Bossart (`music_boss_1` Mini, `music_boss_2` Weltboss); im Titel läuft `music_menu`. `audio/busGraph`, `audio/LoopVoice` und `audio/config` sind separat test- und wartbar.
+- **Kampagne:** `campaign/worlds.ts` enthält die reinen Weltdaten (Levelnamen, Bosse, Paletten, Roster); `campaign/logic.ts` die reinen Berechnungs-/Lookup-Funktionen; `campaign.ts` re-exportiert beides für bestehende Imports.
+- **Styles:** `src/style.css` importiert 17 thematische CSS-Dateien (HUD, Touch, Shop, Upgrade, Kampagne, Responsive, Portrait, Low-Quality, Mobile-Buttons …), jeweils unter ~650 Zeilen.
+- **Tests & Tools:** `scripts/smoke.mjs` startet Server/Browser und ruft vier Abschnittsmodule (`runCore`, `runCombat`, `runCampaign`, `runUi`) mit gemeinsamem Kontext auf. `tools/audio/build_sfx.py` orchestriert die nach Kategorien getrennten SFX-Module; `build_loops.py` erzeugt Ambience/Engine/Hull und führt die MP3-Musiktracks im Manifest.
 ## Architekturhinweise
 
 - **Kamera & Welt:** Die Kamera blickt schräg von oben; die Spielwelt scrollt nach oben, Partikel/Schüsse/Szenarie teilen den Welt-Scroll. Im Hochformat (`aspect < 0,92`) rückt die Kamera auf Höhe 48 / Distanz 24 / FOV 54 zurück; `fieldHalfWidth` wird aus dem Frustum berechnet (ca. 9,3 hoch, 11,8 quer) und an Player, Gegner, Pickups und Boss-Sway weitergereicht.
@@ -464,7 +502,7 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
 
 `npm run smoke` prüft in einem echten Headless-Chrome-/Chromium-/Edge-Fenster (Desktop 1440×900, Touch-/Landscape-Emulation 914×411 und Touch-/Portrait-Emulation 411×914) **175 Checks** – aktuell **175/175 bestanden**:
 
-1. Titel, VEYRON-Branding, Build-Version 1.3.0, Attract-Mode, kein Loadout-Menü, keine Build-/Loadout-Keys, Level-Auswahl verborgen, **SHOP** sichtbar, Credits 0
+1. Titel, VEYRON-Branding, Build-Version 1.4.0, Attract-Mode, kein Loadout-Menü, keine Build-/Loadout-Keys, Level-Auswahl verborgen, **SHOP** sichtbar, Credits 0
 2. Erster Start zwingend Welt 1/Level 1 mit Mini-Boss am Ende; Level 1 abschließen → Level 2 + Freischaltung; Titel zeigt `WELT WÄHLEN`; Welten-Overlay 10×10 mit 2 freigeschaltet/98 gesperrt; Level 2 wählbar; zurück auf Level 1
 3. Credits & Shop: Anzeige in HUD/Titel, 6 Skin-Karten, Arctic kaufbar, Gilded gesperrt, Classic aktiv; Kauf zieht 250 CR ab, rüstet aus, speichert `veyron-shop-v1`/`veyron-credits-v1`; Classic ausrüsten, Arctic kostenlos zurückrüsten
 4. Kompaktes HUD: oberes HUD < 16 % der Höhe, Waffen-Umschalter unten, Kombo im Score-Feld, Sekundär-Chips im Statusfeld; 3 Slot-Pips (1 belegt/2 frei), Umschalter bei 1 Primärwaffe deaktiviert; Run startet mit 1 Kern-Primär- & 1 Kern-Sekundärwaffe; Schießen & Score; sechs Runs verlosen unterschiedliche 1+1-Startwaffen
@@ -476,8 +514,8 @@ ColorGradePass (LUT, CA, Vignette, Grain, Damage-Tint)
 10. Flak-CIWS & Drops: Flak MK IV fängt 8 fliegende Projektile ab; kleine Pickups wirken einzeln (Reparatur, +1 Leben, +1 Schild, Credits+Score); Level-Waffenbudget 2–3 inkl. Boss-Auffüllung; Levelabschluss zahlt Credits; Übergang zu Level 2; Primärwaffen-Perks aktiv
 11. **Pickup-Silhouetten:** fünf Pickups gleichzeitig im Feld; Upgrade = Kiste mit Beam/Doppelring (4 Teile), Credits = Münze (3 Teile, Cylinder/Torus), Reparatur = Kreuz (3× Box), Schild = Hex-Scheibe mit Beam/Doppelring, Leben = Herz (4 Teile inkl. Cone); alle fünf Typ-Signaturen unterschiedlich, Labels ≥ 2,25×
 12. Schild, Drohnen & Respawn: Drohnen-Zwillingsläufe, HUD-Ladungen/Overdrive, Schildabsorb, Schild-MK-II-Konterimpuls löscht nahe Projektile, Schild-Ram kein Instant-Kill, Respawn-Downgrade
-13. Qualitätsstufen HOCH/MITTEL/NIEDRIG inkl. Profilen und Pause-Grafikschalter; Pause zeigt Build-Version 1.3.0
-14. Audio-Engine: gebackene OGG-Assets (`baked-ogg`), 42 Banken / 117 Clips, 12 Loops, keine Fehler, Ducking, Musik-/Ambience-Loop, Engine-Layer reagiert
+13. Qualitätsstufen HOCH/MITTEL/NIEDRIG inkl. Profilen und Pause-Grafikschalter; Pause zeigt Build-Version 1.4.0
+14. Audio-Engine: gebackene OGG-Assets (`baked-ogg`), 42 Banken / 117 Clips, 14 Loops (7 MP3-Musiktracks inkl. Menü/Level/Boss + 7 gebackene Loops), keine Fehler, Ducking, Musik-/Ambience-Loop, Engine-Layer reagiert
 15. Mini-Boss Level 5: IRON CRUSHER (Phase I → II), Bossleiste zeigt `PHASE I · BODEN` → `PHASE II · FLUG`, **Phasenwechsel gibt Schonfrist ohne Boss-Projektile**, Übergang zu Level 6, Fortschritt
 16. Welt-Endboss Level 10: STEEL TYRANT (3 Phasen), Übergang zu Welt 2, Audio-Zone `asteroid`, Fortschritt
 17. Alle 10 Welten anspringbar; Welt 1 Level 1–9 Mini-Boss, Level 10 Weltboss, alle 30–32 s; Level 1 wird pro Welt länger; Audio-Zonen; Omega Prime; Kampagnenende; Fortschritt auf W1/L1 zurückgesetzt; alle 100 Level bleiben freigeschaltet; kein persistenter Build
@@ -499,13 +537,13 @@ Die Screenshots des Tests (`01-title.png`, `02-upgrade.png`, `02b-swap-picker.pn
 
 ### Android-Emulator-Test
 
-Geprüft im Emulator **Medium_Phone** (Android 17 / API 37, 1080×2400 @ 420 dpi, Software-Renderer SwiftShader) mit dem Paket **`de.veyron.app`**, zuletzt mit dem **Release-Build 1.3.0**:
+Geprüft im Emulator **Medium_Phone** (Android 17 / API 37, 1080×2400 @ 420 dpi, Software-Renderer SwiftShader) mit dem Paket **`de.veyron.app`**, zuletzt mit dem **Release-Build 1.4.0**:
 
 - **Frischer Start:** Nach `pm clear` zeigt der Titel **EINSATZ STARTEN**, **SHOP**, Credits `0`; `WELT WÄHLEN` bleibt verborgen, Fortschritt `WELT 01 // IRON FRONTIER · LEVEL 01`. Titelbeschreibung nennt 1+1-Start, Kapseln, Boss pro Level und F-/Modus-Button-Transformation. Screenshot `docs/screenshots/android-title.png`.
 - **Gameplay Flugmodus:** `EINSATZ STARTEN` startet Welt 1/Level 1; kompaktes HUD; **Waffen- (`PULS I`) und Modus-Button (`▲ FLUG F`) stehen als Spalte direkt rechts neben dem Joystick (Waffen oben, Modus unten)**, Pause mittig, Feuer rechts. Im Spielfeld erscheinen neue Pickup-Silhouetten (Waffenkiste, Münze, Kreuz, Hex-Schild, Herz), Oberflächen-Turm/-Panzer mit langsamen Tracer-Geschossen, Barrikade und Arc; bei Flugtreffern auf Oberflächenziele erscheint „NUR BODENMODUS“. Keine `FATAL EXCEPTION`/`AndroidRuntime`-Fehler. Screenshot `docs/screenshots/android-action.png`.
 - **Bodenmodus per Touch:** Tippen auf den Modus-Button schaltet auf `▼ BODEN F` (amber), das Schiff wird zum Hover-Panzer mit Skin-Farben; Buttons bleiben erreichbar. Screenshot `docs/screenshots/android-ground.png`.
 - **Qualität:** SwiftShader wird als `NIEDRIG` erkannt (Direct-Render, keine Reflexion/Bloom/Scatter/Motes); die adaptive Auflösung regelt wie vorgesehen herunter.
-- **Release-APK (1.3.0):** Mit Debug-Keystore signiert, per `adb install -r` installiert und gestartet; Titel, Flug- und Bodenmodus rendern, keine Crash-Logs. APKs: `app/build/outputs/apk/release/Veyron-1.3.0-release.apk` und `debug/Veyron-1.3.0-debug.apk`.
+- **Release-APK (1.4.0):** Mit Debug-Keystore signiert, per `adb install -r` installiert und gestartet; Titel, Flug- und Bodenmodus rendern, keine Crash-Logs. APKs: `app/build/outputs/apk/release/Veyron-1.4.0-release.apk` und `debug/Veyron-1.4.0-debug.apk`.
 
 Hinweis: Ein physisches Altgerät stand nicht zur Verfügung. Die Low-/Auto-Stufe ist gezielt für solche Geräte ausgelegt; im Pause-Menü kann die Grafikstufe jederzeit manuell umgeschaltet werden. Eine akustische Hörprobe der gebackenen Audio-Assets auf einem realen Gerät steht noch aus (die technische Lade-/Loop-/Ducking-Kette ist per Smoke-Test und `audio.debugInfo()` verifiziert).
 

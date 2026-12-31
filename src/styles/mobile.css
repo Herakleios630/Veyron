@@ -1,0 +1,35 @@
+/* ==========================================================================
+   Mobile: Modus- & Waffen-Buttons direkt rechts neben dem Joystick
+   (Waffen oben, Landen/Flug unten)
+   ========================================================================== */
+html[data-input='touch'] .weapon-switch,
+html[data-input='touch'] .mode-switch {
+  left: calc(20px + 104px + 10px);
+  right: auto;
+  transform: none;
+  height: 42px;
+  opacity: 0.86;
+}
+
+html[data-input='touch'] .mode-switch {
+  bottom: 20px;
+}
+
+html[data-input='touch'] .weapon-switch {
+  bottom: 66px;
+}
+
+@media (orientation: portrait) {
+  html[data-input='touch'] .weapon-switch,
+  html[data-input='touch'] .mode-switch {
+    left: calc(22px + 104px + 10px);
+  }
+
+  html[data-input='touch'] .mode-switch {
+    bottom: 64px;
+  }
+
+  html[data-input='touch'] .weapon-switch {
+    bottom: 110px;
+  }
+}
