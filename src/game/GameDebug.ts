@@ -6,6 +6,7 @@ import { WEAPONS, type SecondaryId, type WeaponId } from './weapons';
 import { detectInitialQuality, type QualityPreference } from './quality';
 import { LEVELS_PER_WORLD, TOTAL_LEVELS, clampStage } from './campaign';
 import { GameCombat } from './GameCombat';
+import { BALANCE_TUNING, resetBalanceTuning, setBalanceTuning, type BalanceTuning } from './combatMath';
 
 export abstract class GameDebug extends GameCombat {
   debugState(): Record<string, unknown> {
@@ -283,5 +284,18 @@ export abstract class GameDebug extends GameCombat {
 
   debugSpawnPickup(kind: PickupKind, x = 0): void {
     this.pickups.spawn(kind, x, 5.4, -6);
+  }
+
+  /** Balancing-Simulation (Variante 1/2): Laufzeit-Tuning setzen (nur fuer Tests/Sweeps). */
+  debugSetBalanceTuning(partial: Partial<BalanceTuning>): BalanceTuning {
+    return setBalanceTuning(partial);
+  }
+
+  debugGetBalanceTuning(): BalanceTuning {
+    return { ...BALANCE_TUNING };
+  }
+
+  debugResetBalanceTuning(): BalanceTuning {
+    return resetBalanceTuning();
   }
 }

@@ -1,7 +1,7 @@
 ﻿import * as THREE from 'three';
 import { clamp, HDR, WORLD, type PlayerMode, type Rgb } from './constants';
 import { hdrColor, type MaterialLibrary } from '../graphics/materials';
-import { computeEnemyArmor, damageMitigation } from './combatMath';
+import { BALANCE_TUNING, computeEnemyArmor, damageMitigation } from './combatMath';
 import { getWorld, type WorldDef } from './campaign';
 import {
   createAsteroidModel,
@@ -305,7 +305,7 @@ export class EnemySystem {
     const baseScale = def.scale * scaleMul * (kind === 'boss' ? bossScaleMul : 1) * (options.elite ? 1.12 : 1);
     const sizeMul = kind === 'asteroid' ? scaleMul : 1;
     const elite: EliteAffix | null = kind === 'boss' ? null : options.elite ?? null;
-    const eliteHpMul = elite ? 1.35 : 1;
+    const eliteHpMul = elite ? BALANCE_TUNING.eliteHpScale : 1;
 
     const x = clamp(options.x, -(this.fieldHalfWidth + 0.9), this.fieldHalfWidth + 0.9);
     const y = options.y ?? def.y;
@@ -498,7 +498,7 @@ export class EnemySystem {
     } else if (enemy.elite === 'cryo') {
       finalDamage *= 0.78;
     }
-    if (enemy.linked) finalDamage *= 0.65;
+    if (enemy.linked) finalDamage *= BALANCE_TUNING.supportLinkFactor;
     // Ruestung: hyperbolische Schadensreduktion DR = armor / (armor + K), Schwachstelle ignoriert Ruestung.
     if (!weakHit && enemy.armor > 0) {
       finalDamage *= 1 - damageMitigation(enemy.armor, armorPen);

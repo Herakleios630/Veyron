@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs",
+    "balance": "node scripts/balance.mjs sim",
+    "balance:sweep": "node scripts/balance.mjs sweep",
     "android:sync": "node scripts/android-build.mjs sync",
     "android:debug": "node scripts/android-build.mjs debug",
     "android:release": "node scripts/android-build.mjs release"

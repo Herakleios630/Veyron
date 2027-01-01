@@ -1,6 +1,6 @@
 import { WORLD, clamp } from './constants';
 import type { BossVariant } from '../graphics/models';
-import { COMBAT_CONFIG } from './combatMath';
+import { BALANCE_TUNING, COMBAT_CONFIG } from './combatMath';
 import type { EnemySystem, SpawnOptions } from './EnemySystem';
 import type { EliteAffix, MiniBossProtocol } from './enemies/types';
 import {
@@ -197,11 +197,13 @@ export class WaveDirector {
 
   private diffFor(world: WorldDef, levelIndex: number): { hpMul: number; fireMul: number; speedMul: number; scoreMul: number } {
     // Huelle waechst gedaempft (Schwierigkeit kommt aus Mustern, Elites, Support und Gefahren).
-    const softenedHull = 1 + (world.hpMul - 1) * 0.72;
+    const tuned = BALANCE_TUNING;
+    const softenedHull = (1 + (world.hpMul - 1) * 0.72) * tuned.worldHpScale;
+    const hpGrowth = tuned.hpPerLevel ?? COMBAT_CONFIG.hpPerLevel;
     return {
-      hpMul: softenedHull * (1 + (levelIndex - 1) * COMBAT_CONFIG.hpPerLevel),
-      fireMul: world.fireMul * (1 + (levelIndex - 1) * 0.014),
-      speedMul: world.speedMul * (1 + (levelIndex - 1) * 0.008),
+      hpMul: softenedHull * (1 + (levelIndex - 1) * hpGrowth),
+      fireMul: world.fireMul * (1 + (levelIndex - 1) * 0.014) * tuned.worldFireScale,
+      speedMul: world.speedMul * (1 + (levelIndex - 1) * 0.008) * tuned.worldSpeedScale,
       scoreMul: 1 + world.index * 0.28 + (levelIndex - 1) * 0.06,
     };
   }
@@ -252,9 +254,10 @@ export class WaveDirector {
     this.bossName = name;
     this.state = 'boss';
     this.queue = [];
+    const tuned = BALANCE_TUNING;
     const hpMul = mini
-      ? 0.3 + world.index * 0.05 + (this.levelIndex - 1) * 0.02
-      : 0.65 + world.index * 0.14;
+      ? (0.3 + world.index * 0.05 + (this.levelIndex - 1) * 0.02) * tuned.bossHpScaleMini
+      : (0.65 + world.index * 0.14) * tuned.bossHpScaleWorld;
     const scoreMul = mini ? 0.4 + world.index * 0.12 + (this.levelIndex - 1) * 0.02 : 1 + world.index * 0.4;
     this.events.onAnnounce(
       `WARNUNG // WELT ${pad(world.index + 1)} // ${world.name}`,
@@ -268,7 +271,7 @@ export class WaveDirector {
       kind: 'boss',
       x: 0,
       hpMul,
-      bulletSpeedMul: world.fireMul,
+      bulletSpeedMul: world.fireMul * BALANCE_TUNING.worldFireScale,
       scoreMul,
       cycle: world.index,
       mini,

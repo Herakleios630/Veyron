@@ -296,6 +296,15 @@ export async function runCore(ctx) {
     return { r1, h1, r2, h2 };
   });
   check('Rüstung: hyperbolische Reduktion (100 Rüstung = 50 %, 50 % Penetration = 66,7 Schaden)', armorTest.r1 === 'hit' && Math.abs((1000 - armorTest.h1) - 50) < 0.01 && armorTest.r2 === 'hit' && Math.abs((1000 - armorTest.h2) - 66.67) < 0.05, JSON.stringify(armorTest));
+  const tuningTest = await page.evaluate(() => {
+    const g = window.__veyron;
+    const before = g.debugGetBalanceTuning();
+    g.debugSetBalanceTuning({ armorK: 200, worldHpScale: 1.1 });
+    const mid = g.debugGetBalanceTuning();
+    const reset = g.debugResetBalanceTuning();
+    return { beforeK: before.armorK, midK: mid.armorK, midHp: mid.worldHpScale, resetK: reset.armorK, resetHp: reset.worldHpScale };
+  });
+  check('Balancing-Tuning zur Laufzeit setzbar und rücksetzbar (Simulations-API)', tuningTest.beforeK === 100 && tuningTest.midK === 200 && tuningTest.midHp === 1.1 && tuningTest.resetK === 100 && tuningTest.resetHp === 1, JSON.stringify(tuningTest));
   await page.evaluate(() => {
     const g = window.__veyron;
     g.debugSetLoadout(['pulse', 'scatter', 'arc'], ['missile', 'drone', 'shield']);

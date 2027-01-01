@@ -46,12 +46,64 @@ const BASE_ARMOR: Record<EnemyKind, number> = {
   boss: 46,
 };
 
+/**
+ * Laufzeit-Tuning fuer Balancing-Simulationen (Variante 1/2):
+ * Die Werte defaulten auf das normale Spiel und koennen ueber die Debug-API
+ * (debugSetBalanceTuning) fuer Parameter-Sweeps ueberschrieben werden.
+ */
+export interface BalanceTuning {
+  worldHpScale: number;
+  worldFireScale: number;
+  worldSpeedScale: number;
+  bossHpScaleMini: number;
+  bossHpScaleWorld: number;
+  eliteHpScale: number;
+  supportLinkFactor: number;
+  armorK: number;
+  worldArmorScale: number;
+  levelArmorScale: number;
+  overTierArmorScale: number;
+  overTierArmorCap: number;
+  hpPerLevel: number;
+}
+
+export const DEFAULT_BALANCE_TUNING: BalanceTuning = {
+  worldHpScale: 1,
+  worldFireScale: 1,
+  worldSpeedScale: 1,
+  bossHpScaleMini: 1,
+  bossHpScaleWorld: 1,
+  eliteHpScale: 1.35,
+  supportLinkFactor: 0.65,
+  armorK: COMBAT_CONFIG.armorK,
+  worldArmorScale: COMBAT_CONFIG.worldArmorScale,
+  levelArmorScale: COMBAT_CONFIG.levelArmorScale,
+  overTierArmorScale: COMBAT_CONFIG.overTierArmorScale,
+  overTierArmorCap: COMBAT_CONFIG.overTierArmorCap,
+  hpPerLevel: COMBAT_CONFIG.hpPerLevel,
+};
+
+export const BALANCE_TUNING: BalanceTuning = { ...DEFAULT_BALANCE_TUNING };
+
+export function resetBalanceTuning(): BalanceTuning {
+  Object.assign(BALANCE_TUNING, DEFAULT_BALANCE_TUNING);
+  return { ...BALANCE_TUNING };
+}
+
+export function setBalanceTuning(partial: Partial<BalanceTuning>): BalanceTuning {
+  for (const key of Object.keys(DEFAULT_BALANCE_TUNING) as (keyof BalanceTuning)[]) {
+    const value = partial[key];
+    if (typeof value === 'number' && Number.isFinite(value)) BALANCE_TUNING[key] = value;
+  }
+  return { ...BALANCE_TUNING };
+}
+
 export function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
 /** Schadensreduktion (0..1) fuer Ruestung nach Penetration: effArmor / (effArmor + K). */
-export function damageMitigation(armor: number, armorPenetration = 0, armorK = COMBAT_CONFIG.armorK): number {
+export function damageMitigation(armor: number, armorPenetration = 0, armorK = BALANCE_TUNING.armorK): number {
   const effectiveArmor = Math.max(0, armor) * (1 - clamp01(armorPenetration));
   if (effectiveArmor <= 0) return 0;
   return effectiveArmor / (effectiveArmor + armorK);
@@ -62,7 +114,7 @@ export function mitigatedDamage(damage: number, armor: number, armorPenetration 
 }
 
 /** Effektive Lebenspunkte unter Beruecksichtigung der Ruestung (EHP). */
-export function effectiveHealth(hp: number, armor: number, armorPenetration = 0, armorK = COMBAT_CONFIG.armorK): number {
+export function effectiveHealth(hp: number, armor: number, armorPenetration = 0, armorK = BALANCE_TUNING.armorK): number {
   const mitigation = damageMitigation(armor, armorPenetration, armorK);
   return hp / Math.max(0.05, 1 - mitigation);
 }
@@ -87,11 +139,11 @@ export function overTierFor(worldIndex: number, powerLevel: number): number {
 /** Multiplikator fuer alle Gegner-Ruestungswerte der aktuellen Welt/Stufe. */
 export function computeArmorScale(worldIndex: number, levelIndex: number, powerLevel: number): number {
   const overTier = overTierFor(worldIndex, powerLevel);
-  const overBonus = Math.min(COMBAT_CONFIG.overTierArmorCap, overTier * COMBAT_CONFIG.overTierArmorScale);
+  const overBonus = Math.min(BALANCE_TUNING.overTierArmorCap, overTier * BALANCE_TUNING.overTierArmorScale);
   return (
     1 +
-    worldIndex * COMBAT_CONFIG.worldArmorScale +
-    (levelIndex - 1) * COMBAT_CONFIG.levelArmorScale +
+    worldIndex * BALANCE_TUNING.worldArmorScale +
+    (levelIndex - 1) * BALANCE_TUNING.levelArmorScale +
     overBonus
   );
 }

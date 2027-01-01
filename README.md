@@ -472,7 +472,11 @@ Seit **1.4.0** ist die Codebasis nach Aufgaben aufgeteilt; **keine Quelldatei (T
 │  └─ sfx/{helpers,weapons,combat,ambient}.py   Klangerzeuger nach Kategorien
 ├─ scripts/
 │  ├─ smoke.mjs                    E2E-Einstieg (Server, Browser, Helpers, Ergebnis)
-│  ├─ smoke/sections/{runCore,runCombat,runCampaign,runUi}.mjs   Testabschnitte (179 Checks)
+│  ├─ smoke/sections/{runCore,runCombat,runCampaign,runUi}.mjs   Testabschnitte (195 Checks)
+│  ├─ balance.mjs                  CLI für Balancing-Simulation & Parameter-Sweep
+│  ├─ balance/harness.mjs          Vite + Chromium + In-Page-Simulator starten
+│  ├─ balance/inpage-sim.js        deterministischer Bot, Hooks, Metriken (ohne Rendering)
+│  ├─ balance/{stages,sim,sweep}.mjs   Stage-Korridore, Lauf-Aggregation, Sweep/Zielfunktion
 │  └─ android-build.mjs            Web-Build → Asset-Sync → Gradle
 ├─ docs/screenshots/               Screenshots (Titel, Gameplay, Bodenmodus, Bosse + Schwachpunkt, Flak/Drohnen, Pickups, Shop, Android)
 ├─ docs/PLAN-MULTIPLAYER-XBOX.md   festgelegter Plan (nur Planung): WLAN-Co-op & webbasierter Xbox-Port
@@ -542,7 +546,7 @@ Seit **1.4.0** ist die Codebasis nach Aufgaben aufgeteilt; **keine Quelldatei (T
 - **Audio:** `AudioSystem` lädt `manifest.json` und dekodiert SFX/Ambience/Engine als OGG sowie 7 Musikstücke als MP3. Die Musikwahl erfolgt über Welt (`music_level_1..4` zyklisch) und Bossart (`music_boss_1` Mini, `music_boss_2` Weltboss); im Titel läuft `music_menu`. `audio/busGraph`, `audio/LoopVoice` und `audio/config` sind separat test- und wartbar.
 - **Kampagne:** `campaign/worlds.ts` enthält die reinen Weltdaten (Levelnamen, Bosse, Paletten, Roster); `campaign/logic.ts` die reinen Berechnungs-/Lookup-Funktionen; `campaign.ts` re-exportiert beides für bestehende Imports.
 - **Styles:** `src/style.css` importiert 17 thematische CSS-Dateien (HUD, Touch, Shop, Upgrade, Kampagne, Responsive, Portrait, Low-Quality, Mobile-Buttons …), jeweils unter ~650 Zeilen.
-- **Tests & Tools:** `scripts/smoke.mjs` startet Server/Browser und ruft vier Abschnittsmodule (`runCore`, `runCombat`, `runCampaign`, `runUi`) mit gemeinsamem Kontext auf. `tools/audio/build_sfx.py` orchestriert die nach Kategorien getrennten SFX-Module; `build_loops.py` erzeugt Ambience/Engine/Hull und führt die MP3-Musiktracks im Manifest.
+- **Tests & Tools:** `scripts/smoke.mjs` startet Server/Browser und ruft vier Abschnittsmodule (`runCore`, `runCombat`, `runCampaign`, `runUi`) mit gemeinsamem Kontext auf. `scripts/balance.mjs` (mit `scripts/balance/*`) fährt deterministische Headless-Simulationen und Parameter-Sweeps (siehe „Balancing-Simulation“). `tools/audio/build_sfx.py` orchestriert die nach Kategorien getrennten SFX-Module; `build_loops.py` erzeugt Ambience/Engine/Hull und führt die MP3-Musiktracks im Manifest.
 ## Architekturhinweise
 
 - **Kamera & Welt:** Die Kamera blickt schräg von oben; die Spielwelt scrollt nach oben, Partikel/Schüsse/Szenarie teilen den Welt-Scroll. Im Hochformat (`aspect < 0,92`) rückt die Kamera auf Höhe 48 / Distanz 24 / FOV 54 zurück; `fieldHalfWidth` wird aus dem Frustum berechnet (ca. 9,3 hoch, 11,8 quer) und an Player, Gegner, Pickups und Boss-Sway weitergereicht.
@@ -570,7 +574,7 @@ Seit **1.4.0** ist die Codebasis nach Aufgaben aufgeteilt; **keine Quelldatei (T
 
 ## Tests & Verifikation
 
-`npm run smoke` prüft in einem echten Headless-Chrome-/Chromium-/Edge-Fenster (Desktop 1440×900, Touch-/Landscape-Emulation 914×411 und Touch-/Portrait-Emulation 411×914) **194 Checks** – aktuell **194/194 bestanden**:
+`npm run smoke` prüft in einem echten Headless-Chrome-/Chromium-/Edge-Fenster (Desktop 1440×900, Touch-/Landscape-Emulation 914×411 und Touch-/Portrait-Emulation 411×914) **195 Checks** – aktuell **195/195 bestanden**:
 
 1. Titel, VEYRON-Branding, Build-Version 1.7.0, Attract-Mode, kein Loadout-Menü, keine Build-/Loadout-Keys, Level-Auswahl verborgen, **SHOP** sichtbar, Credits 0
 2. Erster Start zwingend Welt 1/Level 1 mit Mini-Boss am Ende; Level 1 abschließen → Level 2 + Freischaltung; Titel zeigt `WELT WÄHLEN`; Welten-Overlay 10×10 mit 2 freigeschaltet/98 gesperrt; Level 2 wählbar; zurück auf Level 1
@@ -595,9 +599,39 @@ Seit **1.4.0** ist die Codebasis nach Aufgaben aufgeteilt; **keine Quelldatei (T
 21. Touch & Landscape: Joystick/Feuerknopf/Multitouch; kompaktes HUD; **Waffen-Umschalter oben und Modus-Button unten rechts über dem Feuerknopf**, frei von Joystick/Pause/Feuerknopf; **Modus-Button schaltet gleichzeitig bei gehaltenem Joystick um (Multitouch)**; Bossleiste kompakt; Pause/Grafik/Fortsetzen
 22. Hochformat: Touch-Erkennung, kein horizontaler Überlauf, Portrait-Kamera & schmaleres Feld, oberes HUD < 14 %; Buttons rechts über dem Feuerknopf (Waffen oben, Modus unten), frei von Joystick/Pause; Tap auf Modus-Button aktiviert Bodenmodus; Portrait-Bossleiste; Joystick & Feuerknopf funktionieren
 23. Keine Console-Errors oder Page-Errors auf Desktop-, Touch- und Portrait-Seite
-24. **v1.7.0-Details:** 5-Leben-Herzanzeige; **Schwachpunkt nur auf sichtbarer Kernfläche** (außen normal, Kern 2×); **Modi-Verteidigung** (Boden −25 % Luftbeschuss, Flug −40 % Oberflächenbeschuss); **Respawn im Boss** übernimmt Phase-I-Bodenmodus; **Elite-Affixe** (Schildträger −45 %) & **Support-Link** (−35 % Schaden) & neue Oberflächen-Archetypen (Mörser, Strafenläufer); **Fokus-Kern sichtbar + Graze-Bonus**; **Welten-Signaturgefahr mit Telegraph** (Säurefelder: erst Vorwarnung, dann 9 Schaden); **Mini-Boss-Protokoll** `rotating` (Kern rotiert) + Archetyp-Signatur feuert; **zweites Kapitel** (L6–10) mit dichterem Nebel
+24. **v1.7.0-Details:** 5-Leben-Herzanzeige; **Schwachpunkt nur auf sichtbarer Kernfläche** (außen normal, Kern 2×); **Modi-Verteidigung** (Boden −25 % Luftbeschuss, Flug −40 % Oberflächenbeschuss); **Respawn im Boss** übernimmt Phase-I-Bodenmodus; **Elite-Affixe** (Schildträger −45 %) & **Support-Link** (−35 % Schaden) & neue Oberflächen-Archetypen (Mörser, Strafenläufer); **Fokus-Kern sichtbar + Graze-Bonus**; **Welten-Signaturgefahr mit Telegraph** (Säurefelder: erst Vorwarnung, dann 9 Schaden); **Mini-Boss-Protokoll** `rotating` (Kern rotiert) + Archetyp-Signatur feuert; **zweites Kapitel** (L6–10) mit dichterem Nebel; **Balancing-Tuning-API** (`debugSetBalanceTuning`/`debugResetBalanceTuning`) setzt und rücksetzt Werte zur Laufzeit
 
 Die Screenshots des Tests (`01-title.png`, `02-upgrade.png`, `02b-swap-picker.png`, `02c-shop.png`, `03-worlds.png`, `04-action.png`, `04b-ground-mode.png` … `11-portrait-boss.png`) landen unter `test-output/smoke/`; `results.json` enthält die Detailergebnisse. Die aktualisierten Screenshots unter `docs/screenshots/` stammen aus diesem Lauf.
+
+### Balancing-Simulation (Variante 1 & 2)
+
+Zwei aufeinander aufbauende Werkzeuge automatisieren das Balancing, ohne das Spiel oder die Quellwerte zu verändern:
+
+**Variante 1 – Deterministischer Simulations-Harness (`npm run balance`)**
+
+- Lädt das echte Spiel in einem Headless-Chromium (Playwright) über Vite, stoppt die rAF-Schleife (`game.stop()`), stubbet HUD, Audio, Effekte, Szenery, Motes und Tracer als reine Visuals und fährt die Spiellogik synchron mit `game.tick(dt)` ohne Rendering. `Math.random` wird pro Run durch einen Mulberry32-Seed ersetzt; Bot und Spiel sind damit deterministisch und reproduzierbar.
+- Der **Bot** spielt wie ein solider Spieler: Modus passend zu Boss-Anforderung/Oberflächenzielen, Zielauswahl (Boss-Schwachpunkt, Support/Elites priorisiert, Nahbedrohungen zuerst), Projektil-/Hindernis-/Körperausweichen, immer feuern, Kartenwahl nach Heuristik (aktive Primärwaffe > neue Slots > Overdrive > Panzerung > Reparatur), Reroll nur bei schwachem Angebot, Tausch wählt den schwächsten Slot.
+- Pro Run werden Metriken erfasst: Clear (`clearedTarget`), Zeit, Schaden (roh), Tode, Leben, Bosskämpfe (Dauer, Rest-HP bei Tod), Upgrades/Rerolls, Kills, Score; pro Level zusätzlich Dauer und Schaden (`clearLog`).
+- CLI:
+  ```powershell
+  npm run balance -- --stages "1:1,1:5,1:10,3:5,5:10,7:5,10:1,10:5,10:10" --runs 5 --json test-output/balance/baseline.json
+  npm run balance -- --stages "1:1" --levels 10 --runs 3      # zusammenhängender Welt-Durchlauf L1→L10 inkl. Upgrades
+  ```
+  Optionen: `--stages` (Welt:Level, 1-basiert), `--runs` Seeds pro Stage, `--seed` Basis-Seed, `--levels` Anzahl aufeinanderfolgender Level ab Start-Stage, `--dt` (Default 1/30), `--max-seconds`, `--json`, `--port`. Standard-Stages und Zielkorridore (Clear-Rate je Stage, Bosskampf-Zielband 20–70 s) stehen in `scripts/balance/stages.mjs`.
+- **Wichtig für die Einordnung:** Ein Stage-Run startet mit der Welten-Baseline (1+1 Kernwaffen, Overdrive/Panzerung nach Welt), nicht mit einem aus L1–L9 aufgebauten Build – er misst also den Einstieg in ein Level. Für progressionstreue Aussagen `--levels 10` ab Level 1 nutzen; der Bot ist ein fester Skill-Proxy (kein menschlicher Spieler).
+
+**Variante 2 – Parameter-Sweep mit Zielfunktion (`npm run balance:sweep`)**
+
+- Fährt Baseline plus Zufallsstichproben (Mulberry32, `--trial-seed`) über den Tuning-Raum und bewertet jeden Kandidaten mit derselben Seed-Menge (Common Random Numbers) über die Stage-Korridore und Bosskampf-Zielbänder. Ausgegeben wird eine Rangliste, die Metriktabelle des besten Kandidaten und ein `debugSetBalanceTuning({...})`-Vorschlag – **keine automatische Änderung an Quellwerten**.
+- Zur Laufzeit überschreibbar (`src/game/combatMath.ts` → `BALANCE_TUNING`, API `debugSetBalanceTuning(partial)`, `debugGetBalanceTuning()`, `debugResetBalanceTuning()`): `worldHpScale`, `worldFireScale`, `worldSpeedScale`, `bossHpScaleMini`, `bossHpScaleWorld`, `eliteHpScale`, `supportLinkFactor`, `armorK`, `worldArmorScale`, `levelArmorScale`, `overTierArmorScale`, `overTierArmorCap`, `hpPerLevel`. Defaults entsprechen exakt dem ausgelieferten Balancing.
+- CLI:
+  ```powershell
+  npm run balance:sweep -- --trials 12 --runs 2 --json test-output/balance/sweep.json
+  npm run balance:sweep -- --trials 20 --runs 3 --param "worldHpScale=0.85..1.15;bossHpScaleMini=0.8..1.2;armorK=80..130"
+  ```
+  Standardraum (`scripts/balance/sweep.mjs`): `worldHpScale 0.85–1.15`, `worldFireScale 0.9–1.1`, `bossHpScaleMini 0.8–1.2`, `bossHpScaleWorld 0.8–1.2`, `armorK 80–130`, `eliteHpScale 1.2–1.5`, `hpPerLevel 0.025–0.045`. `--verbose` zeigt jeden Trial, `--json` schreibt Ranking + Aggregationen.
+- Laufzeit: ein Default-Sim-Lauf (9 Stages × 5 Seeds = 45 Runs) braucht inkl. Browser-Start ~11 s; ein 12-Trial-Sweep (2 Runs/Stage) ~17 s. Wegen Bot-Rauschen gilt: für belastbare Empfehlungen `--runs 3+` und ggf. `--trials 20+`; Ergebnisse sind Vorschläge für manuelle Prüfung/Commit, kein Auto-Merge.
+- Letzter Referenzlauf (1.7.0, 5 Seeds): Baseline-Zielwert 4,72; auffällig waren v. a. `1:10` (Weltboss mit Welten-Baseline: 0 % Clear, Tod bei ~23 % Boss-HP) und `10:10` (80 % Clear, über Korridor), während `10:1`/`10:5` mit starker W10-Baseline sehr leicht wirkten – genau die Art Kandidaten, die der Sweep gegen die Korridore abwägt.
 
 ### Balance-Prüfung
 
